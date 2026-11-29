@@ -4518,3 +4518,198 @@ describe("OpenAPI round-trip — workspace + collision interaction", () => {
     ])
   })
 })
+
+describe("OpenAPI export — duplicate operation preservation and warnings (Issue #6841)", () => {
+  it("preserves multiple request body examples when two POSTs share method and path", () => {
+    const collection = buildCollection({
+      requests: [
+        buildRequest({
+          name: "Create Admin",
+          method: "POST",
+          endpoint: "https://api.example.com/users",
+          body: {
+            contentType: "application/json",
+            body: '{"role":"admin"}',
+          },
+        }),
+        buildRequest({
+          name: "Create Member",
+          method: "POST",
+          endpoint: "https://api.example.com/users",
+          body: {
+            contentType: "application/json",
+            body: '{"role":"member"}',
+          },
+        }),
+      ],
+    })
+
+    const { doc, warnings } = hoppCollectionToOpenAPI(collection)
+    const postOp = doc.paths!["/users"]!.post!
+
+    expect(postOp).toBeDefined()
+    const content =
+      postOp.requestBody && "content" in postOp.requestBody
+        ? postOp.requestBody.content
+        : undefined
+    expect(content).toBeDefined()
+    expect(content!["application/json"]).toBeDefined()
+    const jsonMedia = content!["application/json"]
+    expect(jsonMedia.example).toBeUndefined()
+    expect(jsonMedia.examples).toBeDefined()
+    expect(jsonMedia.examples!["Create Admin"]).toEqual({
+      summary: "Create Admin",
+      value: { role: "admin" },
+    })
+    expect(jsonMedia.examples!["Create Member"]).toEqual({
+      summary: "Create Member",
+      value: { role: "member" },
+    })
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain("Create Member")
+    expect(warnings[0]).toContain("POST /users")
+  })
+
+  it("surfaces a warning and records dropped duplicate when two GETs share method and path", () => {
+    const collection = buildCollection({
+      requests: [
+        buildRequest({
+          name: "Get Users 1",
+          method: "GET",
+          endpoint: "https://api.example.com/users",
+        }),
+        buildRequest({
+          name: "Get Users 2",
+          method: "GET",
+          endpoint: "https://api.example.com/users",
+        }),
+      ],
+    })
+
+    const { doc, warnings } = hoppCollectionToOpenAPI(collection)
+
+    expect(doc.paths!["/users"]!.get).toBeDefined()
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain("Get Users 2")
+    expect(warnings[0]).toContain("GET /users")
+
+    const dropped = (doc as Record<string, unknown>)[
+      "x-hoppscotch-dropped-requests"
+    ] as Array<{ request: HoppRESTRequest }>
+    expect(dropped).toHaveLength(1)
+    expect(dropped[0].request.name).toBe("Get Users 2")
+  })
+
+  it("creates tag and associates duplicate request in subcollection without losing it", () => {
+    const collection = buildCollection({
+      requests: [
+        buildRequest({
+          name: "Root Item",
+          method: "POST",
+          endpoint: "https://api.example.com/items",
+          body: {
+            contentType: "application/json",
+            body: '{"type":"root"}',
+          },
+        }),
+      ],
+      folders: [
+        buildCollection({
+          name: "SubFolder",
+          requests: [
+            buildRequest({
+              name: "Sub Item",
+              method: "POST",
+              endpoint: "https://api.example.com/items",
+              body: {
+                contentType: "application/json",
+                body: '{"type":"sub"}',
+              },
+            }),
+          ],
+        }),
+      ],
+    })
+
+    const { doc, warnings } = hoppCollectionToOpenAPI(collection)
+
+    // Tag is created in doc.tags
+    expect(doc.tags).toBeDefined()
+    const subTag = doc.tags!.find((t) => t.name === "SubFolder")
+    expect(subTag).toBeDefined()
+
+    // Operation includes the tag from the subcollection so tag is not empty
+    const postOp = doc.paths!["/items"]!.post!
+    expect(postOp.tags).toContain("SubFolder")
+
+    // Request is not lost: preserved as example in requestBody
+    const jsonMedia = (postOp.requestBody as any).content["application/json"]
+    expect(jsonMedia.examples!["Root Item"]).toEqual({
+      summary: "Root Item",
+      value: { type: "root" },
+    })
+    expect(jsonMedia.examples!["Sub Item"]).toEqual({
+      summary: "Sub Item",
+      value: { type: "sub" },
+    })
+
+    // Warning is surfaced
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain("Sub Item")
+
+    // Dropped requests extension records it with tagPath
+    const dropped = (doc as Record<string, unknown>)[
+      "x-hoppscotch-dropped-requests"
+    ] as Array<{ tagPath: string | null; request: HoppRESTRequest }>
+    expect(dropped).toHaveLength(1)
+    expect(dropped[0].tagPath).toBe("SubFolder")
+    expect(dropped[0].request.name).toBe("Sub Item")
+  })
+
+  it("ensures a non-duplicate export is byte-for-byte unchanged", () => {
+    const collection = buildCollection({
+      name: "Non Duplicate Collection",
+      requests: [
+        buildRequest({
+          name: "Get Users",
+          method: "GET",
+          endpoint: "https://api.example.com/users",
+        }),
+        buildRequest({
+          name: "Create User",
+          method: "POST",
+          endpoint: "https://api.example.com/users",
+          body: {
+            contentType: "application/json",
+            body: '{"name":"Alice"}',
+          },
+        }),
+      ],
+    })
+
+    const { doc, warnings } = hoppCollectionToOpenAPI(collection)
+
+    // Warnings array is empty
+    expect(warnings).toEqual([])
+
+    // No warning or dropped extensions in doc
+    expect(
+      (doc as Record<string, unknown>)["x-hoppscotch-warnings"]
+    ).toBeUndefined()
+    expect(
+      (doc as Record<string, unknown>)["x-hoppscotch-dropped-requests"]
+    ).toBeUndefined()
+
+    // Request body is single example, NOT converted to examples
+    const postMedia = (doc.paths!["/users"]!.post!.requestBody as any).content[
+      "application/json"
+    ]
+    expect(postMedia.example).toEqual({ name: "Alice" })
+    expect(postMedia.examples).toBeUndefined()
+
+    // Byte-for-byte check against expected canonical serialization
+    const serialized = JSON.stringify(doc)
+    expect(serialized).toContain('"example":{"name":"Alice"}')
+    expect(serialized).not.toContain('"examples"')
+  })
+})

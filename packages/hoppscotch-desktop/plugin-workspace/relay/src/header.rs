@@ -15,7 +15,9 @@ impl<'a> HeadersBuilder<'a> {
         Self { handle }
     }
 
-    #[tracing::instrument(skip(self), level = "debug")]
+    // The values include the `Authorization` header the auth handler adds,
+    // so the span and the records name the headers alone.
+    #[tracing::instrument(skip(self, headers), level = "debug")]
     pub(crate) fn add_headers(&mut self, headers: Option<&HashMap<String, String>>) -> Result<()> {
         let Some(headers) = headers else {
             tracing::debug!("No headers provided");
@@ -34,21 +36,12 @@ impl<'a> HeadersBuilder<'a> {
 
         let list = header_map
             .iter()
-            .map(|(key, value)| {
-                tracing::debug!(
-                    key = ?key.as_str(),
-                    value_count = value.as_bytes().len(),
-                    "Processing headers"
-                );
-                let header = header_entry(key, value);
-                tracing::debug!(header = ?header, "Adding header");
-                header
-            })
-            .try_fold(List::new(), |mut list, header| {
-                list.append(&header).map_err(|e| {
-                    tracing::error!(%e, "Failed to append header: {header}");
+            .try_fold(List::new(), |mut list, (key, value)| {
+                tracing::debug!(key = ?key.as_str(), "Adding header");
+                list.append(&header_entry(key, value)).map_err(|e| {
+                    tracing::error!(%e, key = ?key.as_str(), "Failed to append header");
                     RelayError::Network {
-                        message: format!("Failed to append header: {header}"),
+                        message: format!("Failed to append header: {key}"),
                         cause: Some(e.to_string()),
                     }
                 })?;

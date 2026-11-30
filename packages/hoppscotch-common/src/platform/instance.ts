@@ -18,7 +18,7 @@ export const VENDORED_INSTANCE_CONFIG: Instance = {
   kind: "vendored" as const,
   serverUrl: "app://hoppscotch",
   displayName: "Hoppscotch Desktop",
-  version: "26.8.2",
+  version: "26.11.1",
   lastUsed: new Date().toISOString(),
   bundleName: "Hoppscotch",
 }
@@ -102,6 +102,11 @@ export type InstancePlatformDef = {
     instance: Instance,
     options?: Partial<LoadOptions>
   ) => Promise<OperationResult>
+
+  /**
+   * Returns a failed connect's error from the replaced window, once
+   */
+  takeReplacedWindowError?: () => Promise<string | null>
 
   /**
    * Removes an instance and its associated data

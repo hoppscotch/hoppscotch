@@ -123,6 +123,11 @@ const props = withDefaults(
     secret?: boolean
     autoCompleteEnv?: boolean
     autoCompleteEnvSource?: AggregateEnvironment[] | null
+    /**
+     * Allow editing a hovered variable's current value from its tooltip.
+     * Disable where a surrounding form holds its own copy of the values.
+     */
+    envTooltipEditable?: boolean
   }>(),
   {
     modelValue: "",
@@ -140,6 +145,7 @@ const props = withDefaults(
     secret: false,
     autoCompleteEnv: false,
     autoCompleteEnvSource: null,
+    envTooltipEditable: true,
   }
 )
 
@@ -492,7 +498,11 @@ function envAutoCompletion(context: CompletionContext) {
   }
 }
 
-const envTooltipPlugin = new HoppReactiveEnvPlugin(envVars, view)
+const envTooltipPlugin = new HoppReactiveEnvPlugin(
+  envVars,
+  view,
+  () => props.envTooltipEditable && !props.readonly
+)
 const predefinedVariablePlugin = new HoppPredefinedVariablesPlugin()
 
 function handleTextSelection() {

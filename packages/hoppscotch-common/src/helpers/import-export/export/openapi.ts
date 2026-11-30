@@ -747,11 +747,164 @@ function sanitizeRequestForDroppedExtension(
   }
 }
 
+function extractExampleFromMediaObject(
+  mediaObj: OpenAPIV3_1.MediaTypeObject,
+  body: HoppRESTRequest["body"] | null
+): any {
+  if (mediaObj.example !== undefined) {
+    return mediaObj.example
+  }
+  if (
+    mediaObj.schema &&
+    "properties" in mediaObj.schema &&
+    mediaObj.schema.properties
+  ) {
+    const props = mediaObj.schema.properties
+    const res: Record<string, any> = {}
+    for (const [k, v] of Object.entries(props)) {
+      if (v && typeof v === "object" && "example" in v) {
+        res[k] = (v as any).example
+      }
+    }
+    if (Object.keys(res).length > 0) return res
+  }
+  if (body && typeof body.body === "string") {
+    if (body.contentType?.includes("json")) {
+      if (body.body.length === 0) return ""
+      try {
+        return JSON.parse(body.body)
+      } catch {
+        return body.body
+      }
+    }
+    return body.body
+  }
+  return undefined
+}
+
+function hasExampleKey(
+  examples: Record<string, unknown>,
+  key: string
+): boolean {
+  return Object.prototype.hasOwnProperty.call(examples, key)
+}
+
+function getUniqueExampleKey(
+  examples: Record<string, unknown>,
+  baseName: string
+): string {
+  const name = baseName.trim() || "example"
+  const prefixed = `example_${name}`
+  if (!hasExampleKey(examples, prefixed)) return prefixed
+  let counter = 2
+  while (hasExampleKey(examples, `${prefixed}_${counter}`)) {
+    counter++
+  }
+  return `${prefixed}_${counter}`
+}
+
+function setExample(
+  examples: Record<string, OpenAPIV3_1.ExampleObject>,
+  key: string,
+  exampleObj: OpenAPIV3_1.ExampleObject
+) {
+  Object.defineProperty(examples, key, {
+    value: exampleObj,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  })
+}
+
+function mergeRequestBodyExamples(
+  operation: OpenAPIV3_1.OperationObject,
+  incomingRequest: HoppRESTRequest,
+  mediaTypeToPrimaryRequest: WeakMap<OpenAPIV3_1.MediaTypeObject, HoppRESTRequest>
+) {
+  if (!incomingRequest.body || incomingRequest.body.contentType === null) {
+    return
+  }
+
+  // Preserve primary's empty-body state: when primary operation has no requestBody, do NOT assign
+  if (!operation.requestBody) {
+    return
+  }
+
+  const existingReqBody = operation.requestBody as OpenAPIV3_1.RequestBodyObject
+  if (!existingReqBody.content) {
+    return
+  }
+
+  const incomingConverted = convertBody(incomingRequest.body)
+  if (!incomingConverted || !incomingConverted.content) {
+    return
+  }
+
+  for (const [contentType, incomingMedia] of Object.entries(
+    incomingConverted.content
+  )) {
+    const existingMedia = existingReqBody.content[contentType]
+
+    if (!existingMedia) {
+      existingReqBody.content[contentType] = incomingMedia
+      mediaTypeToPrimaryRequest.set(incomingMedia, incomingRequest)
+      continue
+    }
+
+    if (!existingMedia.examples) {
+      existingMedia.examples = Object.create(null) as Record<
+        string,
+        OpenAPIV3_1.ExampleObject
+      >
+      const existingExampleVal = extractExampleFromMediaObject(
+        existingMedia,
+        null
+      )
+      const primaryRequest = mediaTypeToPrimaryRequest.get(existingMedia)
+      const firstExampleName = primaryRequest?.name?.trim() || "Example 1"
+      const firstExampleKey = getUniqueExampleKey(
+        existingMedia.examples as Record<string, unknown>,
+        firstExampleName
+      )
+      setExample(
+        existingMedia.examples as Record<string, OpenAPIV3_1.ExampleObject>,
+        firstExampleKey,
+        {
+          summary: primaryRequest?.name || firstExampleName,
+          value: existingExampleVal !== undefined ? existingExampleVal : "",
+        }
+      )
+      delete existingMedia.example
+    }
+
+    const incomingExampleVal = extractExampleFromMediaObject(
+      incomingMedia,
+      incomingRequest.body
+    )
+
+    if (incomingExampleVal !== undefined) {
+      const incomingExampleName = getUniqueExampleKey(
+        existingMedia.examples as Record<string, unknown>,
+        incomingRequest.name || "Example"
+      )
+      setExample(
+        existingMedia.examples as Record<string, OpenAPIV3_1.ExampleObject>,
+        incomingExampleName,
+        {
+          summary: incomingRequest.name || incomingExampleName,
+          value: incomingExampleVal,
+        }
+      )
+    }
+  }
+}
+
 /**
  * Convert a HoppCollection to an OpenAPI 3.1.0 document.
  */
 export function hoppCollectionToOpenAPI(collection: HoppCollection): {
   doc: OpenAPIV3_1.Document
+  warnings: string[]
 } {
   const paths: OpenAPIV3_1.PathsObject = {}
   const tags: OpenAPIV3_1.TagObject[] = []
@@ -764,6 +917,11 @@ export function hoppCollectionToOpenAPI(collection: HoppCollection): {
     tagPath: string | null
     request: HoppRESTRequest
   }> = []
+  const warnings: string[] = []
+  const mediaTypeToPrimaryRequest = new WeakMap<
+    OpenAPIV3_1.MediaTypeObject,
+    HoppRESTRequest
+  >()
 
   /**
    * Resolve a `<<varName>>` server placeholder to the variable's actual value
@@ -892,6 +1050,21 @@ export function hoppCollectionToOpenAPI(collection: HoppCollection): {
         OpenAPIV3_1.OperationObject
       >
       if (pathItem[method]) {
+        const existingOperation = pathItem[method]
+
+        // Preserve multiple request bodies as examples on the same operation (if primary has a body)
+        mergeRequestBodyExamples(
+          existingOperation,
+          request,
+          mediaTypeToPrimaryRequest
+        )
+
+        // Surface warning listing the request that could not be exported as-is, naming its folder if any
+        const folderInfo = tagPath ? ` in folder '${tagPath}'` : ""
+        warnings.push(
+          `Request '${request.name}'${folderInfo} (${request.method.toUpperCase()} ${path}) could not be exported as-is: duplicate method and path`
+        )
+
         // Snapshot effective auth so restored duplicates don't lose inherited auth on unwrap.
         const effectiveAuth = resolveEffectiveAuth(request.auth, inheritedAuth)
         droppedRequests.push({
@@ -1043,6 +1216,11 @@ export function hoppCollectionToOpenAPI(collection: HoppCollection): {
       const requestBody = convertBody(request.body)
       if (requestBody) {
         operation.requestBody = requestBody
+        if (requestBody.content) {
+          for (const mediaObj of Object.values(requestBody.content)) {
+            mediaTypeToPrimaryRequest.set(mediaObj, request)
+          }
+        }
       }
 
       // Effective auth = nearest non-inherit ancestor (or own auth if explicit).
@@ -1193,6 +1371,10 @@ export function hoppCollectionToOpenAPI(collection: HoppCollection): {
       droppedRequests
   }
 
+  if (warnings.length > 0) {
+    ;(doc as Record<string, unknown>)["x-hoppscotch-warnings"] = warnings
+  }
+
   // Collection-level auth → global security (only when explicit and non-none)
   if (rootInheritedAuth?.authActive) {
     if (rootInheritedAuth.authType !== "none") {
@@ -1212,7 +1394,7 @@ export function hoppCollectionToOpenAPI(collection: HoppCollection): {
     doc.components = { securitySchemes }
   }
 
-  return { doc }
+  return { doc, warnings }
 }
 
 /**
@@ -1224,7 +1406,7 @@ export function hoppCollectionToOpenAPI(collection: HoppCollection): {
 export function hoppCollectionsToOpenAPI(
   workspaceName: string,
   collections: HoppCollection[]
-): { doc: OpenAPIV3_1.Document } {
+): { doc: OpenAPIV3_1.Document; warnings: string[] } {
   const root = makeCollection({
     name: workspaceName,
     folders: collections,
@@ -1236,8 +1418,8 @@ export function hoppCollectionsToOpenAPI(
     preRequestScript: "",
     testScript: "",
   })
-  const { doc } = hoppCollectionToOpenAPI(root)
+  const { doc, warnings } = hoppCollectionToOpenAPI(root)
   // Mark the synthetic wrapper so import can restore root collections.
   ;(doc as Record<string, unknown>)["x-hoppscotch-workspace-root"] = true
-  return { doc }
+  return { doc, warnings }
 }

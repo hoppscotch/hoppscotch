@@ -458,7 +458,7 @@
     "postman_environment": "Postman Environment",
     "postman_environment_description": "Import Postman Environment from a JSON file",
     "title": "가져오기",
-    "file_size_limit_exceeded_warning_multiple_files": "선택한 파일이 권장 용량인 {sizeLimit}MB를 초과합니다. 선택한 파일 중 일부만 가져옵니다.",
+    "file_size_limit_exceeded_warning_multiple_files": "선택한 파일이 권장 용량인 {sizeLimit}MB를 초과합니다. 선택한 파일 중 {files}만 가져옵니다.",
     "file_size_limit_exceeded_warning_single_file": "선택한 파일이 권장 용량인 {sizeLimit}MB를 초과합니다. 다른 파일을 선택해 주세요.",
     "success": "Successfully imported"
   },

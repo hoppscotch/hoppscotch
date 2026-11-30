@@ -23,6 +23,11 @@ const props = defineProps<{
   envId: string
   varIndex: number
   variableKey: string
+  /**
+   * Value shown when this device has no entry for the variable yet, matching
+   * how requests resolve it (service value first, then the definition).
+   */
+  fallbackValue?: string
   name?: string
 }>()
 
@@ -33,16 +38,19 @@ const currentEnvironmentValueService = useService(CurrentValueService)
  * Read/write `CurrentValueService` directly so the cell never keeps local
  * shadow state and always reflects the value the next request will resolve.
  * The variable's key is only consulted when the environment has no entry on
- * this device yet (the service's cleanup watcher drops keyless entries).
+ * this device yet. Keyless variables are skipped: the service's cleanup
+ * watcher drops keyless entries on the next tick, erasing the write.
  */
 const currentValue = computed({
   get: () =>
     currentEnvironmentValueService.getEnvironmentVariableValue(
       props.envId,
       props.varIndex
-    ) ?? "",
+    ) ??
+    props.fallbackValue ??
+    "",
   set: (value: string) => {
-    if (!props.envId) return
+    if (!props.envId || !props.variableKey) return
 
     currentEnvironmentValueService.setEnvironmentVariableValue(
       props.envId,

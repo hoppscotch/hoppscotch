@@ -265,6 +265,7 @@
                   env-id="Global"
                   :var-index="index"
                   :variable-key="variable.key"
+                  :fallback-value="variable.currentValue"
                 />
                 <span
                   v-else
@@ -337,6 +338,7 @@
                   :env-id="selectedEnvID ?? ''"
                   :var-index="index"
                   :variable-key="variable.key"
+                  :fallback-value="variable.currentValue"
                 />
                 <span
                   v-else
@@ -726,11 +728,14 @@ const resolveDisplayVariable = (
   }
   return {
     ...variable,
+    // Same resolution as the aggregate environment requests use.
     currentValue:
       currentEnvironmentValueService.getEnvironmentVariableValue(
         envID,
         index
-      ) ?? "",
+      ) ??
+      variable.currentValue ??
+      "",
   }
 }
 

@@ -7,17 +7,19 @@ import {
   hoverTooltip,
 } from "@codemirror/view"
 import { StreamSubscriberFunc } from "@composables/stream"
-import { parseTemplateStringE } from "@hoppscotch/data"
+import { Environment, parseTemplateStringE } from "@hoppscotch/data"
 import * as E from "fp-ts/Either"
 import { Ref, watch } from "vue"
 
 import { invokeAction } from "~/helpers/actions"
 import { getService } from "~/modules/dioc"
+import { getI18n } from "~/modules/i18n"
 import {
   AggregateEnvironment,
   aggregateEnvsWithCurrentValue$,
   getAggregateEnvsWithCurrentValue,
   getCurrentEnvironment,
+  getGlobalVariables,
   getSelectedEnvironmentType,
 } from "~/newstore/environments"
 import { SecretEnvironmentService } from "~/services/secret-environment.service"
@@ -61,7 +63,144 @@ const secretEnvironmentService = getService(SecretEnvironmentService)
 const currentEnvironmentValueService = getService(CurrentValueService)
 const workspaceTabs = getService(WorkspaceTabsService)
 
-const cursorTooltipField = (aggregateEnvs: AggregateEnvironment[]) =>
+type EditableCurrentValue = {
+  envID: string
+  varIndex: number
+  key: string
+  value: string
+}
+
+/**
+ * Locate the stored variable behind a resolved tooltip entry so its current
+ * value can be edited in place. Only plain (non-secret) variables of the
+ * selected environment or globals qualify; request and collection variables
+ * have their own editors. Within an environment, duplicate keys resolve like
+ * `filterNonEmptyEnvironmentVariables`: first with a value, else first.
+ */
+const resolveEditableCurrentValue = (
+  tooltipEnv: AggregateEnvironment | undefined
+): EditableCurrentValue | null => {
+  if (!tooltipEnv || tooltipEnv.secret) return null
+
+  let envID: string
+  let variables: Environment["variables"]
+
+  if (tooltipEnv.sourceEnv === "Global") {
+    envID = "Global"
+    variables = getGlobalVariables()
+  } else {
+    const currentEnv = getCurrentEnvironment()
+    if (
+      getSelectedEnvironmentType() === "NO_ENV_SELECTED" ||
+      !currentEnv.id ||
+      tooltipEnv.sourceEnv !== currentEnv.name
+    )
+      return null
+
+    envID = currentEnv.id
+    variables = currentEnv.variables
+  }
+
+  const valueAt = (variable: Environment["variables"][number], i: number) =>
+    currentEnvironmentValueService.getEnvironmentVariableValue(envID, i) ??
+    (variable as { currentValue?: string }).currentValue ??
+    ""
+
+  const candidates = variables
+    .map((variable, varIndex) => ({ variable, varIndex }))
+    .filter(({ variable }) => variable.key === tooltipEnv.key)
+
+  const match =
+    candidates.find(
+      ({ variable, varIndex }) =>
+        !variable.secret &&
+        Boolean(valueAt(variable, varIndex) || variable.initialValue)
+    ) ?? candidates[0]
+
+  if (!match || match.variable.secret || !match.variable.key) return null
+
+  return {
+    envID,
+    varIndex: match.varIndex,
+    key: match.variable.key,
+    value: valueAt(match.variable, match.varIndex),
+  }
+}
+
+/**
+ * A "Current" row whose value is an input writing to `CurrentValueService`.
+ * Saves on Enter, blur, or when the tooltip closes mid-edit; Escape reverts.
+ * Writes are deferred to commit time because every store change rebuilds the
+ * tooltip, which would drop focus on each keystroke.
+ */
+const createEditableCurrentValueRow = (
+  view: EditorView,
+  target: EditableCurrentValue
+) => {
+  const t = getI18n()
+
+  const row = document.createElement("div")
+  row.className = "flex items-center space-x-2"
+  row.style.width = "100%"
+
+  const labelEl = document.createElement("div")
+  labelEl.textContent = "Current"
+  labelEl.className = "font-bold"
+  labelEl.style.flexShrink = "0"
+  labelEl.style.minWidth = "50px"
+  labelEl.style.marginRight = "0.5rem"
+
+  const input = document.createElement("input")
+  input.type = "text"
+  input.value = target.value
+  input.spellcheck = false
+  input.placeholder = "Empty"
+  input.setAttribute(
+    "aria-label",
+    `${t("environment.edit_current_value")}: ${target.key}`
+  )
+  input.className =
+    "min-w-0 flex-1 rounded bg-primaryLight px-1 text-secondaryDark focus:outline-none focus:ring-1 focus:ring-dividerDark"
+
+  let committedValue = target.value
+
+  const commit = () => {
+    if (input.value === committedValue) return
+    committedValue = input.value
+    currentEnvironmentValueService.setEnvironmentVariableValue(
+      target.envID,
+      target.varIndex,
+      input.value,
+      target.key
+    )
+  }
+
+  input.addEventListener("change", commit)
+  input.addEventListener("keydown", (e) => {
+    // Keep keystrokes away from editor and app-level keybindings.
+    e.stopPropagation()
+
+    if (e.key === "Enter") {
+      e.preventDefault()
+      commit()
+      view.focus()
+    } else if (e.key === "Escape") {
+      e.preventDefault()
+      input.value = committedValue
+      view.focus()
+    }
+  })
+
+  row.appendChild(labelEl)
+  row.appendChild(input)
+
+  return { row, commit }
+}
+
+const cursorTooltipField = (
+  aggregateEnvs: AggregateEnvironment[],
+  isEditable: () => boolean = () => false
+) =>
   hoverTooltip(
     (view, pos, side) => {
       // Check if the current position is inside a comment then disable the tooltip
@@ -250,7 +389,7 @@ const cursorTooltipField = (aggregateEnvs: AggregateEnvironment[]) =>
         pos: start - 1,
         end: end + 2,
         arrow: true,
-        create() {
+        create(view) {
           const dom = document.createElement("div")
           const tooltipContainer = document.createElement("div")
 
@@ -284,13 +423,18 @@ const cursorTooltipField = (aggregateEnvs: AggregateEnvironment[]) =>
             "Initial",
             envInitialValue
           )
-          const currentValueRow = createTooltipValueRow(
-            "Current",
-            envCurrentValue
-          )
+          const editableTarget = isEditable()
+            ? resolveEditableCurrentValue(tooltipEnv)
+            : null
+          const editableRow = editableTarget
+            ? createEditableCurrentValueRow(view, editableTarget)
+            : null
 
           envContainer.appendChild(initialValueRow)
-          envContainer.appendChild(currentValueRow)
+          envContainer.appendChild(
+            editableRow?.row ??
+              createTooltipValueRow("Current", envCurrentValue)
+          )
 
           tooltipContainer.className =
             "tippy-content env-tooltip-content env-tooltip-constrained"
@@ -304,7 +448,9 @@ const cursorTooltipField = (aggregateEnvs: AggregateEnvironment[]) =>
           // Apply an interactive bridge to stabilize hover transitions
           stabilizeTooltipHover(dom)
 
-          return { dom }
+          // Moving the pointer away removes the tooltip without a blur, so
+          // save any pending edit here.
+          return { dom, destroy: () => editableRow?.commit() }
         },
       }
     },
@@ -364,19 +510,23 @@ export class HoppEnvironmentPlugin {
   constructor(
     subscribeToStream: StreamSubscriberFunc,
     private editorView: Ref<EditorView | undefined>,
-    getScopedEnvs?: () => AggregateEnvironment[] | undefined
+    getScopedEnvs?: () => AggregateEnvironment[] | undefined,
+    /** Whether hovering a variable allows editing its current value. */
+    private isEditable: () => boolean = () => true
   ) {
     // A scoped getter (embeds) replaces the live tab/store wiring entirely —
     // the viewer's stored environments must not highlight or resolve there.
     // Watched so scope changes (e.g. request-variable edits) re-render.
     if (getScopedEnvs) {
+      // Scoped envs never belong to the viewer, so never edit them in place.
+      this.isEditable = () => false
       watch(
         () => getScopedEnvs() ?? [],
         (envs) => {
           this.envs = envs
           this.editorView.value?.dispatch({
             effects: this.compartment.reconfigure([
-              cursorTooltipField(this.envs),
+              cursorTooltipField(this.envs, this.isEditable),
               environmentHighlightStyle(this.envs),
             ]),
           })
@@ -418,7 +568,7 @@ export class HoppEnvironmentPlugin {
 
         this.editorView.value?.dispatch({
           effects: this.compartment.reconfigure([
-            cursorTooltipField(this.envs),
+            cursorTooltipField(this.envs, this.isEditable),
             environmentHighlightStyle(this.envs),
           ]),
         })
@@ -448,7 +598,7 @@ export class HoppEnvironmentPlugin {
 
       this.editorView.value?.dispatch({
         effects: this.compartment.reconfigure([
-          cursorTooltipField(this.envs),
+          cursorTooltipField(this.envs, this.isEditable),
           environmentHighlightStyle(this.envs),
         ]),
       })
@@ -457,7 +607,7 @@ export class HoppEnvironmentPlugin {
 
   get extension() {
     return this.compartment.of([
-      cursorTooltipField(this.envs),
+      cursorTooltipField(this.envs, this.isEditable),
       environmentHighlightStyle(this.envs),
     ])
   }
@@ -469,7 +619,9 @@ export class HoppReactiveEnvPlugin {
 
   constructor(
     envsRef: Ref<AggregateEnvironment[]>,
-    private editorView: Ref<EditorView | undefined>
+    private editorView: Ref<EditorView | undefined>,
+    /** Whether hovering a variable allows editing its current value. */
+    private isEditable: () => boolean = () => true
   ) {
     watch(
       envsRef,
@@ -477,7 +629,7 @@ export class HoppReactiveEnvPlugin {
         this.envs = envs
         this.editorView.value?.dispatch({
           effects: this.compartment.reconfigure([
-            cursorTooltipField(this.envs),
+            cursorTooltipField(this.envs, this.isEditable),
             environmentHighlightStyle(this.envs),
           ]),
         })
@@ -488,7 +640,7 @@ export class HoppReactiveEnvPlugin {
 
   get extension() {
     return this.compartment.of([
-      cursorTooltipField(this.envs),
+      cursorTooltipField(this.envs, this.isEditable),
       environmentHighlightStyle(this.envs),
     ])
   }

@@ -4926,4 +4926,119 @@ describe("OpenAPI export — duplicate operation preservation and warnings (Issu
     })
     expect(JSON.stringify(doc)).toBe(expected)
   })
+
+  it("adds alternate body type when duplicate has a different content type, keeping primary first", () => {
+    const collection = buildCollection({
+      requests: [
+        buildRequest({
+          name: "JSON Primary",
+          method: "POST",
+          endpoint: "https://api.example.com/data",
+          body: {
+            contentType: "application/json",
+            body: '{"type":"json"}',
+          },
+        }),
+        buildRequest({
+          name: "XML Duplicate",
+          method: "POST",
+          endpoint: "https://api.example.com/data",
+          body: {
+            contentType: "application/xml",
+            body: "<type>xml</type>",
+          },
+        }),
+      ],
+    })
+
+    const { doc, warnings } = hoppCollectionToOpenAPI(collection)
+    const postOp = doc.paths!["/data"]!.post!
+
+    expect(postOp.requestBody).toBeDefined()
+    const content = (postOp.requestBody as any).content
+    expect(content).toBeDefined()
+
+    // Both content types present on the operation
+    expect(content["application/json"]).toBeDefined()
+    expect(content["application/xml"]).toBeDefined()
+
+    // Primary content type is first in the content map
+    const contentTypes = Object.keys(content)
+    expect(contentTypes[0]).toBe("application/json")
+    expect(contentTypes[1]).toBe("application/xml")
+
+    // Examples preserved
+    expect(content["application/json"].example).toEqual({ type: "json" })
+    expect(content["application/xml"].example).toBe("<type>xml</type>")
+
+    // Warning is still emitted listing the duplicate
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain("XML Duplicate")
+    expect(warnings[0]).toContain("POST /data")
+    expect((doc as Record<string, unknown>)["x-hoppscotch-warnings"]).toEqual(
+      warnings
+    )
+
+    // Duplicate is preserved in droppedRequests
+    const dropped = (doc as Record<string, unknown>)[
+      "x-hoppscotch-dropped-requests"
+    ] as Array<{ request: HoppRESTRequest }>
+    expect(dropped).toHaveLength(1)
+    expect(dropped[0].request.name).toBe("XML Duplicate")
+  })
+
+  it("preserves primary empty example when empty-text primary collides with non-empty duplicate", () => {
+    const collection = buildCollection({
+      requests: [
+        buildRequest({
+          name: "Empty Text Primary",
+          method: "POST",
+          endpoint: "https://api.example.com/notes",
+          body: {
+            contentType: "text/plain",
+            body: "",
+          },
+        }),
+        buildRequest({
+          name: "Non-Empty Duplicate",
+          method: "POST",
+          endpoint: "https://api.example.com/notes",
+          body: {
+            contentType: "text/plain",
+            body: "Hello world",
+          },
+        }),
+      ],
+    })
+
+    const { doc, warnings } = hoppCollectionToOpenAPI(collection)
+    const postOp = doc.paths!["/notes"]!.post!
+
+    expect(postOp.requestBody).toBeDefined()
+    const textMedia = (postOp.requestBody as any).content["text/plain"]
+    expect(textMedia).toBeDefined()
+    expect(textMedia.example).toBeUndefined()
+    expect(textMedia.examples).toBeDefined()
+
+    // Primary's empty example is preserved as the first example
+    const keys = Object.keys(textMedia.examples)
+    const values = Object.values(textMedia.examples) as Array<{
+      summary: string
+      value: any
+    }>
+
+    expect(keys[0]).toBe("example_Empty Text Primary")
+    expect(values[0].value).toBe("")
+
+    // Duplicate's example is present
+    expect(keys[1]).toBe("example_Non-Empty Duplicate")
+    expect(values[1].value).toBe("Hello world")
+
+    // Warning is emitted
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain("Non-Empty Duplicate")
+    expect((doc as Record<string, unknown>)["x-hoppscotch-warnings"]).toEqual(
+      warnings
+    )
+  })
 })

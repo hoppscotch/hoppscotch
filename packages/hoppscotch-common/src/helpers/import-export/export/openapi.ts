@@ -768,8 +768,9 @@ function extractExampleFromMediaObject(
     }
     if (Object.keys(res).length > 0) return res
   }
-  if (body && typeof body.body === "string" && body.body.length > 0) {
+  if (body && typeof body.body === "string") {
     if (body.contentType?.includes("json")) {
+      if (body.body.length === 0) return ""
       try {
         return JSON.parse(body.body)
       } catch {
@@ -845,6 +846,8 @@ function mergeRequestBodyExamples(
     const existingMedia = existingReqBody.content[contentType]
 
     if (!existingMedia) {
+      existingReqBody.content[contentType] = incomingMedia
+      mediaTypeToPrimaryRequest.set(incomingMedia, incomingRequest)
       continue
     }
 
@@ -857,22 +860,20 @@ function mergeRequestBodyExamples(
         existingMedia,
         null
       )
-      if (existingExampleVal !== undefined) {
-        const primaryRequest = mediaTypeToPrimaryRequest.get(existingMedia)
-        const firstExampleName = primaryRequest?.name?.trim() || "Example 1"
-        const firstExampleKey = getUniqueExampleKey(
-          existingMedia.examples as Record<string, unknown>,
-          firstExampleName
-        )
-        setExample(
-          existingMedia.examples as Record<string, OpenAPIV3_1.ExampleObject>,
-          firstExampleKey,
-          {
-            summary: primaryRequest?.name || firstExampleName,
-            value: existingExampleVal,
-          }
-        )
-      }
+      const primaryRequest = mediaTypeToPrimaryRequest.get(existingMedia)
+      const firstExampleName = primaryRequest?.name?.trim() || "Example 1"
+      const firstExampleKey = getUniqueExampleKey(
+        existingMedia.examples as Record<string, unknown>,
+        firstExampleName
+      )
+      setExample(
+        existingMedia.examples as Record<string, OpenAPIV3_1.ExampleObject>,
+        firstExampleKey,
+        {
+          summary: primaryRequest?.name || firstExampleName,
+          value: existingExampleVal !== undefined ? existingExampleVal : "",
+        }
+      )
       delete existingMedia.example
     }
 

@@ -203,6 +203,9 @@ const handleImportInActiveTab = () => {
     tabs.currentActiveTab.value.document.request = {
       ...req,
       id: reqID,
+      // Keep the existing _ref_id so saving updates the original request
+      // instead of creating a duplicate
+      _ref_id: currentRequest?._ref_id ?? req._ref_id,
       name: reqName,
     }
     tabs.currentActiveTab.value.document.isDirty = true

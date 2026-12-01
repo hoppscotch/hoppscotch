@@ -222,14 +222,21 @@ describe("getSharedEnvMethods - Experimental Sandbox (isHoppNamespace=true)", ()
     })
   })
 
-  test("pw.set validates string key and value", () => {
-    const { methods } = getSharedEnvMethods(baseEnvs, true)
+  test("pw.set requires a string key and converts the value to a string", () => {
+    const { methods, updatedEnvs } = getSharedEnvMethods(baseEnvs, true)
 
     expect(() => methods.pw.set(123 as any, "value")).toThrow(
       "Expected key to be a string"
     )
-    expect(() => methods.pw.set("key", 123 as any)).toThrow(
-      "Expected value to be a string"
+
+    methods.pw.set("numKey", 123 as any)
+    methods.pw.set("nullKey", null as any)
+
+    expect(updatedEnvs.selected).toContainEqual(
+      expect.objectContaining({ key: "numKey", currentValue: "123" })
+    )
+    expect(updatedEnvs.selected).toContainEqual(
+      expect.objectContaining({ key: "nullKey", currentValue: "" })
     )
   })
 
@@ -433,15 +440,19 @@ describe("getSharedEnvMethods - Legacy Sandbox (isHoppNamespace=false)", () => {
     })
   })
 
-  test("env.set validates string types (regression test for #5433)", () => {
-    const { methods } = getSharedEnvMethods(baseEnvs, false)
+  test("env.set requires a string key and converts the value to a string (regression test for #5433)", () => {
+    const { methods, updatedEnvs } = getSharedEnvMethods(baseEnvs, false)
 
-    // This is the bug that was fixed in #5433 - missing validation
+    // Key validation must still be enforced (#5433)
     expect(() => methods.env.set(123 as any, "value")).toThrow(
       "Expected key to be a string"
     )
-    expect(() => methods.env.set("key", 123 as any)).toThrow(
-      "Expected value to be a string"
+
+    // Values are coerced to strings instead of being rejected
+    methods.env.set("key", 123 as any)
+
+    expect(updatedEnvs.selected).toContainEqual(
+      expect.objectContaining({ key: "key", currentValue: "123" })
     )
   })
 

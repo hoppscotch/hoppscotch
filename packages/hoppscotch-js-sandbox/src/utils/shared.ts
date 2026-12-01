@@ -326,6 +326,23 @@ export function getSharedEnvMethods(
     return undefined
   }
 
+  // `pw` namespace setter: the key must be a string, while the value is
+  // converted to a string (null/undefined become an empty string).
+  const envSetCoerceFn = (
+    key: unknown,
+    value: unknown = "",
+    options: EnvAPIOptions = { source: "all" }
+  ) => {
+    if (typeof key !== "string") {
+      throw new Error("Expected key to be a string")
+    }
+
+    const envValue = value === null || value === undefined ? "" : String(value)
+    updatedEnvs = setEnv(key, envValue, updatedEnvs, options)
+
+    return undefined
+  }
+
   // PM namespace-specific setter that accepts any type (for Postman compatibility)
   const envSetAnyFn = (
     key: unknown,
@@ -463,7 +480,7 @@ export function getSharedEnvMethods(
         pw: {
           get: envGetFn,
           getResolve: envGetResolveFn,
-          set: envSetFn,
+          set: envSetCoerceFn,
           unset: envUnsetFn,
           resolve: envResolveFn,
         },
@@ -487,7 +504,7 @@ export function getSharedEnvMethods(
       env: {
         get: envGetFn,
         getResolve: envGetResolveFn,
-        set: envSetFn,
+        set: envSetCoerceFn,
         unset: envUnsetFn,
         resolve: envResolveFn,
       },

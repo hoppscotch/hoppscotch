@@ -11,6 +11,7 @@ import { getService } from "~/modules/dioc"
 import * as E from "fp-ts/Either"
 import { KernelInterceptorService } from "~/services/kernel-interceptor.service"
 import { content } from "@hoppscotch/kernel"
+import { generateCodeVerifier } from "../pkce"
 import { refreshToken, OAuth2ParamSchema } from "../utils"
 import {
   AuthCodeGrantTypeParams,
@@ -327,20 +328,6 @@ const handleRedirectForAuthCodeOauthFlow = async (localConfig: string) => {
           "",
     refresh_token: parsedTokenResponse.data.refresh_token,
   })
-}
-
-const generateCodeVerifier = () => {
-  const characters =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
-  const length = Math.floor(Math.random() * (128 - 43 + 1)) + 43 // Random length between 43 and 128
-  let codeVerifier = ""
-
-  for (let i = 0; i < length; i++) {
-    const randomIndex = Math.floor(Math.random() * characters.length)
-    codeVerifier += characters[randomIndex]
-  }
-
-  return codeVerifier
 }
 
 const generateCodeChallenge = async (

@@ -87,6 +87,13 @@ const removeCurlOutputFlags = (curlCmd: string): string => {
         i += flag[0].length
         continue
       }
+      if (ch === "\\" && i + 1 < curlCmd.length) {
+        // Escaped character outside quotes (e.g. "\ "): copy both verbatim so
+        // an escaped space is never treated as a flag boundary
+        out += ch + curlCmd[i + 1]
+        i += 2
+        continue
+      }
       if (ch === "'" || ch === '"') inQuote = ch
     } else if (inQuote === '"' && ch === "\\" && i + 1 < curlCmd.length) {
       // Escaped character inside double quotes: copy both verbatim

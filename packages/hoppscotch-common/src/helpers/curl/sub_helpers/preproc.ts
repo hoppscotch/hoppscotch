@@ -61,58 +61,47 @@ const prescreenXArgs = flow(
  * affect the HTTP request. Only strips when outside quotes so header/data/URL
  * content is never touched.
  */
+const OUTPUT_FLAG_PATTERNS = [
+  // short flags, alone or combined: -s, -S, -v, -i, -sS, -sSv ...
+  /^\s+-[sSvi]+(?=\s|$)/,
+  // long output/display flags
+  /^\s+--(?:silent|show-error|verbose|include|progress-bar|no-progress-meter)(?=\s|$)/,
+]
+
 const removeCurlOutputFlags = (curlCmd: string): string => {
   let i = 0
-  const out: string[] = []
+  let out = ""
   let inQuote: "'" | '"' | null = null
 
   while (i < curlCmd.length) {
-    const rest = curlCmd.slice(i)
+    const ch = curlCmd[i]
 
     if (inQuote === null) {
-      // Outside quotes: strip output flags only
-      const combined = rest.match(/^\s+-([sSvi]+)(?=\s|$)/)
-      if (combined && /^[sSvi]+$/.test(combined[1])) {
-        out.push(" ")
-        i += combined[0].length
+      const rest = curlCmd.slice(i)
+      const flag = OUTPUT_FLAG_PATTERNS.map((re) => rest.match(re)).find(
+        (m) => m !== null
+      )
+      if (flag) {
+        // Replace the whole match (any amount of whitespace + flag) with one space
+        out += " "
+        i += flag[0].length
         continue
       }
-      const sMatch = rest.match(/^\s+-s(?=\s)/)
-      const combined = rest.match(/^\s+-([sSv]+)(?=\s|$)/)
-      if (combined && /^[sSv]+$/.test(combined[1])) {
-        out.push(" ")
-        i += combined[0].length
-        continue
-      }
-      if (/^\s+-s(?=\s|$)/.test(rest)) { out.push(" "); i += 4; continue }
-      if (/^\s+-S(?=\s|$)/.test(rest)) { out.push(" "); i += 4; continue }
-      if (/^\s+-v(?=\s|$)/.test(rest)) { out.push(" "); i += 4; continue }
-      if (/^\s+-i(?=\s|$)/.test(rest)) { out.push(" "); i += 4; continue }
-      const long = rest.match(/^\s+--(silent|show-error|verbose|include|progress-bar|no-progress-meter)(?=\s|$)/)
-      if (rest[0] === "'" || rest[0] === '"') {
-        inQuote = rest[0]
-        out.push(rest[0])
-        i += 1
-        continue
-      }
-    } else if (inQuote === "'") {
-      out.push(rest[0])
-      if (rest[0] === "'") inQuote = null
-      i += 1
+      if (ch === "'" || ch === '"') inQuote = ch
+    } else if (inQuote === '"' && ch === "\\" && i + 1 < curlCmd.length) {
+      // Escaped character inside double quotes: copy both verbatim
+      out += ch + curlCmd[i + 1]
+      i += 2
       continue
-    } else {
-      if (rest[0] === "\\" && rest.length > 1) { out.push(rest[0], rest[1]); i += 2; continue }
-      out.push(rest[0])
-      if (rest[0] === '"') inQuote = null
-      i += 1
-      continue
+    } else if (ch === inQuote) {
+      inQuote = null
     }
 
-    out.push(rest[0])
+    out += ch
     i += 1
   }
 
-  return out.join("")
+  return out
 }
 
 /**

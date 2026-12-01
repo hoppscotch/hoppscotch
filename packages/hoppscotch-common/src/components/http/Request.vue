@@ -227,7 +227,7 @@
     />
     <CollectionsSaveRequest
       v-if="showSaveRequestModal"
-      mode="rest"
+      mode="workspace"
       :show="showSaveRequestModal"
       :request="request"
       @hide-modal="showSaveRequestModal = false"
@@ -242,6 +242,7 @@ import { useReadonlyStream, useStreamSubscriber } from "@composables/stream"
 import { useToast } from "@composables/toast"
 import { useVModel } from "@vueuse/core"
 import * as E from "fp-ts/Either"
+import { getTeamRequestSaveErrorMessage } from "~/helpers/error-messages"
 import { computed, ref, onUnmounted, watch } from "vue"
 import { defineActionHandler, invokeAction } from "~/helpers/actions"
 import { runMutation } from "~/helpers/backend/GQLClient"
@@ -264,8 +265,8 @@ import { HoppRESTRequest } from "@hoppscotch/data"
 import { useService } from "dioc/vue"
 import { InspectionService } from "~/services/inspection"
 import { HoppTab } from "~/services/tab"
-import { HoppRequestDocument } from "~/helpers/rest/document"
-import { RESTTabService } from "~/services/tab/rest"
+import { HoppRequestDocument } from "~/helpers/tab/document"
+import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import { getMethodLabelColor } from "~/helpers/rest/labelColoring"
 import { WorkspaceService } from "~/services/workspace.service"
 import { KernelInterceptorService } from "~/services/kernel-interceptor.service"
@@ -333,7 +334,7 @@ const userHistories = computed(() => {
 
 const inspectionService = useService(InspectionService)
 
-const tabs = useService(RESTTabService)
+const tabs = useService(WorkspaceTabsService)
 
 const workspaceService = useService(WorkspaceService)
 
@@ -588,6 +589,10 @@ const saveRequest = async () => {
         showSaveRequestModal.value = true
         return
       }
+      // Ensure requestRefID is set in save context for active indicator
+      if (!saveCtx.requestRefID && req._ref_id) {
+        saveCtx.requestRefID = req._ref_id
+      }
       editRESTRequest(saveCtx.folderPath, saveCtx.requestIndex, req)
 
       tab.value.document.isDirty = false
@@ -624,7 +629,7 @@ const saveRequest = async () => {
         },
       })().then((result) => {
         if (E.isLeft(result)) {
-          toast.error(`${t("profile.no_permission")}`)
+          toast.error(t(getTeamRequestSaveErrorMessage(result.left)))
         } else {
           tab.value.document.isDirty = false
 

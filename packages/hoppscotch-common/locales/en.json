@@ -728,6 +728,7 @@
     "check_how_to_add_origin": "Check how you can add an origin",
     "curl_invalid_format": "cURL is not formatted properly",
     "empty_curl": "Please enter a cURL command",
+    "curl_import_example_response_unsupported": "Cannot import cURL into an example response tab. Open a request tab or use Import in New Tab.",
     "danger_zone": "Danger zone",
     "delete_account": "Your account is currently the sole owner in these workspaces:",
     "delete_account_description": "You must either remove yourself, transfer ownership, or delete these workspaces before you can delete your account.",
@@ -2505,6 +2506,5 @@
       "delete_success": "Mock server deleted successfully",
       "delete_error": "Failed to delete mock server"
     }
-  }
   }
 }

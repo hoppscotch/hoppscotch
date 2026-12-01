@@ -183,14 +183,17 @@ const handleImportInActiveTab = () => {
 
   if (!validateCurlInput(text)) return
 
+  if (tabs.currentActiveTab.value.document.type === "example-response") {
+    toast.error(`${t("error.curl_import_example_response_unsupported")}`)
+    return
+  }
+
   try {
     const req = parseCurlToHoppRESTReq(text)
 
     platform.analytics?.logEvent({
       type: "HOPP_REST_IMPORT_CURL",
     })
-
-    if (tabs.currentActiveTab.value.document.type === "example-response") return
 
     // Preserve the existing request id and name when importing cURL
     const currentRequest = tabs.currentActiveTab.value.document.request

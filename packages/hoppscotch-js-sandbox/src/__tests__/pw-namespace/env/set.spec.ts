@@ -164,7 +164,18 @@ describe("pw.env.set", () => {
           selected: [],
         }
       )()
-    ).resolves.not.toBeLeft()
+    ).resolves.toEqualRight(
+      expect.objectContaining({
+        selected: [
+          {
+            key: "a",
+            currentValue: "5",
+            initialValue: "5",
+            secret: false,
+          },
+        ],
+      })
+    )
   })
 
   test("keys must be strings, and values are converted to strings", () => {

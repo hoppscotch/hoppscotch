@@ -25,7 +25,7 @@
 <script setup lang="ts">
 import { useVModel } from "@vueuse/core"
 import { computed, ref } from "vue"
-import { HoppRequestDocument } from "~/helpers/rest/document"
+import { HoppRequestDocument } from "~/helpers/tab/document"
 import { useResponseBody } from "@composables/lens-actions"
 import { getStatusCodeReasonPhrase } from "~/helpers/utils/statusCodes"
 import {
@@ -39,6 +39,7 @@ import { useI18n } from "@composables/i18n"
 import { runMutation } from "~/helpers/backend/GQLClient"
 import { UpdateRequestDocument } from "~/helpers/backend/graphql"
 import * as E from "fp-ts/Either"
+import { getTeamRequestSaveErrorMessage } from "~/helpers/error-messages"
 
 const t = useI18n()
 const toast = useToast()
@@ -156,7 +157,7 @@ const onSaveAsExample = () => {
         },
       })().then((result) => {
         if (E.isLeft(result)) {
-          toast.error(`${t("profile.no_permission")}`)
+          toast.error(t(getTeamRequestSaveErrorMessage(result.left)))
           responseName.value = ""
         } else {
           doc.value.isDirty = false

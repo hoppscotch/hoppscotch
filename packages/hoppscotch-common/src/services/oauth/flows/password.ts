@@ -9,33 +9,38 @@ import { z } from "zod"
 import { getService } from "~/modules/dioc"
 import { KernelInterceptorService } from "~/services/kernel-interceptor.service"
 import { useToast } from "~/composables/toast"
-import { PasswordGrantTypeParams } from "@hoppscotch/data"
 import { content } from "@hoppscotch/kernel"
 import { parseBytesToJSON } from "~/helpers/functional/json"
+import { refreshToken, OAuth2ParamSchema } from "../utils"
+import { PasswordGrantTypeParams } from "@hoppscotch/data"
 
 const interceptorService = getService(KernelInterceptorService)
 
-const PasswordFlowParamsSchema = PasswordGrantTypeParams.pick({
-  authEndpoint: true,
-  clientID: true,
-  clientSecret: true,
-  scopes: true,
-  username: true,
-  password: true,
-}).refine(
-  (params) => {
-    return (
-      params.authEndpoint.length >= 1 &&
-      params.clientID.length >= 1 &&
-      params.username.length >= 1 &&
-      params.password.length >= 1 &&
-      (!params.scopes || params.scopes.length >= 1)
-    )
-  },
-  {
-    message: "Minimum length requirement not met for one or more parameters",
-  }
-)
+// Use the existing schema from hoppscotch-data
+const PasswordFlowParamsSchema = PasswordGrantTypeParams.omit({
+  grantType: true,
+  token: true,
+})
+  .extend({
+    // Override optional arrays to be required for the service layer
+    tokenRequestParams: z.array(OAuth2ParamSchema),
+    refreshRequestParams: z.array(OAuth2ParamSchema),
+    tokenType: z.enum(["access_token", "id_token"]).optional(),
+  })
+  .refine(
+    (params) => {
+      return (
+        params.authEndpoint.length >= 1 &&
+        params.clientID.length >= 1 &&
+        params.username.length >= 1 &&
+        params.password.length >= 1 &&
+        (!params.scopes || params.scopes.length >= 1)
+      )
+    },
+    {
+      message: "Minimum length requirement not met for one or more parameters",
+    }
+  )
 
 export type PasswordFlowParams = z.infer<typeof PasswordFlowParamsSchema>
 
@@ -46,6 +51,9 @@ export const getDefaultPasswordFlowParams = (): PasswordFlowParams => ({
   scopes: undefined,
   username: "",
   password: "",
+  tokenRequestParams: [],
+  refreshRequestParams: [],
+  tokenType: "access_token",
 })
 
 const initPasswordOauthFlow = async ({
@@ -55,30 +63,59 @@ const initPasswordOauthFlow = async ({
   clientSecret,
   scopes,
   authEndpoint,
+  tokenRequestParams,
+  tokenType,
 }: PasswordFlowParams) => {
   const toast = useToast()
 
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-www-form-urlencoded",
+    Accept: "application/json",
+  }
+
+  const bodyParams: Record<string, string> = {
+    grant_type: "password",
+    client_id: clientID,
+    username,
+    password,
+    ...(clientSecret && {
+      client_secret: clientSecret,
+    }),
+    ...(scopes && {
+      scope: scopes,
+    }),
+  }
+
+  const urlParams: Record<string, string> = {}
+
+  // Process additional token request parameters
+  if (tokenRequestParams) {
+    tokenRequestParams
+      .filter((param) => param.active && param.key && param.value)
+      .forEach((param) => {
+        if (param.sendIn === "headers") {
+          headers[param.key] = param.value
+        } else if (param.sendIn === "url") {
+          urlParams[param.key] = param.value
+        } else {
+          // Default to body
+          bodyParams[param.key] = param.value
+        }
+      })
+  }
+
+  const url = new URL(authEndpoint)
+  Object.entries(urlParams).forEach(([key, value]) => {
+    url.searchParams.set(key, value)
+  })
+
   const { response } = interceptorService.execute({
     id: Date.now(),
-    url: authEndpoint,
+    url: url.toString(),
     method: "POST",
     version: "HTTP/1.1",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json",
-    },
-    content: content.urlencoded({
-      grant_type: "password",
-      client_id: clientID,
-      username,
-      password,
-      ...(clientSecret && {
-        client_secret: clientSecret,
-      }),
-      ...(scopes && {
-        scope: scopes,
-      }),
-    }),
+    headers,
+    content: content.urlencoded(bodyParams),
   })
 
   const res = await response
@@ -88,21 +125,38 @@ const initPasswordOauthFlow = async ({
     return E.left("AUTH_TOKEN_REQUEST_FAILED" as const)
   }
 
-  const withAccessTokenSchema = z.object({
-    access_token: z.string(),
-  })
+  const withAccessTokenSchema = z
+    .object({
+      access_token: z.string().optional(),
+      id_token: z.string().optional(),
+    })
+    .refine((data) => data.access_token || data.id_token, {
+      message: "Either access_token or id_token must be present",
+    })
 
-  const responsePayload = parseBytesToJSON<{ access_token: string }>(
-    res.right.body.body
-  )
+  const responsePayload = parseBytesToJSON<{
+    access_token?: string
+    id_token?: string
+  }>(res.right.body.body)
 
   if (O.isSome(responsePayload)) {
     const parsedTokenResponse = withAccessTokenSchema.safeParse(
       responsePayload.value
     )
-    return parsedTokenResponse.success
-      ? E.right(parsedTokenResponse.data)
-      : E.left("AUTH_TOKEN_REQUEST_INVALID_RESPONSE" as const)
+
+    if (parsedTokenResponse.success) {
+      // Return the preferred token type
+      const token =
+        tokenType === "id_token"
+          ? parsedTokenResponse.data.id_token ||
+            parsedTokenResponse.data.access_token
+          : parsedTokenResponse.data.access_token ||
+            parsedTokenResponse.data.id_token
+
+      if (token) {
+        return E.right({ access_token: token })
+      }
+    }
   }
 
   return E.left("AUTH_TOKEN_REQUEST_INVALID_RESPONSE" as const)
@@ -191,5 +245,6 @@ export default createFlowConfig(
   "PASSWORD" as const,
   PasswordFlowParamsSchema,
   initPasswordOauthFlow,
-  handleRedirectForAuthCodeOauthFlow
+  handleRedirectForAuthCodeOauthFlow,
+  refreshToken
 )

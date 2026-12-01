@@ -1,13 +1,24 @@
 import {
+  HoppGQLRequest,
+  HoppGQLResponseOriginalRequest,
   HoppRESTRequest,
   HoppRESTResponseOriginalRequest,
 } from "@hoppscotch/data"
 import { refDebounced } from "@vueuse/core"
 import { Service } from "dioc"
-import { computed, markRaw, reactive } from "vue"
-import { Component, Ref, ref, watch } from "vue"
+import {
+  Component,
+  Ref,
+  ref,
+  watch,
+  computed,
+  markRaw,
+  reactive,
+  effectScope,
+  EffectScope,
+} from "vue"
 import { HoppRESTResponse } from "~/helpers/types/HoppRESTResponse"
-import { RESTTabService } from "../tab/rest"
+import { WorkspaceTabsService } from "../tab/workspace-tabs"
 /**
  * Defines how to render the text in an Inspector Result
  */
@@ -62,6 +73,7 @@ export interface InspectorResult {
   action?: {
     text: string
     apply: () => void
+    showAction?: boolean
   }
   doc?: {
     text: string
@@ -78,8 +90,21 @@ export type InspectorState = {
 }
 
 /**
- * Defines an inspector that can be registered with the inspector service
- * Inspectors are used to perform checks on a request and return the results
+ * The full union of request types an inspector may receive.
+ * REST tabs send HoppRESTRequest or HoppRESTResponseOriginalRequest;
+ * GQL tabs send HoppGQLRequest or HoppGQLResponseOriginalRequest (when
+ * the active document is a `gql-example-response`).
+ */
+export type InspectorRequest =
+  | HoppRESTRequest
+  | HoppRESTResponseOriginalRequest
+  | HoppGQLRequest
+  | HoppGQLResponseOriginalRequest
+
+/**
+ * Defines an inspector that can be registered with the inspection service.
+ * Inspectors receive the active request (REST or GQL) and may return results
+ * for either protocol — or none if the request type is not applicable.
  */
 export interface Inspector {
   /**
@@ -88,13 +113,16 @@ export interface Inspector {
   inspectorID: string
   /**
    * Returns the inspector results for the request.
-   * NOTE: The refs passed down are readonly and are debounced to avoid performance issues
+   * NOTE: The refs passed down are readonly and are debounced to avoid performance issues.
+   * For GQL tabs, `req` will be a HoppGQLRequest. For REST tabs it will be
+   * HoppRESTRequest or HoppRESTResponseOriginalRequest. `res` is only populated
+   * for REST tabs.
    * @param req The ref to the request to inspect
-   * @param res The ref to the response to inspect
+   * @param res The ref to the response to inspect (null for GQL tabs)
    * @returns The ref to the inspector results
    */
   getInspections: (
-    req: Readonly<Ref<HoppRESTRequest | HoppRESTResponseOriginalRequest>>,
+    req: Readonly<Ref<InspectorRequest>>,
     res: Readonly<Ref<HoppRESTResponse | null | undefined>>
   ) => Ref<InspectorResult[]>
 }
@@ -106,18 +134,35 @@ export interface Inspector {
 export class InspectionService extends Service {
   public static readonly ID = "INSPECTION_SERVICE"
 
-  private inspectors: Map<string, Inspector> = reactive(new Map())
+  public inspectors: Map<string, Inspector> = reactive(new Map())
 
-  private tabs: Ref<Map<string, InspectorResult[]>> = ref(new Map())
+  public tabs: Ref<Map<string, InspectorResult[]>> = ref(new Map())
 
-  private readonly restTab = this.bind(RESTTabService)
+  private readonly workspaceTab = this.bind(WorkspaceTabsService)
+
+  private watcherStopHandle: (() => void) | null = null
+  private effectScope: EffectScope | null = null
 
   override onServiceInit() {
     this.initializeListeners()
+
+    // Watch for tab changes and inspector registration to reinitialize
+    // and create new debounced refs
+    watch(
+      () => [
+        this.inspectors.entries(),
+        this.workspaceTab.currentActiveTab.value.id,
+      ],
+      () => {
+        this.initializeListeners()
+      },
+      { flush: "pre" }
+    )
   }
 
   /**
-   * Registers a inspector with the inspection service
+   * Registers an inspector with the inspection service.
+   * The inspector will be called for both REST and GQL tabs.
    * @param inspector The inspector instance to register
    */
   public registerInspector(inspector: Inspector) {
@@ -126,60 +171,77 @@ export class InspectionService extends Service {
   }
 
   private initializeListeners() {
-    watch(
-      () => [this.inspectors.entries(), this.restTab.currentActiveTab.value.id],
-      () => {
-        const currentTabRequest = computed(() => {
-          if (
-            this.restTab.currentActiveTab.value.document.type === "test-runner"
+    // Dispose previous reactive effects
+    this.watcherStopHandle?.()
+    this.effectScope?.stop()
+
+    // Create new effect scope for all computed refs and watchers
+    this.effectScope = effectScope()
+
+    this.effectScope.run(() => {
+      // Resolves the active request for both REST and GQL tabs.
+      // Returns null for tab types that are not inspectable (e.g. test-runner)
+      // or when an example tab has a missing/broken `response` payload (e.g.
+      // stale persisted data) — never throw on a null-deref.
+      const currentTabRequest = computed((): InspectorRequest | null => {
+        const doc = this.workspaceTab.currentActiveTab.value.document
+
+        if (doc.type === "test-runner") return null
+        if (doc.type === "request") return doc.request
+        if (doc.type === "gql-request") return doc.request
+        if (doc.type === "example-response") {
+          return doc.response?.originalRequest ?? null
+        }
+        if (doc.type === "gql-example-response") {
+          return doc.response?.originalRequest ?? null
+        }
+        return null
+      })
+
+      const currentTabResponse = computed(() => {
+        const doc = this.workspaceTab.currentActiveTab.value.document
+        if (doc.type === "request") {
+          return doc.response
+        }
+        return null
+      })
+
+      const debouncedReq = refDebounced(currentTabRequest, 1000, {
+        maxWait: 2000,
+      })
+      const debouncedRes = refDebounced(currentTabResponse, 1000, {
+        maxWait: 2000,
+      })
+
+      const inspectorRefs = computed(() => {
+        if (debouncedReq.value === null) return []
+
+        return Array.from(this.inspectors.values()).map((inspector) =>
+          inspector.getInspections(
+            debouncedReq as Readonly<Ref<InspectorRequest>>,
+            debouncedRes
           )
-            return null
-
-          return this.restTab.currentActiveTab.value.document.type === "request"
-            ? this.restTab.currentActiveTab.value.document.request
-            : this.restTab.currentActiveTab.value.document.response
-                .originalRequest
-        })
-
-        const currentTabResponse = computed(() => {
-          if (this.restTab.currentActiveTab.value.document.type === "request") {
-            return this.restTab.currentActiveTab.value.document.response
-          }
-          return null
-        })
-
-        const reqRef = computed(() => currentTabRequest.value)
-        const resRef = computed(() => currentTabResponse.value)
-
-        const debouncedReq = refDebounced(reqRef, 1000, { maxWait: 2000 })
-        const debouncedRes = refDebounced(resRef, 1000, { maxWait: 2000 })
-
-        const inspectorRefs = Array.from(this.inspectors.values()).map((x) =>
-          // @ts-expect-error - This is a valid call
-          x.getInspections(debouncedReq, debouncedRes)
         )
+      })
 
-        const activeInspections = computed(() =>
-          inspectorRefs.flatMap((x) => x!.value)
-        )
+      const activeInspections = computed(() =>
+        inspectorRefs.value.flatMap((x) => x?.value ?? [])
+      )
 
-        watch(
-          () => [...inspectorRefs.flatMap((x) => x!.value)],
-          () => {
-            this.tabs.value.set(
-              this.restTab.currentActiveTab.value.id,
-              activeInspections.value
-            )
-          },
-          { immediate: true }
-        )
-      },
-      { immediate: true, flush: "pre" }
-    )
+      this.watcherStopHandle = watch(
+        () => [...activeInspections.value],
+        () => {
+          this.tabs.value.set(
+            this.workspaceTab.currentActiveTab.value.id,
+            activeInspections.value
+          )
+        },
+        { immediate: true, flush: "pre" }
+      )
+    })
   }
 
   public deleteTabInspectorResult(tabID: string) {
-    // TODO: Move Tabs into a service and implement this with an event instead
     this.tabs.value.delete(tabID)
   }
 

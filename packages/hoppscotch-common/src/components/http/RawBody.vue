@@ -35,6 +35,7 @@
               'application/hal+json',
               'application/vnd.api+json',
               'application/xml',
+              'text/xml',
             ].includes(body.contentType)
           "
           v-tippy="{ theme: 'tooltip' }"
@@ -107,6 +108,7 @@ import { toggleNestedSetting } from "~/newstore/settings"
 import { useAIExperiments } from "~/composables/ai-experiments"
 import { prettifyJSONC } from "~/helpers/editor/linting/jsoncPretty"
 import { useReadonlyStream } from "~/composables/stream"
+import type { AggregateEnvironment } from "~/newstore/environments"
 import { platform } from "~/platform"
 import { invokeAction } from "~/helpers/actions"
 
@@ -119,6 +121,8 @@ type Body = HoppRESTReqBody & { contentType: PossibleContentTypes }
 
 const props = defineProps<{
   modelValue: Body
+  // Embed-only codemirror scope — workspace omits it to stay on the live stream
+  scopedEnvs?: AggregateEnvironment[]
 }>()
 
 const emit = defineEmits<{
@@ -179,6 +183,7 @@ useCodemirror(
     linter: langLinter,
     completer: null,
     environmentHighlights: true,
+    envs: computed(() => props.scopedEnvs),
     predefinedVariablesHighlights: true,
   })
 )
@@ -209,7 +214,10 @@ const prettifyRequestBody = () => {
   try {
     if (body.value.contentType.endsWith("json")) {
       prettifyBody = prettifyJSONC(rawParamsBody.value as string)
-    } else if (body.value.contentType === "application/xml") {
+    } else if (
+      body.value.contentType === "application/xml" ||
+      body.value.contentType === "text/xml"
+    ) {
       prettifyBody = prettifyXML(rawParamsBody.value as string)
     }
     rawParamsBody.value = prettifyBody
@@ -237,7 +245,7 @@ const showModifyBodyModal = () => {
   isModifyBodyModalOpen.value = true
 }
 
-const { shouldEnableAIFeatures } = useAIExperiments()
+const { shouldEnableAIFeatures } = useAIExperiments("modifyRequestBody")
 
 const prettifyXML = (xml: string) => {
   return xmlFormat(xml, {

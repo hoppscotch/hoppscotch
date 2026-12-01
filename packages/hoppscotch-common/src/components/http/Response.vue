@@ -1,10 +1,15 @@
 <template>
-  <div class="relative flex flex-1 flex-col">
-    <HttpResponseMeta :response="doc.response" :is-embed="isEmbed" />
+  <div class="relative flex flex-1 flex-col overflow-auto">
+    <HttpResponseMeta
+      :response="doc.response"
+      :is-embed="isEmbed"
+      :is-loading="loading"
+    />
     <LensesResponseBodyRenderer
       v-if="!loading && hasResponse"
       v-model:document="doc"
       :is-editable="false"
+      :tab-id="tabId"
       @save-as-example="saveAsExample"
     />
   </div>
@@ -20,7 +25,7 @@
 <script setup lang="ts">
 import { useVModel } from "@vueuse/core"
 import { computed, ref } from "vue"
-import { HoppRequestDocument } from "~/helpers/rest/document"
+import { HoppRequestDocument } from "~/helpers/tab/document"
 import { useResponseBody } from "@composables/lens-actions"
 import { getStatusCodeReasonPhrase } from "~/helpers/utils/statusCodes"
 import {
@@ -34,12 +39,14 @@ import { useI18n } from "@composables/i18n"
 import { runMutation } from "~/helpers/backend/GQLClient"
 import { UpdateRequestDocument } from "~/helpers/backend/graphql"
 import * as E from "fp-ts/Either"
+import { getTeamRequestSaveErrorMessage } from "~/helpers/error-messages"
 
 const t = useI18n()
 const toast = useToast()
 
 const props = defineProps<{
   document: HoppRequestDocument
+  tabId: string
   isEmbed: boolean
 }>()
 
@@ -64,11 +71,14 @@ const hasSameNameResponse = computed(() => {
     : false
 })
 
-const loading = computed(() => doc.value.response?.type === "loading")
+const loading = computed(
+  // Check both response type AND testResults to ensure we stay in loading state
+  // during test execution (when testResults is null)
+  () => doc.value.response?.type === "loading" || doc.value.testResults === null
+)
 
 const saveAsExample = () => {
   showSaveResponseName.value = true
-
   responseName.value = doc.value.request.name
 }
 
@@ -125,14 +135,13 @@ const onSaveAsExample = () => {
     showSaveResponseName.value = false
 
     const saveCtx = doc.value.saveContext
-
     if (!saveCtx) return
 
     const req = doc.value.request
+
     if (saveCtx.originLocation === "user-collection") {
       try {
         editRESTRequest(saveCtx.folderPath, saveCtx.requestIndex, req)
-
         toast.success(`${t("response.saved")}`)
         responseName.value = ""
       } catch (e) {
@@ -148,11 +157,10 @@ const onSaveAsExample = () => {
         },
       })().then((result) => {
         if (E.isLeft(result)) {
-          toast.error(`${t("profile.no_permission")}`)
+          toast.error(t(getTeamRequestSaveErrorMessage(result.left)))
           responseName.value = ""
         } else {
           doc.value.isDirty = false
-
           toast.success(`${t("request.saved")}`)
           responseName.value = ""
         }

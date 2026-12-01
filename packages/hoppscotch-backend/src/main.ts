@@ -1,16 +1,19 @@
 import { NestFactory } from '@nestjs/core';
 import { json } from 'express';
 import { AppModule } from './app.module';
-import * as cookieParser from 'cookie-parser';
+import cookieParser from 'cookie-parser';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
-import * as session from 'express-session';
 import { emitGQLSchemaFile } from './gql-schema';
-import { checkEnvironmentAuthProvider } from './utils';
+import morgan from 'morgan';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { InfraTokenModule } from './infra-token/infra-token.module';
+import { NestExpressApplication } from '@nestjs/platform-express';
 
-function setupSwagger(app) {
+function setupSwagger(
+  app: NestExpressApplication,
+  isProduction: boolean,
+): void {
   const swaggerDocPath = '/api-docs';
 
   const config = new DocumentBuilder()
@@ -29,40 +32,54 @@ function setupSwagger(app) {
     .build();
 
   const document = SwaggerModule.createDocument(app, config, {
-    include: [InfraTokenModule],
+    include: isProduction ? [InfraTokenModule] : [],
   });
   SwaggerModule.setup(swaggerDocPath, app, document, {
     swaggerOptions: { persistAuthorization: true, ignoreGlobalPrefix: true },
   });
 }
 
+function warnIfExampleSecrets(configService: ConfigService): void {
+  if (
+    configService.get('DATA_ENCRYPTION_KEY') ===
+    'data encryption key with 32 char'
+  ) {
+    console.warn(
+      '[SECURITY] DATA_ENCRYPTION_KEY is set to the example value from .env.example. Please change it.',
+    );
+  }
+
+  try {
+    const dbUrl = new URL(configService.get('DATABASE_URL') ?? '');
+    if (decodeURIComponent(dbUrl.password) === 'testpass') {
+      console.warn(
+        '[SECURITY] DATABASE_URL uses the example database password. Please change it.',
+      );
+    }
+  } catch {
+    // Invalid or missing DATABASE_URL, nothing to check
+  }
+}
+
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   const configService = app.get(ConfigService);
+  const isProduction = configService.get('PRODUCTION') === 'true';
 
-  console.log(`Running in production: ${configService.get('PRODUCTION')}`);
+  console.log(`Running in production: ${isProduction}`);
   console.log(`Port: ${configService.get('PORT')}`);
 
-  checkEnvironmentAuthProvider(
-    configService.get('INFRA.VITE_ALLOWED_AUTH_PROVIDERS') ??
-      configService.get('VITE_ALLOWED_AUTH_PROVIDERS'),
-  );
+  warnIfExampleSecrets(configService);
 
-  app.use(
-    session({
-      secret: configService.get('SESSION_SECRET'),
-    }),
-  );
-
-  // Increase fil upload limit to 50MB
+  // Increase file upload limit to 100MB
   app.use(
     json({
       limit: '100mb',
     }),
   );
 
-  if (configService.get('PRODUCTION') === 'true') {
+  if (isProduction) {
     console.log('Enabling CORS with production settings');
     app.enableCors({
       origin: configService.get('WHITELISTED_ORIGINS').split(','),
@@ -83,17 +100,28 @@ async function bootstrap() {
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
     }),
   );
 
-  await setupSwagger(app);
+  if (configService.get('TRUST_PROXY') === 'true') {
+    console.log('Enabling trust proxy');
+    app.set('trust proxy', true);
+  }
+
+  app.use(morgan(':remote-addr :method :url :status - :response-time ms'));
+
+  await setupSwagger(app, isProduction);
 
   await app.listen(configService.get('PORT') || 3170);
 
   // Graceful shutdown
   process.on('SIGTERM', async () => {
-    console.info('SIGTERM signal received');
+    console.info('SIGTERM signal received, initiating graceful shutdown...');
     await app.close();
+    console.info('Application closed successfully');
+    process.exit(0);
   });
 }
 

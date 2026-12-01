@@ -9,9 +9,14 @@
         <span class="text-red-500">{{ doc.error }}</span>
       </span>
     </div>
-    <HttpResponseMeta v-else :response="doc.response" :is-embed="false" />
+    <HttpResponseMeta
+      v-else
+      :response="doc.response"
+      :is-embed="false"
+      :is-loading="loading"
+    />
     <LensesResponseBodyRenderer
-      v-if="hasResponse"
+      v-if="!loading && hasResponse"
       :document="{
         request: {
           ...doc,
@@ -24,6 +29,7 @@
       :is-editable="false"
       :is-test-runner="true"
       :show-response="showResponse"
+      :tab-id="tabId"
     />
     <HoppSmartPlaceholder
       v-else
@@ -40,7 +46,7 @@ import { useVModel } from "@vueuse/core"
 import { computed } from "vue"
 import { useI18n } from "~/composables/i18n"
 import { useColorMode } from "~/composables/theming"
-import { HoppRequestDocument } from "~/helpers/rest/document"
+import { HoppRequestDocument } from "~/helpers/tab/document"
 import { TestRunnerRequest } from "~/services/test-runner/test-runner.service"
 
 const t = useI18n()
@@ -49,6 +55,8 @@ const colorMode = useColorMode()
 const props = defineProps<{
   showResponse: boolean
   document: TestRunnerRequest
+  /** Owning runner tab — the lens renderers key their state by tab. */
+  tabId: string
 }>()
 
 const emit = defineEmits<{
@@ -62,5 +70,11 @@ const hasResponse = computed(
     doc.value.response?.type === "success" ||
     doc.value.response?.type === "fail" ||
     doc.value.response?.type === "network_fail"
+)
+
+const loading = computed(
+  // Check both response type AND testResults to ensure we stay in loading state
+  // during test execution (when testResults is null)
+  () => doc.value.response?.type === "loading" || doc.value.testResults === null
 )
 </script>

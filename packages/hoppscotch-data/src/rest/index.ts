@@ -21,9 +21,13 @@ import { HoppRESTReqBody } from "./v/10/body"
 import V11_VERSION from "./v/11"
 import V12_VERSION from "./v/12"
 import V13_VERSION from "./v/13"
-import { HoppRESTAuth } from "./v/13/auth"
+import { HoppRESTAuth } from "./v/15/auth"
 import V14_VERSION from "./v/14"
+import V15_VERSION from "./v/15/index"
+import V16_VERSION from "./v/16"
 import { HoppRESTRequestResponses } from "../rest-request-response"
+import { generateUniqueRefId } from "../utils/collection"
+import V17_VERSION from "./v/17"
 
 export * from "./content-types"
 
@@ -36,11 +40,7 @@ export {
 
 export { HoppRESTRequestVariables } from "./v/2"
 
-export { ImplicitOauthFlowParams } from "./v/3"
-
 export { HoppRESTAuthAPIKey } from "./v/4"
-
-export { AuthCodeGrantTypeParams } from "./v/5"
 
 export {
   HoppRESTAuthAWSSignature,
@@ -48,20 +48,24 @@ export {
   HoppRESTParams,
 } from "./v/7"
 
-export { HoppRESTAuthDigest, PasswordGrantTypeParams } from "./v/8/auth"
+export { HoppRESTAuthDigest } from "./v/8/auth"
 
 export { FormDataKeyValue } from "./v/9/body"
-
-export {
-  HoppRESTAuthOAuth2,
-  ClientCredentialsGrantTypeParams,
-} from "./v/11/auth"
 
 export { HoppRESTReqBody } from "./v/10/body"
 
 export { HoppRESTAuthHAWK, HoppRESTAuthAkamaiEdgeGrid } from "./v/12/auth"
 
-export { HoppRESTAuth, HoppRESTAuthJWT } from "./v/13/auth"
+export { HoppRESTAuth, HoppRESTAuthJWT } from "./v/15/auth"
+export { AuthCodeGrantTypeParams } from "./v/15/auth"
+export { PasswordGrantTypeParams } from "./v/15/auth"
+export { ImplicitOauthFlowParams } from "./v/15/auth"
+export {
+  HoppRESTAuthOAuth2,
+  ClientCredentialsGrantTypeParams,
+  OAuth2AdvancedParam,
+  OAuth2AuthRequestParam,
+} from "./v/15/auth"
 
 export {
   HoppRESTRequestResponse,
@@ -74,7 +78,7 @@ const versionedObject = z.object({
 })
 
 export const HoppRESTRequest = createVersionedEntity({
-  latestVersion: 14,
+  latestVersion: 17,
   versionMap: {
     0: V0_VERSION,
     1: V1_VERSION,
@@ -91,6 +95,9 @@ export const HoppRESTRequest = createVersionedEntity({
     12: V12_VERSION,
     13: V13_VERSION,
     14: V14_VERSION,
+    15: V15_VERSION,
+    16: V16_VERSION,
+    17: V17_VERSION,
   },
   getVersion(data) {
     // For V1 onwards we have the v string storing the number
@@ -131,9 +138,11 @@ const HoppRESTRequestEq = Eq.struct<HoppRESTRequest>({
     lodashIsEqualEq
   ),
   responses: lodashIsEqualEq,
+  _ref_id: undefinedEq(S.Eq),
+  description: lodashIsEqualEq,
 })
 
-export const RESTReqSchemaVersion = "14"
+export const RESTReqSchemaVersion = "17"
 
 export type HoppRESTParam = HoppRESTRequest["params"][number]
 export type HoppRESTHeader = HoppRESTRequest["headers"][number]
@@ -160,6 +169,8 @@ export function safelyExtractRESTRequest(
   if (!!x && typeof x === "object") {
     if ("id" in x && typeof x.id === "string") req.id = x.id
 
+    if ("_ref_id" in x && typeof x._ref_id === "string") req._ref_id = x._ref_id
+
     if ("name" in x && typeof x.name === "string") req.name = x.name
 
     if ("method" in x && typeof x.method === "string") req.method = x.method
@@ -185,7 +196,6 @@ export function safelyExtractRESTRequest(
       const result = HoppRESTAuth.safeParse(x.auth)
 
       if (result.success) {
-        //  @ts-ignore
         req.auth = result.data
       }
     }
@@ -220,6 +230,10 @@ export function safelyExtractRESTRequest(
         req.responses = result.data
       }
     }
+
+    if ("description" in x && typeof x.description === "string") {
+      req.description = x.description
+    }
   }
 
   return req
@@ -230,11 +244,13 @@ export function makeRESTRequest(
 ): HoppRESTRequest {
   return {
     v: RESTReqSchemaVersion,
+    _ref_id: x._ref_id ?? generateUniqueRefId("req"),
     ...x,
   }
 }
 
 export function getDefaultRESTRequest(): HoppRESTRequest {
+  const ref_id = generateUniqueRefId("req")
   return {
     v: RESTReqSchemaVersion,
     endpoint: "https://echo.hoppscotch.io",
@@ -254,6 +270,8 @@ export function getDefaultRESTRequest(): HoppRESTRequest {
     },
     requestVariables: [],
     responses: {},
+    _ref_id: ref_id,
+    description: null,
   }
 }
 

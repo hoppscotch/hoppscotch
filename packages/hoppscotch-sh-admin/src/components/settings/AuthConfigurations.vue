@@ -13,6 +13,8 @@
       <HoppSmartTab
         id="auth-providers"
         :label="t('configs.auth_providers.oauth')"
+        :indicator="subTabHasError('auth-providers')"
+        indicator-variant="error"
       >
         <div class="pb-8 px-4">
           <SettingsOAuthProviderConfigurations
@@ -61,6 +63,17 @@
           </div>
         </div>
       </HoppSmartTab>
+
+      <HoppSmartTab
+        id="token"
+        :label="t('configs.auth_providers.token.title')"
+        :indicator="subTabHasError('token')"
+        indicator-variant="error"
+      >
+        <div class="pb-8 px-4">
+          <SettingsAuthToken v-model:config="workingConfigs" />
+        </div>
+      </HoppSmartTab>
     </HoppSmartTabs>
   </div>
 </template>
@@ -69,9 +82,19 @@
 import { useVModel } from '@vueuse/core';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from '~/composables/i18n';
-import { ServerConfigs } from '~/helpers/configs';
+import {
+  ConfigSubTab,
+  ServerConfigs,
+  tabHasConfigIssue,
+  useConfigValidation,
+} from '~/helpers/configs';
 
 const t = useI18n();
+
+const { configValidationIssues } = useConfigValidation();
+
+const subTabHasError = (subTab: ConfigSubTab) =>
+  tabHasConfigIssue(configValidationIssues.value, 'auth', subTab);
 
 const props = defineProps<{
   config: ServerConfigs;
@@ -82,14 +105,14 @@ const emit = defineEmits<{
 }>();
 
 // Auth Sub Tabs
-type AuthSubTabs = 'auth-providers' | 'email-auth';
+type AuthSubTabs = 'auth-providers' | 'email-auth' | 'token';
 const selectedAuthSubTab = ref<AuthSubTabs>('auth-providers');
 
 const workingConfigs = useVModel(props, 'config', emit);
 
 // Check if SMTP is activated but not saved yet. Used to track if SMTP was enabled after the last save.
 const isSMTPActivated = computed(
-  () => workingConfigs.value?.mailConfigs.enabled ?? false
+  () => workingConfigs.value?.mailConfigs.enabled ?? false,
 );
 
 // Check if Email authentication is enabled

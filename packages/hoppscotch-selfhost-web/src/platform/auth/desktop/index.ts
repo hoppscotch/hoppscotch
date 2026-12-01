@@ -12,8 +12,9 @@ import { parseBodyAsJSON } from "@hoppscotch/common/helpers/functional/json"
 import { AuthEvent, AuthPlatformDef } from "@hoppscotch/common/platform/auth"
 import { PersistenceService } from "@hoppscotch/common/services/persistence"
 import { KernelInterceptorService } from "@hoppscotch/common/services/kernel-interceptor.service"
+import { CookieJarService } from "@hoppscotch/common/services/cookie-jar.service"
 
-import Login from "@platform-components/Login.vue"
+import Login from "@app/components/Login.vue"
 import { getAllowedAuthProviders, updateUserDisplayName } from "./api"
 
 export type HoppUserWithAuthDetail = {
@@ -46,6 +47,22 @@ const isGettingInitialUser: Ref<null | boolean> = ref(null)
 
 const persistenceService = getService(PersistenceService)
 const interceptorService = getService(KernelInterceptorService)
+// Deferred: this module is evaluated before `initKernel`, so a top-level
+// `getService(CookieJarService)` would permanently fail the jar's init and
+// the cleanup below would see an empty jar.
+const getCookieJarService = () => getService(CookieJarService)
+
+// Every backend call in this module authenticates with a bearer token
+// from local config, so none of them should touch the shared request
+// cookie jar. Without this the interceptor captures the backend's auth
+// `Set-Cookie` into the jar and reattaches it to later calls, where a
+// stale or blank `access_token` cookie is read in preference to the
+// bearer token, the request is rejected, and desktop login stalls.
+// Used as each request's `meta` so it opts out of jar attach and
+// capture. A factory returns a fresh object per call, so a request that
+// later needs other `meta.options` can add them inline without a shared
+// top-level spread overwriting the whole `meta`.
+const noCookieJarMeta = () => ({ options: { cookies: false } })
 
 async function logout() {
   const { response } = interceptorService.execute({
@@ -53,6 +70,7 @@ async function logout() {
     url: `${import.meta.env.VITE_BACKEND_API_URL}/auth/logout`,
     version: "HTTP/1.1",
     method: "GET",
+    meta: noCookieJarMeta(),
   })
 
   await response
@@ -62,19 +80,25 @@ async function logout() {
 
 async function signInUserWithGithubFB() {
   await Io.openExternalLink({
-    url: `${import.meta.env.VITE_BACKEND_API_URL}/auth/github?redirect_uri=desktop`,
+    url: `${
+      import.meta.env.VITE_BACKEND_API_URL
+    }/auth/github?redirect_uri=desktop`,
   })
 }
 
 async function signInUserWithGoogleFB() {
   await Io.openExternalLink({
-    url: `${import.meta.env.VITE_BACKEND_API_URL}/auth/google?redirect_uri=desktop`,
+    url: `${
+      import.meta.env.VITE_BACKEND_API_URL
+    }/auth/google?redirect_uri=desktop`,
   })
 }
 
 async function signInUserWithMicrosoftFB() {
   await Io.openExternalLink({
-    url: `${import.meta.env.VITE_BACKEND_API_URL}/auth/microsoft?redirect_uri=desktop`,
+    url: `${
+      import.meta.env.VITE_BACKEND_API_URL
+    }/auth/microsoft?redirect_uri=desktop`,
   })
 }
 
@@ -111,6 +135,7 @@ async function getInitialUserDetails(): Promise<
          }
        }`,
       }),
+      meta: noCookieJarMeta(),
     })
 
     const responseBytes = await response
@@ -133,7 +158,7 @@ async function getInitialUserDetails(): Promise<
       }
     }
     return { error: "auth/cookies_not_found" }
-  } catch (error) {
+  } catch (_error) {
     return { error: "auth/cookies_not_found" }
   }
 }
@@ -142,7 +167,9 @@ async function setUser(user: HoppUserWithAuthDetail | null) {
   const accessToken = await persistenceService.getLocalConfig("access_token")
   const refreshToken = await persistenceService.getLocalConfig("refresh_token")
 
-  if (!accessToken || !refreshToken) return null
+  // A user is saved with both tokens, and a sign-out clears the user
+  // whatever tokens are left, so a missing token doesn't keep a stale user
+  if (user && (!accessToken || !refreshToken)) return null
 
   const userWithToken =
     user && accessToken && refreshToken
@@ -161,13 +188,54 @@ async function setUser(user: HoppUserWithAuthDetail | null) {
   )
 }
 
+// Older installs captured the backend's auth `Set-Cookie` into the shared
+// jar before the opt-out above existed, so a blank or stale `access_token`
+// or `refresh_token` cookie can still be persisted from a prior version and
+// keep the login loop going. Remove any such entry for the backend host
+// once on init. New installs never capture these, so this only heals state
+// an earlier build left behind.
+async function clearPersistedAuthCookiesFromJar() {
+  const cookieJarService = getCookieJarService()
+  await cookieJarService.whenReady()
+
+  const authCookieNames = new Set(["access_token", "refresh_token"])
+  const backendHosts = new Set<string>()
+  for (const rawUrl of [
+    import.meta.env.VITE_BACKEND_API_URL,
+    import.meta.env.VITE_BACKEND_GQL_URL,
+  ]) {
+    try {
+      backendHosts.add(
+        cookieJarService.canonStoreDomain(new URL(rawUrl).hostname)
+      )
+    } catch {
+      // A malformed env URL leaves no host to clear.
+    }
+  }
+
+  const targets: Array<{ domain: string; name: string; path: string }> = []
+  for (const host of backendHosts) {
+    const bucket = cookieJarService.cookieJar.value.get(host) ?? []
+    for (const cookie of bucket) {
+      if (authCookieNames.has(cookie.name)) {
+        targets.push({
+          domain: cookie.domain,
+          name: cookie.name,
+          path: cookie.path,
+        })
+      }
+    }
+  }
+
+  if (targets.length > 0) {
+    await cookieJarService.deleteCookies(targets)
+  }
+}
+
 export async function setInitialUser() {
   isGettingInitialUser.value = true
   const res = await getInitialUserDetails()
 
-  // NOTE: This is required for further diagnosis,
-  //       to be removed after patch confirmation.
-  console.info("Auth response structure:", JSON.stringify(res, null, 2))
   if ("error" in res) {
     await setUser(null)
     isGettingInitialUser.value = false
@@ -188,7 +256,6 @@ export async function setInitialUser() {
   if (res.data?.me) {
     const hoppBackendUser = res.data.me
     const accessToken = await persistenceService.getLocalConfig("access_token")
-    if (!accessToken) return null
 
     if (!accessToken) {
       await setUser(null)
@@ -212,14 +279,21 @@ export async function setInitialUser() {
       event: "login",
       user: HoppUserWithAuthDetail,
     })
+    return
   }
+
+  // A response without `me` that the branches above don't handle signs the
+  // user out, so `waitProbableLoginToConfirm` sees the flag change and its
+  // callers resume.
+  await setUser(null)
+  isGettingInitialUser.value = false
 }
 
 async function refreshToken() {
   try {
     const refreshToken =
       await persistenceService.getLocalConfig("refresh_token")
-    if (!refreshToken) return null
+    if (!refreshToken) return false
 
     const { response } = interceptorService.execute({
       id: Date.now(),
@@ -229,6 +303,7 @@ async function refreshToken() {
       headers: {
         Authorization: `Bearer ${refreshToken}`,
       },
+      meta: noCookieJarMeta(),
     })
 
     const res = await response
@@ -251,7 +326,7 @@ async function refreshToken() {
     }
 
     return isSuccessful
-  } catch (err) {
+  } catch (_err) {
     return false
   }
 }
@@ -266,6 +341,7 @@ async function sendMagicLink(email: string) {
       "Content-Type": "application/json",
     },
     content: content.json({ email }),
+    meta: noCookieJarMeta(),
   })
 
   const res = await response
@@ -285,19 +361,16 @@ async function sendMagicLink(email: string) {
 
 async function setAuthCookies(headers: Headers) {
   const cookieHeader = headers.get("set-cookie")
-  const cookies = cookieHeader ? cookieHeader.split(",") : []
+  if (!cookieHeader) return
 
-  const accessTokenMatch = cookies.join(",").match(/access_token=([^;]+)/)
-  const refreshTokenMatch = cookies.join(",").match(/refresh_token=([^;]+)/)
+  const accessTMatch = cookieHeader.match(/access_token=([^;,\s]+)/)
+  const refreshTMatch = cookieHeader.match(/refresh_token=([^;,\s]+)/)
 
-  if (accessTokenMatch) {
-    const accessToken = accessTokenMatch[1]
-    await persistenceService.setLocalConfig("access_token", accessToken)
+  if (accessTMatch) {
+    await persistenceService.setLocalConfig("access_token", accessTMatch[1])
   }
-
-  if (refreshTokenMatch) {
-    const refreshToken = refreshTokenMatch[1]
-    await persistenceService.setLocalConfig("refresh_token", refreshToken)
+  if (refreshTMatch) {
+    await persistenceService.setLocalConfig("refresh_token", refreshTMatch[1])
   }
 }
 
@@ -381,6 +454,7 @@ export const def: AuthPlatformDef = {
     const loginState = await persistenceService.getLocalConfig("login_state")
     const probableUser = JSON.parse(loginState ?? "null")
     probableUser$.next(probableUser)
+    await clearPersistedAuthCookiesFromJar()
     await setInitialUser()
 
     await listen<string>(
@@ -474,6 +548,7 @@ export const def: AuthPlatformDef = {
         token: verifyToken,
         deviceIdentifier,
       }),
+      meta: noCookieJarMeta(),
     })
 
     const res = await response
@@ -519,5 +594,41 @@ export const def: AuthPlatformDef = {
     authEvents$.next({
       event: "logout",
     })
+  },
+
+  async refreshAuthToken() {
+    const refreshed = await refreshToken()
+    return refreshed
+  },
+
+  /**
+   * Verifies if the current user's authentication tokens are valid
+   * @returns True if tokens are valid, false otherwise
+   */
+  async verifyAuthTokens() {
+    const BACKEND_API_URL = import.meta.env.VITE_BACKEND_API_URL
+
+    const { response } = interceptorService.execute({
+      id: Date.now(),
+      url: `${BACKEND_API_URL}/auth/verify-token`,
+      method: "GET",
+      version: "HTTP/1.1",
+      headers: {
+        "Content-Type": "application/json",
+        ...this.getBackendHeaders(),
+      },
+      meta: noCookieJarMeta(),
+    })
+
+    const res = await response
+    if (E.isLeft(res)) return false
+
+    const parsed = parseBodyAsJSON<{ isValid: boolean }>(res.right.body)
+    if (parsed._tag === "Some" && parsed.value.isValid) {
+      return true
+    }
+
+    const refreshed = await refreshToken()
+    return refreshed
   },
 }

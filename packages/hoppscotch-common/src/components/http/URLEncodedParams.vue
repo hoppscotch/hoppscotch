@@ -60,6 +60,10 @@
         ghost-class="cursor-move"
         chosen-class="bg-primaryLight"
         drag-class="cursor-grabbing"
+        :move="
+          (event: DragDropEvent) =>
+            isDragDropAllowed(event, workingUrlEncodedParams.length)
+        "
       >
         <template #item="{ element: param, index }">
           <div
@@ -209,6 +213,7 @@ import { useVModel } from "@vueuse/core"
 import { useNestedSetting } from "~/composables/settings"
 import { toggleNestedSetting } from "~/newstore/settings"
 import { AggregateEnvironment } from "~/newstore/environments"
+import { isDragDropAllowed, DragDropEvent } from "~/helpers/dragDropValidation"
 
 type Body = HoppRESTReqBody & {
   contentType: "application/x-www-form-urlencoded"
@@ -217,6 +222,8 @@ type Body = HoppRESTReqBody & {
 const props = defineProps<{
   modelValue: Body
   envs: AggregateEnvironment[]
+  // Embed-only codemirror scope — `envs` alone must keep workspace editors live
+  scopedEnvs?: AggregateEnvironment[]
 }>()
 
 const emit = defineEmits<{
@@ -335,12 +342,10 @@ const deleteUrlEncodedParam = (index: number) => {
     workingUrlEncodedParams.value
   )
 
-  if (
-    !(
-      urlEncodedParamsBeforeDeletion.length > 0 &&
-      index === urlEncodedParamsBeforeDeletion.length - 1
-    )
-  ) {
+  if (!(
+    urlEncodedParamsBeforeDeletion.length > 0 &&
+    index === urlEncodedParamsBeforeDeletion.length - 1
+  )) {
     if (deletionToast.value) {
       deletionToast.value.goAway(0)
       deletionToast.value = null
@@ -435,6 +440,7 @@ useCodemirror(
     linter,
     completer: null,
     environmentHighlights: true,
+    envs: computed(() => props.scopedEnvs),
     predefinedVariablesHighlights: true,
   })
 )

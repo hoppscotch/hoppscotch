@@ -4,17 +4,28 @@
 }
 
 :3000 {
-	try_files {path} /
+	try_files {path} /index.html
 	root * /site/selfhost-web
 	file_server
 }
 
 :3100 {
-	try_files {path} /
+	try_files {path} /index.html
 	root * /site/sh-admin-multiport-setup
 	file_server
 }
 
 :3170 {
-	reverse_proxy localhost:8080
+	@mock {
+		header_regexp host Host ^[^.]+\.mock\..*$
+	}
+	
+	handle @mock {
+		rewrite * /mock{uri}
+		reverse_proxy localhost:8080
+	}
+	
+	handle {
+		reverse_proxy localhost:8080
+	}
 }

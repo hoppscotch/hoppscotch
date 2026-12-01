@@ -25,6 +25,7 @@ import { initializeDownloadFile } from "~/helpers/import-export/export"
 import { useReadonlyStream } from "~/composables/stream"
 
 import { platform } from "~/platform"
+import { sync } from "~/lib/sync/defs"
 import {
   appendGraphqlCollections,
   graphqlCollections$,
@@ -34,6 +35,12 @@ import { gqlCollectionsExporter } from "~/helpers/import-export/export/gqlCollec
 import { gistExporter } from "~/helpers/import-export/export/gist"
 import { computed } from "vue"
 import { hoppGQLImporter } from "~/helpers/import-export/import/hopp"
+import { ReqType } from "~/helpers/backend/graphql"
+import {
+  ensureRefIds,
+  populateLocalStoresFromCollectionTree,
+  stripCollectionTreeForStore,
+} from "~/helpers/clientLocalVariables"
 
 const t = useI18n()
 const toast = useToast()
@@ -71,7 +78,7 @@ const GqlCollectionsHoppImporter: ImporterOrExporter = {
       )()
 
       if (E.isRight(validatedCollection)) {
-        handleImportToStore(validatedCollection.right)
+        await handleImportToStore(validatedCollection.right)
 
         platform.analytics?.logEvent({
           type: "HOPP_IMPORT_COLLECTION",
@@ -110,7 +117,7 @@ const GqlCollectionsGistImporter: ImporterOrExporter = {
         return
       }
 
-      handleImportToStore(res.right)
+      await handleImportToStore(res.right)
 
       platform.analytics?.logEvent({
         type: "HOPP_IMPORT_COLLECTION",
@@ -190,10 +197,8 @@ const GqlCollectionsGistExporter: ImporterOrExporter = {
     const accessToken = currentUser.value?.accessToken
 
     if (accessToken) {
-      const res = await gistExporter(
-        JSON.stringify(gqlCollections.value),
-        accessToken
-      )
+      const stripped = gqlCollections.value.map(stripCollectionTreeForStore)
+      const res = await gistExporter(JSON.stringify(stripped), accessToken)
 
       if (E.isLeft(res)) {
         toast.error(t("export.failed"))
@@ -232,7 +237,19 @@ const showImportFailedError = () => {
 }
 
 const handleImportToStore = (gqlCollections: HoppCollection[]) => {
-  appendGraphqlCollections(gqlCollections)
+  const collectionsWithRefIds = gqlCollections.map(ensureRefIds)
+  collectionsWithRefIds.forEach(populateLocalStoresFromCollectionTree)
+
+  if (sync.collections.importToPersonalWorkspace && currentUser.value) {
+    return sync.collections.importToPersonalWorkspace(
+      collectionsWithRefIds,
+      ReqType.Gql
+    )
+  }
+
+  appendGraphqlCollections(
+    collectionsWithRefIds.map(stripCollectionTreeForStore)
+  )
   toast.success(t("state.file_imported"))
 }
 

@@ -34,6 +34,11 @@ import {
 } from 'src/infra-config/input-args';
 import { InfraConfigEnum } from 'src/types/InfraConfig';
 import { ServiceStatus } from 'src/infra-config/helper';
+import {
+  FetchAllShortcodesArgs,
+  FetchAllTeamsV2Args,
+  FetchAllUsersV2Args,
+} from './input-types.args';
 
 @UseGuards(GqlThrottlerGuard)
 @Resolver(() => Infra)
@@ -92,19 +97,11 @@ export class InfraResolver {
     description: 'Returns a list of all the users in infra',
   })
   @UseGuards(GqlAuthGuard, GqlAdminGuard)
-  async allUsersV2(
-    @Args({
-      name: 'searchString',
-      nullable: true,
-      description: 'Search on users displayName or email',
-    })
-    searchString: string,
-    @Args() paginationOption: OffsetPaginationArgs,
-  ): Promise<AuthUser[]> {
-    const users = await this.adminService.fetchUsersV2(
-      searchString,
-      paginationOption,
-    );
+  async allUsersV2(@Args() args: FetchAllUsersV2Args): Promise<AuthUser[]> {
+    const users = await this.adminService.fetchUsersV2(args.searchString, {
+      skip: args.skip,
+      take: args.take,
+    });
     return users;
   }
 
@@ -120,9 +117,21 @@ export class InfraResolver {
 
   @ResolveField(() => [Team], {
     description: 'Returns a list of all the teams in the infra',
+    deprecationReason: 'Use allTeamsV2 instead',
   })
   async allTeams(@Args() args: PaginationArgs): Promise<Team[]> {
     const teams = await this.adminService.fetchAllTeams(args.cursor, args.take);
+    return teams;
+  }
+
+  @ResolveField(() => [Team], {
+    description: 'Returns a list of all the teams in the infra',
+  })
+  async allTeamsV2(@Args() args: FetchAllTeamsV2Args): Promise<Team[]> {
+    const teams = await this.adminService.fetchAllTeamsV2(args.searchString, {
+      skip: args.skip,
+      take: args.take,
+    });
     return teams;
   }
 
@@ -250,19 +259,11 @@ export class InfraResolver {
   @ResolveField(() => [ShortcodeWithUserEmail], {
     description: 'Returns a list of all the shortcodes in the infra',
   })
-  async allShortcodes(
-    @Args() args: PaginationArgs,
-    @Args({
-      name: 'userEmail',
-      nullable: true,
-      description: 'Users email to filter shortcodes by',
-    })
-    userEmail: string,
-  ) {
+  async allShortcodes(@Args() args: FetchAllShortcodesArgs) {
     return await this.adminService.fetchAllShortcodes(
       args.cursor,
       args.take,
-      userEmail,
+      args.userEmail,
     );
   }
 

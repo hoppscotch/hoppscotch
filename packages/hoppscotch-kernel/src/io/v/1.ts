@@ -1,4 +1,4 @@
-import type { VersionedAPI } from '@type/versioning'
+import type { VersionedAPI } from "@type/versioning"
 
 export interface Event<T> {
   event: string
@@ -24,14 +24,10 @@ export type OpenExternalLinkOptions = {
 }
 
 export type SaveFileResponse =
-  | { type: "unknown" }
-  | { type: "cancelled" }
-  | { type: "saved"; path: string }
+  { type: "unknown" } | { type: "cancelled" } | { type: "saved"; path: string }
 
 export type OpenExternalLinkResponse =
-  | { type: "unknown" }
-  | { type: "cancelled" }
-  | { type: "opened" }
+  { type: "unknown" } | { type: "cancelled" } | { type: "opened" }
 
 export interface IoV1 {
   saveFileWithDialog: (
@@ -42,20 +38,11 @@ export interface IoV1 {
     opts: OpenExternalLinkOptions
   ) => Promise<OpenExternalLinkResponse>
 
-  listen: <T>(
-    event: string,
-    handler: EventCallback<T>
-  ) => Promise<UnlistenFn>
+  listen: <T>(event: string, handler: EventCallback<T>) => Promise<UnlistenFn>
 
-  once: <T>(
-    event: string,
-    handler: EventCallback<T>
-  ) => Promise<UnlistenFn>
+  once: <T>(event: string, handler: EventCallback<T>) => Promise<UnlistenFn>
 
-  emit: (
-    event: string,
-    payload?: unknown
-  ) => Promise<void>
+  emit: (event: string, payload?: unknown) => Promise<void>
 }
 
 export const v1: VersionedAPI<IoV1> = {
@@ -66,5 +53,5 @@ export const v1: VersionedAPI<IoV1> = {
     listen: async () => () => {},
     once: async () => () => {},
     emit: async () => {},
-  }
+  },
 }

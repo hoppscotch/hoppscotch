@@ -24,7 +24,6 @@ import {
   GetRootTeamCollectionsArgs,
   MoveTeamCollectionArgs,
   RenameTeamCollectionArgs,
-  ReplaceTeamCollectionArgs,
   UpdateTeamCollectionArgs,
   UpdateTeamCollectionOrderArgs,
 } from './input-type.args';
@@ -165,12 +164,12 @@ export class TeamCollectionResolver {
       type: () => ID,
     })
     collectionID: string,
-  ) {
+  ): Promise<TeamCollection> {
     const teamCollections =
       await this.teamCollectionService.getCollection(collectionID);
 
     if (E.isLeft(teamCollections)) throwErr(teamCollections.left);
-    return <TeamCollection>{
+    return {
       id: teamCollections.right.id,
       title: teamCollections.right.title,
       parentID: teamCollections.right.parentID,
@@ -232,25 +231,7 @@ export class TeamCollectionResolver {
         parentCollectionID ?? null,
       );
     if (E.isLeft(importedCollection)) throwErr(importedCollection.left);
-    return importedCollection.right;
-  }
-
-  @Mutation(() => Boolean, {
-    description:
-      'Replace existing collections of a specific team with collections in JSON string',
-  })
-  @UseGuards(GqlAuthGuard, GqlTeamMemberGuard)
-  @RequiresTeamRole(TeamAccessRole.OWNER, TeamAccessRole.EDITOR)
-  async replaceCollectionsWithJSON(@Args() args: ReplaceTeamCollectionArgs) {
-    const teamCollection =
-      await this.teamCollectionService.replaceCollectionsWithJSON(
-        args.jsonString,
-        args.teamID,
-        args.parentCollectionID ?? null,
-      );
-
-    if (E.isLeft(teamCollection)) throwErr(teamCollection.left);
-    return teamCollection.right;
+    return true;
   }
 
   @Mutation(() => TeamCollection, {

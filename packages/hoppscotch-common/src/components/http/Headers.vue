@@ -68,6 +68,10 @@
         ghost-class="cursor-move"
         chosen-class="bg-primaryLight"
         drag-class="cursor-grabbing"
+        :move="
+          (event: DragDropEvent): boolean =>
+            isDragDropAllowed(event, workingHeaders.length)
+        "
       >
         <template #item="{ element: header, index }">
           <HttpKeyValue
@@ -156,7 +160,7 @@
       </draggable>
 
       <draggable
-        v-model="inheritedProperties"
+        v-model="inheritedProperty"
         item-key="id"
         animation="250"
         handle=".draggable-handle"
@@ -259,10 +263,10 @@ import { flow, pipe } from "fp-ts/function"
 import * as O from "fp-ts/Option"
 import * as RA from "fp-ts/ReadonlyArray"
 import { cloneDeep, isEqual } from "lodash-es"
-import { reactive, Ref, ref, toRef, watch } from "vue"
+import { computed, reactive, Ref, ref, toRef, watch } from "vue"
 import draggable from "vuedraggable-es"
 
-import { computedAsync, useVModel } from "@vueuse/core"
+import { useVModel } from "@vueuse/core"
 import { useService } from "dioc/vue"
 import { useNestedSetting } from "~/composables/settings"
 import linter from "~/helpers/editor/linting/rawKeyValue"
@@ -274,15 +278,20 @@ import {
   getComputedAuthHeaders,
   getComputedHeaders,
 } from "~/helpers/utils/EffectiveURL"
+import { isDragDropAllowed, DragDropEvent } from "~/helpers/dragDropValidation"
+import {
+  filterNonEmptyEnvironmentVariables,
+  normalizeAggregateEnvs,
+} from "~/helpers/utils/environments"
 import {
   AggregateEnvironment,
-  aggregateEnvs$,
-  getAggregateEnvs,
+  aggregateEnvsWithCurrentValue$,
+  getAggregateEnvsWithCurrentValue,
   getCurrentEnvironment,
 } from "~/newstore/environments"
 import { toggleNestedSetting } from "~/newstore/settings"
 import { InspectionService, InspectorResult } from "~/services/inspection"
-import { RESTTabService } from "~/services/tab/rest"
+import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import IconArrowUpRight from "~icons/lucide/arrow-up-right"
 import IconEdit from "~icons/lucide/edit"
 import IconEye from "~icons/lucide/eye"
@@ -300,7 +309,7 @@ import { HoppInheritedProperty } from "~/helpers/types/HoppInheritedProperties"
 const t = useI18n()
 const toast = useToast()
 
-const tabs = useService(RESTTabService)
+const tabs = useService(WorkspaceTabsService)
 
 const colorMode = useColorMode()
 
@@ -326,6 +335,8 @@ const props = defineProps<{
   isCollectionProperty?: boolean
   inheritedProperties?: HoppInheritedProperty
   envs?: AggregateEnvironment[]
+  // Embed-only codemirror scope — `envs` alone must keep workspace editors live
+  scopedEnvs?: AggregateEnvironment[]
 }>()
 
 const emit = defineEmits<{
@@ -347,6 +358,7 @@ useCodemirror(
     linter,
     completer: null,
     environmentHighlights: true,
+    envs: computed(() => props.scopedEnvs),
     predefinedVariablesHighlights: true,
   })
 )
@@ -497,12 +509,10 @@ const updateHeader = (
 const deleteHeader = (index: number) => {
   const headersBeforeDeletion = cloneDeep(workingHeaders.value)
 
-  if (
-    !(
-      headersBeforeDeletion.length > 0 &&
-      index === headersBeforeDeletion.length - 1
-    )
-  ) {
+  if (!(
+    headersBeforeDeletion.length > 0 &&
+    index === headersBeforeDeletion.length - 1
+  )) {
     if (deletionToast.value) {
       deletionToast.value.goAway(0)
       deletionToast.value = null
@@ -548,7 +558,10 @@ const clearContent = () => {
   bulkHeaders.value = ""
 }
 
-const aggregateEnvs = useReadonlyStream(aggregateEnvs$, getAggregateEnvs())
+const aggregateEnvs = useReadonlyStream(
+  aggregateEnvsWithCurrentValue$,
+  getAggregateEnvsWithCurrentValue()
+)
 
 const computedHeaders: Ref<
   {
@@ -558,10 +571,21 @@ const computedHeaders: Ref<
   }[]
 > = ref([])
 
-const currentSelectedEnvironment = getCurrentEnvironment()
+const inheritedProperty = ref<
+  {
+    inheritedFrom: string
+    source: "auth" | "headers"
+    id: string
+    header: HoppRESTHeader
+  }[]
+>([])
 
-watch([props.modelValue, aggregateEnvs], async () => {
-  const resolvedEnvs = aggregateEnvs.value.map((env) => {
+const resolvedEnvs = computed(() => {
+  // Normalize to the v2 env shape so any legacy `{ key, value }` rows still
+  // resolve correctly in the computed headers/auth below.
+  if (props.envs) return normalizeAggregateEnvs(props.envs)
+  const currentSelectedEnvironment = getCurrentEnvironment()
+  return aggregateEnvs.value.map((env) => {
     return {
       ...env,
       currentValue:
@@ -575,85 +599,91 @@ watch([props.modelValue, aggregateEnvs], async () => {
             )?.currentValue ?? ""),
     }
   })
-  computedHeaders.value = (
-    await getComputedHeaders(props.modelValue, resolvedEnvs, true)
-  ).map((header, index) => ({
-    id: `header-${index}`,
-    ...header,
-  }))
 })
 
-const inheritedProperties = computedAsync(async () => {
-  if (!props.inheritedProperties?.auth || !props.inheritedProperties.headers)
-    return []
-
-  //filter out headers that are already in the request headers
-
-  const inheritedHeaders = props.inheritedProperties.headers.filter(
-    (header) =>
-      !request.value.headers.some(
-        (requestHeader) => requestHeader.key === header.inheritedHeader?.key
-      )
-  )
-
-  const headers = inheritedHeaders
-    .filter(
-      (header) =>
-        header.inheritedHeader !== null &&
-        header.inheritedHeader !== undefined &&
-        header.inheritedHeader.active
-    )
-    .map((header, index) => {
-      const { key, value, active, description } = header.inheritedHeader
-
-      return {
-        inheritedFrom: props.inheritedProperties?.headers[index].parentName,
-        source: "headers",
-        id: `header-${index}`,
-        header: {
-          key,
-          value,
-          active,
-          description,
-        },
-      }
+watch(
+  [() => props.modelValue, resolvedEnvs],
+  async (_newVals, _oldVals, onCleanup) => {
+    let isStale = false
+    onCleanup(() => {
+      isStale = true
     })
 
-  let auth = [] as {
-    inheritedFrom: string
-    source: "auth"
-    id: string
-    header: {
-      key: string
-      value: string
-      active: boolean
+    const headers = await getComputedHeaders(
+      props.modelValue,
+      filterNonEmptyEnvironmentVariables(resolvedEnvs.value)
+    )
+    if (isStale) return
+
+    computedHeaders.value = headers.map((header, index) => ({
+      id: `header-${index}`,
+      ...header,
+    }))
+  },
+  { immediate: true, deep: true }
+)
+
+watch(
+  [() => props.inheritedProperties, request, resolvedEnvs],
+  async (_newVals, _oldVals, onCleanup) => {
+    let isStale = false
+    onCleanup(() => {
+      isStale = true
+    })
+
+    if (!props.inheritedProperties) {
+      // Clear any previously-computed inherited rows so they don't linger when
+      // the request switches to one without inherited collection settings.
+      inheritedProperty.value = []
+      return
     }
-  }[]
 
-  const [computedAuthHeader] = await getComputedAuthHeaders(
-    aggregateEnvs.value,
-    request.value,
-    props.inheritedProperties.auth.inheritedAuth,
-    false
-  )
+    const inheritedHeaders = props.inheritedProperties.headers.filter(
+      (header) =>
+        !request.value.headers.some(
+          (requestHeader) =>
+            requestHeader.key === header.inheritedHeader?.key &&
+            requestHeader.active
+        )
+    )
+    const headersList = inheritedHeaders.map((header, index) => ({
+      inheritedFrom: header.parentName,
+      source: "headers" as const,
+      id: `header-${index}`,
+      header: header.inheritedHeader,
+    }))
 
-  if (
-    computedAuthHeader &&
-    request.value.auth.authType === "inherit" &&
-    request.value.auth.authActive
-  ) {
-    auth = [
-      {
-        inheritedFrom: props.inheritedProperties?.auth.parentName,
-        source: "auth",
-        id: `header-auth`,
-        header: computedAuthHeader,
-      },
-    ]
-  }
+    if (
+      props.inheritedProperties.auth &&
+      request.value.auth.authType === "inherit" &&
+      request.value.auth.authActive &&
+      !request.value.headers.some(
+        (requestHeader) =>
+          requestHeader.key === "Authorization" && requestHeader.active
+      )
+    ) {
+      const [computedAuthHeader] = await getComputedAuthHeaders(
+        filterNonEmptyEnvironmentVariables(resolvedEnvs.value),
+        request.value,
+        props.inheritedProperties.auth.inheritedAuth,
+        false
+      )
+      if (isStale) return
 
-  return [...headers, ...auth]
-})
+      if (computedAuthHeader) {
+        headersList.push({
+          inheritedFrom: props.inheritedProperties.auth.parentName,
+          source: "auth" as const,
+          id: `header-auth`,
+          header: computedAuthHeader,
+        })
+      }
+    }
+
+    inheritedProperty.value = headersList
+  },
+  { immediate: true, deep: true }
+)
 
 const masking = ref(true)
 

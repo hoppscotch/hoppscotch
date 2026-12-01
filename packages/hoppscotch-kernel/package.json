@@ -15,11 +15,15 @@
     "build:decl": "tsc --project tsconfig.decl.json",
     "build": "pnpm run build:code && pnpm run build:decl",
     "prepare": "pnpm run build:code && pnpm run build:decl",
-    "do-typecheck": "pnpm exec tsc --noEmit"
+    "do-typecheck": "pnpm exec tsc --noEmit",
+    "lint": "eslint src",
+    "lintfix": "eslint --fix src",
+    "do-lint": "pnpm run lint",
+    "do-lintfix": "pnpm run lintfix"
   },
   "exports": {
     ".": {
-      "type": "./dist/index.d.ts",
+      "types": "./dist/index.d.ts",
       "import": "./dist/hoppscotch-kernel.js",
       "require": "./dist/hoppscotch-kernel.cjs"
     }
@@ -35,9 +39,15 @@
   },
   "homepage": "https://github.com/hoppscotch/hoppscotch#readme",
   "devDependencies": {
-    "@types/node": "22.9.3",
-    "typescript": "5.8.3",
-    "vite": "5.4.11"
+    "@eslint/js": "9.39.2",
+    "@types/node": "24.9.1",
+    "@typescript-eslint/eslint-plugin": "8.64.0",
+    "@typescript-eslint/parser": "8.64.0",
+    "eslint": "9.39.2",
+    "eslint-plugin-prettier": "5.5.6",
+    "globals": "16.5.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.2"
   },
   "peerDependencies": {
     "@tauri-apps/api": "2.1.1"
@@ -48,15 +58,15 @@
     }
   },
   "dependencies": {
-    "axios": "1.8.2",
-    "fp-ts": "2.16.9",
-    "aws4fetch": "1.0.20",
-    "zod": "3.22.4",
-    "superjson": "2.2.2",
-    "@tauri-apps/plugin-shell": "2.0.1",
+    "@hoppscotch/plugin-relay": "github:CuriousCorrelation/tauri-plugin-relay#4dacc5fcb09935eec1e9f796ae0b30b716a5eaea",
     "@tauri-apps/plugin-dialog": "2.0.1",
     "@tauri-apps/plugin-fs": "2.0.2",
-    "@tauri-apps/plugin-store": "2.2.0",
-    "@hoppscotch/plugin-relay": "github:CuriousCorrelation/tauri-plugin-relay#0147ac1bb29d3b88d6652432a482bd86f0174506"
+    "@tauri-apps/plugin-shell": "2.3.3",
+    "@tauri-apps/plugin-store": "2.4.1",
+    "aws4fetch": "1.0.20",
+    "axios": "1.19.0",
+    "fp-ts": "2.16.11",
+    "superjson": "2.2.6",
+    "zod": "3.25.32"
   }
 }

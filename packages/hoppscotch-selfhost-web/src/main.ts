@@ -1,132 +1,201 @@
-import { ref } from "vue"
-import { listen, emit } from "@tauri-apps/api/event"
-
+import { nextTick, ref, watch } from "vue"
+import { emit, listen } from "@tauri-apps/api/event"
 import { createHoppApp } from "@hoppscotch/common"
-
-import { def as webAuth } from "@platform/auth/web"
-import { def as webEnvironments } from "@platform/environments/web"
-import { def as webCollections } from "@platform/collections/web"
-import { def as webSettings } from "@platform/settings/web"
-import { def as webHistory } from "@platform/history/web"
-
-import { def as desktopAuth } from "@platform/auth/desktop"
-import { def as desktopEnvironments } from "@platform/environments/desktop"
-import { def as desktopCollections } from "@platform/collections/desktop"
-import { def as desktopSettings } from "@platform/settings/desktop"
-import { def as desktopHistory } from "@platform/history/desktop"
+import { useSettingStatic } from "@hoppscotch/common/composables/settings"
+import { useDesktopSettings } from "@hoppscotch/common/composables/desktop-settings"
+import { resolvePressedKey } from "@hoppscotch/common/helpers/keybindings"
+import { getKeyboardLayoutStrategy } from "@hoppscotch/common/helpers/keyboard-strategy"
+import { getKernelMode } from "@hoppscotch/kernel"
 
 import { def as stdBackendDef } from "@hoppscotch/common/platform/std/backend"
+// Platform imports
+import { def as webAuth } from "@app/platform/auth/web"
+
+import { def as desktopAuth } from "@app/platform/auth/desktop"
+
+// Std platform
+import { def as webInstance } from "@app/platform/instance/web"
+import { def as desktopInstance } from "@app/platform/instance/desktop"
 import { stdFooterItems } from "@hoppscotch/common/platform/std/ui/footerItem"
 import { stdSupportOptionItems } from "@hoppscotch/common/platform/std/ui/supportOptionsItem"
-import { InfraPlatform } from "@platform/infra/infra.platform"
-import { getKernelMode } from "@hoppscotch/kernel"
+import { InfraPlatform } from "@app/platform/infra/infra.platform"
+import { historySyncDef } from "@app/platform/history/sync"
 import { kernelIO } from "@hoppscotch/common/platform/std/kernel-io"
+import { HeaderDownloadableLinksService } from "@app/services/headerDownloadableLinks.service"
 
+import DesktopSettingsSection from "@hoppscotch/common/components/settings/Desktop.vue"
+import { useDesktopZoomEffect } from "@hoppscotch/common/composables/desktop-zoom"
+
+// Std interceptors
 import { NativeKernelInterceptorService } from "@hoppscotch/common/platform/std/kernel-interceptors/native"
 import { AgentKernelInterceptorService } from "@hoppscotch/common/platform/std/kernel-interceptors/agent"
 import { ProxyKernelInterceptorService } from "@hoppscotch/common/platform/std/kernel-interceptors/proxy"
 import { ExtensionKernelInterceptorService } from "@hoppscotch/common/platform/std/kernel-interceptors/extension"
 import { BrowserKernelInterceptorService } from "@hoppscotch/common/platform/std/kernel-interceptors/browser"
-import { HeaderDownloadableLinksService } from "./services/headerDownloadableLinks.service"
 
-type Platform = "web" | "desktop"
+const PLATFORM_CONFIG = {
+  web: {
+    auth: webAuth,
+    instance: webInstance,
+    interceptors: [
+      BrowserKernelInterceptorService,
+      ProxyKernelInterceptorService,
+      AgentKernelInterceptorService,
+      ExtensionKernelInterceptorService,
+    ],
+    defaultInterceptor: "browser",
+    menuItems: stdFooterItems,
+    supportItems: stdSupportOptionItems,
+    cookiesEnabled: false,
+  },
 
-const createPlatformDef = <Web, Desktop>(web: Web, desktop: Desktop) => ({
-  web,
-  desktop,
-  get: (platform: Platform) => (platform === "web" ? web : desktop),
-})
-
-const webInterceptors = [
-  BrowserKernelInterceptorService,
-  ProxyKernelInterceptorService,
-  AgentKernelInterceptorService,
-  ExtensionKernelInterceptorService,
-]
-const desktopInterceptors = [
-  NativeKernelInterceptorService,
-  ProxyKernelInterceptorService,
-]
-
-const platformDefs = {
-  auth: createPlatformDef(webAuth, desktopAuth),
-  environments: createPlatformDef(webEnvironments, desktopEnvironments),
-  collections: createPlatformDef(webCollections, desktopCollections),
-  settings: createPlatformDef(webSettings, desktopSettings),
-  history: createPlatformDef(webHistory, desktopHistory),
-  interceptors: createPlatformDef(webInterceptors, desktopInterceptors),
+  desktop: {
+    auth: desktopAuth,
+    instance: desktopInstance,
+    interceptors: [
+      NativeKernelInterceptorService,
+      ProxyKernelInterceptorService,
+    ],
+    defaultInterceptor: "native",
+    menuItems: stdFooterItems,
+    supportItems: stdSupportOptionItems,
+    cookiesEnabled: true,
+  },
 }
 
-const kernelMode = getKernelMode()
 const headerPaddingLeft = ref("0px")
 const headerPaddingTop = ref("0px")
 
-const getInterceptors = (mode: Platform) =>
-  platformDefs.interceptors.get(mode).map((service) => ({
-    type: "service" as const,
-    service,
-  }))
+function setupDesktopUI() {
+  // Hydrate the keyboard-layout-strategy holder at desktop bootstrap.
+  // The composable's first call triggers loadInitial, which reads the
+  // persisted strategy from tauri-plugin-store and writes it into the
+  // shared holder. Without this call the holder stays at its module-
+  // level default ("hybrid") until Desktop.vue mounts, so a persisted
+  // "key" or "code" choice would be dormant on every restart until the
+  // user opened the settings page.
+  useDesktopSettings()
+
+  headerPaddingTop.value = "0px"
+  headerPaddingLeft.value = "80px"
+
+  listen("will-enter-fullscreen", () => {
+    headerPaddingTop.value = "0px"
+    headerPaddingLeft.value = "0px"
+  })
+
+  listen("will-exit-fullscreen", () => {
+    headerPaddingTop.value = "0px"
+    headerPaddingLeft.value = "80px"
+  })
+
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Backspace" && !isTextInput(e.target)) {
+        e.preventDefault()
+      }
+    },
+    true
+  )
+
+  watch(
+    useSettingStatic("BG_COLOR")[0],
+    async () => {
+      await nextTick()
+      await emit("hopp-bg-changed")
+    },
+    { immediate: true }
+  )
+}
+
+function isTextInput(target: EventTarget | null): boolean {
+  if (target instanceof HTMLInputElement) {
+    const textTypes = [
+      "text",
+      "email",
+      "password",
+      "number",
+      "search",
+      "tel",
+      "url",
+      "textarea",
+    ]
+    return textTypes.includes(target.type)
+  }
+
+  return (
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  )
+}
 
 async function initApp() {
+  const platform = getKernelMode()
+  const config = PLATFORM_CONFIG[platform]
+
+  if (platform === "desktop") {
+    setupDesktopUI()
+    // Apply the persisted zoom to this window and keep it in sync with
+    // the store. The launcher window runs its own copy of this watcher
+    // from `hoppscotch-desktop/src/main.ts`, and the store is the shared
+    // source of truth between the two.
+    useDesktopZoomEffect()
+  }
+
   await createHoppApp("#app", {
     ui: {
-      additionalFooterMenuItems: stdFooterItems,
-      additionalSupportOptionsMenuItems: stdSupportOptionItems,
+      additionalFooterMenuItems: config.menuItems,
+      additionalSupportOptionsMenuItems: config.supportItems,
+      // Desktop-only. Renders the "Desktop" block in the shared settings
+      // page. The component lives in common so every shell that builds a
+      // Tauri desktop target can register it the same way. Web builds pass
+      // `undefined` here and the settings page renders without the block.
+      additionalSettingsSections:
+        platform === "desktop" ? [DesktopSettingsSection] : undefined,
       appHeader: {
         paddingLeft: headerPaddingLeft,
         paddingTop: headerPaddingTop,
       },
     },
-    auth: platformDefs.auth.get(kernelMode),
+
+    auth: config.auth,
     kernelIO,
-    instance: {
-      instanceType: "vendored",
-      displayConfig: {
-        displayName: "Hoppscotch",
-        description: "On-Prem",
-        version: "25.6.0",
-        connectingMessage: "Connecting to On-prem",
-        connectedMessage: "Connected to On-prem",
-      },
-    },
+    instance: config.instance,
+
+    // The history-enabled toggle is a self-host-only infra-config; inject the
+    // documents the shared sync layer feature-detects rather than baking them
+    // into common.
     sync: {
-      environments: platformDefs.environments.get(kernelMode),
-      collections: platformDefs.collections.get(kernelMode),
-      settings: platformDefs.settings.get(kernelMode),
-      history: platformDefs.history.get(kernelMode),
+      history: historySyncDef,
     },
+
     kernelInterceptors: {
-      default: kernelMode === "desktop" ? "native" : "browser",
-      interceptors: getInterceptors(kernelMode),
+      default: config.defaultInterceptor,
+      interceptors: config.interceptors.map((service) => ({
+        type: "service" as const,
+        service,
+      })),
     },
+
     platformFeatureFlags: {
       exportAsGIST: false,
       hasTelemetry: false,
-      cookiesEnabled: kernelMode === "desktop",
+      cookiesEnabled: config.cookiesEnabled,
       promptAsUsingCookies: false,
+      hasCookieBasedAuth: platform === "web",
     },
     limits: {
       collectionImportSizeLimit: 50,
     },
+
     infra: InfraPlatform,
     backend: stdBackendDef,
     additionalLinks: [HeaderDownloadableLinksService],
+    addedServices: [],
   })
 
-  if (kernelMode === "desktop") {
-    listen("will-enter-fullscreen", () => {
-      headerPaddingTop.value = "0px"
-      headerPaddingLeft.value = "0px"
-    })
-
-    listen("will-exit-fullscreen", () => {
-      headerPaddingTop.value = "0px"
-      headerPaddingLeft.value = "80px"
-    })
-
-    headerPaddingTop.value = "0px"
-    headerPaddingLeft.value = "80px"
-
+  if (platform === "desktop") {
     const ALLOWED_DROP_SELECTORS = [
       '[draggable="true"]',
       ".draggable-content",
@@ -217,100 +286,72 @@ async function initApp() {
           return
         }
 
+        // Skip during IME composition (CJK input). Modern browsers report
+        // `isComposing`. Older ones use the sentinel `keyCode === 229`.
+        if (e.isComposing || e.keyCode === 229) return
+
+        // Skip when AltGr is the modifier. Browsers report AltGr as
+        // Ctrl+Alt on Windows, so QWERTZ users typing `[` via AltGr+8
+        // would otherwise match Ctrl+Alt+[ and get hijacked into the
+        // MRU tab shortcut. `getModifierState("AltGraph")` is true only
+        // for AltGr, not for genuine Ctrl+Alt.
+        if (e.getModifierState("AltGraph")) return
+
         const isCtrlOrCmd = e.ctrlKey || e.metaKey
+        if (!isCtrlOrCmd) return
+
+        // Resolve the pressed key through the active layout strategy so
+        // AZERTY's "A" keycap (physical KeyQ position) fires Ctrl+A,
+        // not Ctrl+Q. The in-page handler uses the same resolver, so
+        // routing the capture phase through it keeps both paths
+        // consistent and lets the user's strategy choice take effect
+        // everywhere, including for the desktop-shell shortcuts the
+        // capture phase pre-empts.
+        const key = resolvePressedKey(e, getKeyboardLayoutStrategy())
+        if (!key) return
+
         let shortcutEvent: string | null = null
 
-        if (
-          isCtrlOrCmd &&
-          !e.shiftKey &&
-          !e.altKey &&
-          e.key.toLowerCase() === "t"
-        ) {
+        if (!e.shiftKey && !e.altKey && key === "q") {
+          // Ctrl/Cmd + Q - Quit Application
+          shortcutEvent = "ctrl-q"
+        } else if (!e.shiftKey && !e.altKey && key === "t") {
           // Ctrl/Cmd + T - New Tab
-          e.preventDefault()
-          e.stopPropagation()
-          e.stopImmediatePropagation()
           shortcutEvent = "ctrl-t"
-        } else if (
-          isCtrlOrCmd &&
-          !e.shiftKey &&
-          !e.altKey &&
-          e.key.toLowerCase() === "w"
-        ) {
+        } else if (!e.shiftKey && !e.altKey && key === "w") {
           // Ctrl/Cmd + W - Close Tab
-          e.preventDefault()
-          e.stopPropagation()
-          e.stopImmediatePropagation()
           shortcutEvent = "ctrl-w"
-        } else if (
-          isCtrlOrCmd &&
-          e.shiftKey &&
-          !e.altKey &&
-          e.key.toLowerCase() === "t"
-        ) {
+        } else if (e.shiftKey && !e.altKey && key === "t") {
           // Ctrl/Cmd + Shift + T - Reopen Tab
-          e.preventDefault()
-          e.stopPropagation()
-          e.stopImmediatePropagation()
           shortcutEvent = "ctrl-shift-t"
-        } else if (
-          isCtrlOrCmd &&
-          !e.shiftKey &&
-          e.altKey &&
-          e.key === "ArrowRight"
-        ) {
+        } else if (!e.shiftKey && e.altKey && key === "right") {
           // Ctrl/Cmd + Alt + Right - Next Tab
-          e.preventDefault()
-          e.stopPropagation()
-          e.stopImmediatePropagation()
           shortcutEvent = "ctrl-alt-right"
-        } else if (
-          isCtrlOrCmd &&
-          !e.shiftKey &&
-          e.altKey &&
-          e.key === "ArrowLeft"
-        ) {
+        } else if (!e.shiftKey && e.altKey && key === "left") {
           // Ctrl/Cmd + Alt + Left - Previous Tab
-          e.preventDefault()
-          e.stopPropagation()
-          e.stopImmediatePropagation()
           shortcutEvent = "ctrl-alt-left"
-        } else if (
-          isCtrlOrCmd &&
-          !e.shiftKey &&
-          e.altKey &&
-          (e.key === "9" || e.code === "Digit9")
-        ) {
+        } else if (!e.shiftKey && e.altKey && key === "9") {
           // Ctrl/Cmd + Alt + 9 - First Tab
-          e.preventDefault()
-          e.stopPropagation()
-          e.stopImmediatePropagation()
           shortcutEvent = "ctrl-alt-9"
-        } else if (
-          isCtrlOrCmd &&
-          !e.shiftKey &&
-          e.altKey &&
-          (e.key === "0" || e.code === "Digit0")
-        ) {
+        } else if (!e.shiftKey && e.altKey && key === "0") {
           // Ctrl/Cmd + Alt + 0 - Last Tab
-          e.preventDefault()
-          e.stopPropagation()
-          e.stopImmediatePropagation()
           shortcutEvent = "ctrl-alt-0"
-        } else if (
-          isCtrlOrCmd &&
-          !e.shiftKey &&
-          !e.altKey &&
-          e.key.toLowerCase() === "l"
-        ) {
-          // Ctrl/Cmd + L - Focus Address Bar
-          e.preventDefault()
-          e.stopPropagation()
-          e.stopImmediatePropagation()
-          shortcutEvent = "focus-url"
+        } else if (!e.shiftKey && e.altKey && key === "u") {
+          // Ctrl/Cmd + Alt + U - Focus URL Bar
+          shortcutEvent = "ctrl-alt-u"
+        } else if (!e.shiftKey && e.altKey && key === "]") {
+          // Ctrl/Cmd + Alt + ] - MRU Tab Switch
+          shortcutEvent = "ctrl-alt-]"
+        } else if (!e.shiftKey && e.altKey && key === "[") {
+          // Ctrl/Cmd + Alt + [ - MRU Tab Switch (Reverse)
+          shortcutEvent = "ctrl-alt-["
         }
 
         if (shortcutEvent) {
+          e.preventDefault()
+          e.stopPropagation()
+          e.stopImmediatePropagation()
+
           setTimeout(() => {
             emit("hoppscotch_desktop_shortcut", shortcutEvent).catch(
               (error) => {
@@ -323,26 +364,6 @@ async function initApp() {
       true
     )
   }
-}
-
-function isTextInput(target: EventTarget | null) {
-  if (target instanceof HTMLInputElement) {
-    return (
-      target.type === "text" ||
-      target.type === "email" ||
-      target.type === "password" ||
-      target.type === "number" ||
-      target.type === "search" ||
-      target.type === "tel" ||
-      target.type === "url" ||
-      target.type === "textarea"
-    )
-  } else if (target instanceof HTMLTextAreaElement) {
-    return true
-  } else if (target instanceof HTMLElement && target.isContentEditable) {
-    return true
-  }
-  return false
 }
 
 initApp().catch(console.error)

@@ -30,7 +30,7 @@ import {
 } from "./display";
 import { getDurationInSeconds, getMetaDataPairs } from "./getters";
 import { preRequestScriptRunner } from "./pre-request";
-import { getTestScriptParams, hasFailedTestCases, testRunner } from "./test";
+import { getTestScriptParams, hasAllTestsPassed, testRunner } from "./test";
 
 /**
  * Processes given variable, which includes checking for secret variables
@@ -111,25 +111,39 @@ export const requestRunner =
       // NOTE: Temporary parsing check for request endpoint.
       requestConfig.url = new URL(requestConfig.url ?? "").toString();
 
-      let status: number;
       const baseResponse = await axios(requestConfig);
       const { config } = baseResponse;
-      // PR-COMMENT: type error
-      const runnerResponse: RequestRunnerResponse = {
-        ...baseResponse,
-        endpoint: getRequest.endpoint(config.url),
-        method: getRequest.method(config.method),
-        body: baseResponse.data,
-        duration: 0,
-      };
 
       const end = hrtime(start);
       const duration = getDurationInSeconds(end);
-      runnerResponse.duration = duration;
+      const responseTime = duration * 1000; // Convert seconds to milliseconds
+
+      // Transform axios headers to required format
+      const transformedHeaders: { key: string; value: string }[] = [];
+      if (baseResponse.headers) {
+        for (const [key, value] of Object.entries(baseResponse.headers)) {
+          if (value !== undefined) {
+            transformedHeaders.push({
+              key,
+              value: Array.isArray(value) ? value.join(", ") : String(value),
+            });
+          }
+        }
+      }
+
+      const runnerResponse: RequestRunnerResponse = {
+        endpoint: getRequest.endpoint(config.url),
+        method: getRequest.method(config.method),
+        body: baseResponse.data,
+        responseTime,
+        duration: duration,
+        status: baseResponse.status,
+        statusText: baseResponse.statusText,
+        headers: transformedHeaders,
+      };
 
       return E.right(runnerResponse);
     } catch (e) {
-      let status: number;
       const runnerResponse: RequestRunnerResponse = {
         endpoint: "",
         method: "GET",
@@ -138,6 +152,7 @@ export const requestRunner =
         status: 400,
         headers: [],
         duration: 0,
+        responseTime: 0,
       };
 
       if (axios.isAxiosError(e)) {
@@ -148,7 +163,22 @@ export const requestRunner =
           runnerResponse.body = data;
           runnerResponse.statusText = statusText;
           runnerResponse.status = status;
-          runnerResponse.headers = headers;
+
+          // Transform axios headers to required format
+          const transformedHeaders: { key: string; value: string }[] = [];
+          if (headers) {
+            for (const [key, value] of Object.entries(headers)) {
+              if (value !== undefined) {
+                transformedHeaders.push({
+                  key,
+                  value: Array.isArray(value)
+                    ? value.join(", ")
+                    : String(value),
+                });
+              }
+            }
+          }
+          runnerResponse.headers = transformedHeaders;
         } else if (e.request) {
           return E.left(error({ code: "REQUEST_ERROR", data: E.toError(e) }));
         }
@@ -202,7 +232,16 @@ export const processRequest =
     params: ProcessRequestParams
   ): T.Task<{ envs: HoppEnvs; report: RequestReport }> =>
   async () => {
-    const { envs, path, request, delay, legacySandbox } = params;
+    const {
+      envs,
+      path,
+      request,
+      delay,
+      legacySandbox,
+      collectionVariables,
+      inheritedPreRequestScripts = [],
+      inheritedTestScripts = [],
+    } = params;
 
     // Initialising updatedEnvs with given parameter envs, will eventually get updated.
     const result = {
@@ -227,16 +266,21 @@ export const processRequest =
       effectiveFinalParams: [],
       effectiveFinalURL: "",
     };
-    let updatedEnvs = <HoppEnvs>{};
 
     // Fetch values for secret environment variables from system environment
     const processedEnvs = processEnvs(envs);
 
-    // Executing pre-request-script
+    // Default envs to the pre-script state so downstream consumers
+    // (test-runner, effectiveRequest builder) receive a well-shaped
+    // HoppEnvs even if the pre-request script fails.
+    let updatedEnvs: HoppEnvs = processedEnvs;
+
     const preRequestRes = await preRequestScriptRunner(
       request,
       processedEnvs,
-      legacySandbox
+      legacySandbox ?? false,
+      collectionVariables,
+      inheritedPreRequestScripts
     )();
     if (E.isLeft(preRequestRes)) {
       printPreRequestRunner.fail();
@@ -246,6 +290,13 @@ export const processRequest =
 
       // Ensure, the CLI fails with a non-zero exit code if there are any errors
       report.result = false;
+
+      // REQUEST_ERROR here means the request could not be constructed
+      // (GraphQL subscription / invalid variables) — nothing to send
+      if (preRequestRes.left.code === "REQUEST_ERROR") {
+        result.report = report;
+        return result;
+      }
     } else {
       // Updating effective-request and consuming updated envs after pre-request script execution
       ({ effectiveRequest, updatedEnvs } = preRequestRes.right);
@@ -263,6 +314,7 @@ export const processRequest =
       headers: [],
       status: 400,
       statusText: "",
+      responseTime: 0,
       body: Object(null),
       duration: 0,
     };
@@ -284,12 +336,12 @@ export const processRequest =
       printRequestRunner.success(_requestRunnerRes);
     }
 
-    // Extracting test-script-runner parameters.
     const testScriptParams = getTestScriptParams(
       _requestRunnerRes,
-      request,
+      effectiveRequest,
       updatedEnvs,
-      legacySandbox
+      legacySandbox ?? false,
+      inheritedTestScripts
     );
 
     // Executing test-runner.
@@ -304,11 +356,39 @@ export const processRequest =
       report.result = false;
     } else {
       const { envs, testsReport, duration } = testRunnerRes.right;
-      const _hasFailedTestCases = hasFailedTestCases(testsReport);
+      const _allTestsPassed = hasAllTestsPassed(testsReport);
+
+      // Check if any tests have uncaught runtime errors (e.g., ReferenceError, TypeError)
+      // Don't include validation errors (they're reported as individual testcases)
+      const testScriptErrors = testsReport.flatMap((testReport) =>
+        testReport.expectResults
+          .filter(
+            (result) =>
+              result.status === "error" &&
+              /^(ReferenceError|TypeError|SyntaxError|RangeError|URIError|EvalError|AggregateError|InternalError|Error):/.test(
+                result.message
+              )
+          )
+          .map((result) => result.message)
+      );
+
+      // If there are runtime errors, add them to report.errors
+      if (testScriptErrors.length > 0) {
+        const errorMessages = testScriptErrors.join("; ");
+
+        report.errors.push(
+          error({
+            code: "TEST_SCRIPT_ERROR",
+            data: errorMessages,
+          })
+        );
+
+        report.result = false;
+      }
 
       // Updating report with current tests, result and duration.
       report.tests = testsReport;
-      report.result = report.result && _hasFailedTestCases;
+      report.result = report.result && _allTestsPassed;
       report.duration.test = duration;
 
       // Updating resulting envs from test-runner.

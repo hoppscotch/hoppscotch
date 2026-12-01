@@ -1,15 +1,14 @@
 import { Service } from "dioc"
-import { InspectionService, Inspector, InspectorResult } from ".."
-import { getI18n } from "~/modules/i18n"
 import {
-  HoppRESTRequest,
-  HoppRESTResponseOriginalRequest,
-} from "@hoppscotch/data"
-import { markRaw } from "vue"
+  InspectionService,
+  Inspector,
+  InspectorRequest,
+  InspectorResult,
+} from ".."
+import { getI18n } from "~/modules/i18n"
 import IconAlertTriangle from "~icons/lucide/alert-triangle"
 import { HoppRESTResponse } from "~/helpers/types/HoppRESTResponse"
-import { Ref } from "vue"
-import { computed } from "vue"
+import { computed, Ref, markRaw } from "vue"
 
 /**
  * This inspector is responsible for inspecting the response of a request.
@@ -31,7 +30,7 @@ export class ResponseInspectorService extends Service implements Inspector {
   }
 
   getInspections(
-    _req: Readonly<Ref<HoppRESTRequest | HoppRESTResponseOriginalRequest>>,
+    _req: Readonly<Ref<InspectorRequest>>,
     res: Readonly<Ref<HoppRESTResponse | null | undefined>>
   ) {
     return computed(() => {

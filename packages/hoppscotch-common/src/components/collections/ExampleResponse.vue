@@ -4,11 +4,11 @@
     @contextmenu.prevent="options?.tippy?.show()"
   >
     <div
-      class="pointer-events-auto flex min-w-0 flex-1 space-x-2 cursor-pointer items-center justify-center"
+      class="pointer-events-auto flex min-w-0 flex-1 space-x-1 cursor-pointer items-center justify-center"
       @click="selectResponse()"
     >
       <span
-        class="pointer-events-none flex w-10 px-2 items-center justify-start truncate relative"
+        class="pointer-events-none flex w-8 items-center justify-center truncate relative"
       >
         <span
           class="truncate text-tiny font-semibold relative"
@@ -19,7 +19,7 @@
       </span>
 
       <span
-        class="pointer-events-none flex min-w-0 flex-1 items-center py-2 pr-2 transition group-hover:text-secondaryDark"
+        class="pointer-events-none flex min-w-0 flex-1 items-center py-2 transition group-hover:text-secondaryDark"
       >
         <span class="truncate font-semibold group-hover:text-secondaryDark">
           {{ responseName }}
@@ -128,9 +128,12 @@ import { ref, PropType, computed } from "vue"
 import { useI18n } from "@composables/i18n"
 import { TippyComponent } from "vue-tippy"
 import { useService } from "dioc/vue"
-import { RESTTabService } from "~/services/tab/rest"
-import { HoppRESTRequestResponse } from "@hoppscotch/data"
-import { HoppRESTSaveContext } from "~/helpers/rest/document"
+import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
+import {
+  HoppGQLRequestResponse,
+  HoppRESTRequestResponse,
+} from "@hoppscotch/data"
+import { HoppTabSaveContext } from "~/helpers/tab/document"
 import findStatusGroup from "@helpers/findStatusGroup"
 
 const t = useI18n()
@@ -147,7 +150,7 @@ type SaveContext = {
 
 const props = defineProps({
   response: {
-    type: Object as PropType<HoppRESTRequestResponse>,
+    type: Object as PropType<HoppRESTRequestResponse | HoppGQLRequestResponse>,
     default: null,
     required: true,
   },
@@ -184,14 +187,14 @@ const emit = defineEmits<{
   (event: "select-response", payload: ResponsePayload): void
 }>()
 
-const tabs = useService(RESTTabService)
+const tabs = useService(WorkspaceTabsService)
 
 const pathToIndex = (path: string) => {
   const pathArr = path.split("/")
   return pathArr[pathArr.length - 1]
 }
 
-const getSaveContext = (): HoppRESTSaveContext => {
+const getSaveContext = (): HoppTabSaveContext => {
   if (props.saveContext.collectionsType === "my-collections") {
     return {
       originLocation: "user-collection",

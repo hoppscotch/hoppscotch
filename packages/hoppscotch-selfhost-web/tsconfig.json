@@ -15,11 +15,15 @@
     "paths": {
       "@hoppscotch/common": ["../hoppscotch-common/src/index.ts"],
       "@hoppscotch/common/*": ["../hoppscotch-common/src/*"],
-      "@platform/*": ["./src/platform/*"],
-      "@platform-components/*": ["./src/components/*"],
-      "@api/*": ["./src/api/*"],
-      "@lib/*": ["./src/lib/*"]
-    }
+      "@app/platform/*": ["./src/platform/*"],
+      "@app/services/*": ["./src/services/*"],
+      "@app/components/*": ["./src/components/*"],
+      "@app/composables/*": ["./src/composables/*"],
+      "@app/helpers/*": ["./src/helpers/*"],
+      "@app/api/*": ["./src/api/*"],
+      "@app/kernel/*": ["./src/kernel/*"]
+    },
+    "types": ["vite/client", "unplugin-icons/types/vue"]
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.tsx", "src/**/*.vue"],
   "references": [{ "path": "./tsconfig.node.json" }]

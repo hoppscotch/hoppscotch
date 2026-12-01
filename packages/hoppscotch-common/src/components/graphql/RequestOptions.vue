@@ -48,7 +48,7 @@
     </HoppSmartTab>
   </HoppSmartTabs>
   <CollectionsSaveRequest
-    mode="graphql"
+    mode="legacy-graphql"
     :show="showSaveRequestModal"
     @hide-modal="hideRequestModal"
   />
@@ -77,14 +77,18 @@ import { platform } from "~/platform"
 import { KernelInterceptorService } from "~/services/kernel-interceptor.service"
 import { GQLTabService } from "~/services/tab/graphql"
 
-const VALID_GQL_OPERATIONS = [
+const _VALID_GQL_OPERATIONS = [
   "query",
   "headers",
   "variables",
   "authorization",
+  // Script tabs exist only on the unified workspace's gql/RequestOptions —
+  // this legacy page doesn't render them, but it owns the GQLOptionTabs type
+  "preRequestScript",
+  "tests",
 ] as const
 
-export type GQLOptionTabs = (typeof VALID_GQL_OPERATIONS)[number]
+export type GQLOptionTabs = (typeof _VALID_GQL_OPERATIONS)[number]
 
 const interceptorService = useService(KernelInterceptorService)
 
@@ -141,21 +145,16 @@ const runQuery = async (
 
     const inheritedHeaders =
       tabs.currentActiveTab.value.document.inheritedProperties?.headers.map(
-        (header) => {
-          if (header.inheritedHeader) {
-            return header.inheritedHeader
-          }
-          return []
-        }
-      ) as HoppGQLRequest["headers"]
+        (header) => header.inheritedHeader
+      ) ?? []
 
     await runGQLOperation({
       name: request.value.name,
       url: runURL,
       request: request.value,
-      inheritedHeaders: inheritedHeaders,
+      inheritedHeaders,
       inheritedAuth: tabs.currentActiveTab.value.document.inheritedProperties
-        ?.auth.inheritedAuth as HoppGQLAuth,
+        ?.auth.inheritedAuth as HoppGQLAuth | undefined,
       query: runQuery,
       variables: runVariables,
       operationName: definition?.name?.value,
@@ -260,7 +259,9 @@ const changeOptionTab = (e: GQLOptionTabs) => {
   selectedOptionTab.value = e
 }
 
-defineActionHandler("request.send-cancel", runQuery)
+// The action's optional payload (operationName) is for the unified workspace
+// GQL pane — this legacy page keeps its cursor-driven behavior.
+defineActionHandler("request.send-cancel", () => runQuery())
 defineActionHandler("request-response.save", saveRequest)
 defineActionHandler("request.save-as", () => {
   showSaveRequestModal.value = true

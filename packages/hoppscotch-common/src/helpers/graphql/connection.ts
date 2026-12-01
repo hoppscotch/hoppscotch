@@ -38,7 +38,7 @@ type ConnectionRequestOptions = {
   url: string
   request: HoppGQLRequest
   inheritedHeaders: HoppGQLRequest["headers"]
-  inheritedAuth: HoppGQLAuth
+  inheritedAuth?: HoppGQLAuth
 }
 
 type RunQueryOptions = {
@@ -46,7 +46,7 @@ type RunQueryOptions = {
   url: string
   request: HoppGQLRequest
   inheritedHeaders: HoppGQLRequest["headers"]
-  inheritedAuth: HoppGQLAuth
+  inheritedAuth?: HoppGQLAuth
   query: string
   variables: string
   operationName: string | undefined
@@ -61,6 +61,15 @@ export type GQLResponseEvent =
       operationType: OperationType
       data: string
       rawQuery?: RunQueryOptions
+      document?: {
+        type: string
+        statusCode: number
+        statusText: string
+        meta: {
+          responseSize: number
+          responseDuration: number
+        }
+      }
     }
   | {
       type: "error"
@@ -72,10 +81,7 @@ export type GQLResponseEvent =
     }
 
 export type ConnectionState =
-  | "CONNECTING"
-  | "CONNECTED"
-  | "DISCONNECTED"
-  | "ERROR"
+  "CONNECTING" | "CONNECTED" | "DISCONNECTED" | "ERROR"
 export type SubscriptionState = "SUBSCRIBING" | "SUBSCRIBED" | "UNSUBSCRIBED"
 
 const GQL = {
@@ -103,8 +109,19 @@ type Connection = {
   } | null
 }
 
-const tabs = getService(GQLTabService)
-const currentTabID = computed(() => tabs.currentTabID.value)
+/**
+ * The current GQL tab ID for the legacy `/graphql` page, derived from the
+ * single source of truth on `GQLTabService`. A computed (not a writable ref)
+ * so it can't go stale or diverge: the page and its child request component
+ * previously each wrote this from their own watch, which risked the
+ * subscription-state map (keyed by this ID) reading the wrong slot.
+ *
+ * `getService` is resolved lazily inside the getter to avoid touching the DI
+ * container at module-eval time.
+ */
+export const currentGQLTabID = computed(
+  () => getService(GQLTabService).currentTabID.value
+)
 
 export const connection = reactive<Connection>({
   state: "DISCONNECTED",
@@ -116,7 +133,7 @@ export const connection = reactive<Connection>({
 
 export const schema = computed(() => connection.schema)
 export const subscriptionState = computed(() =>
-  connection.subscriptionState.get(currentTabID.value)
+  connection.subscriptionState.get(currentGQLTabID.value)
 )
 
 export const gqlMessageEvent = ref<GQLResponseEvent | "reset">()
@@ -321,7 +338,17 @@ const getSchema = async (options: ConnectionRequestOptions) => {
     connection.error = null
   } catch (e: any) {
     console.error(e)
-    disconnect()
+
+    // On an established connection this is a transient poll failure (server
+    // blip, malformed introspection). Keep the last good schema and return so
+    // `poll()` re-arms its timer and the next tick self-heals — tearing the
+    // connection down here would blank the docs panes and stop polling for
+    // the rest of the session, since poll()'s catch never re-arms.
+    if (connection.state === "CONNECTED") return
+
+    // Initial connect: there is no schema to fall back on, so surface the
+    // failure and let poll() set ERROR rather than promoting a null schema.
+    throw e
   }
 }
 
@@ -391,14 +418,28 @@ export const runGQLOperation = async (options: RunQueryOptions) => {
     .filter((item) => item.active && item.key !== "")
     .forEach(({ key, value }) => (finalHeaders[key] = value))
 
+  const finalHoppHeaders: HoppRESTHeaders = Object.entries(finalHeaders).map(
+    ([key, value]) => ({
+      active: true,
+      key,
+      value,
+      description: "",
+    })
+  )
+
   const gqlRequest: HoppGQLRequest = {
-    v: 8,
+    v: 10,
     name: options.name || "Untitled Request",
     url: finalUrl,
-    headers: request.headers,
+    headers: finalHoppHeaders,
     query,
     variables,
-    auth: request.auth as HoppGQLAuth,
+    auth: auth ?? request.auth,
+    description: null,
+    responses: {},
+    // Wire-shape object only — scripts never ride the network request
+    preRequestScript: "",
+    testScript: "",
   }
 
   if (operationType === "subscription") {
@@ -456,7 +497,21 @@ export const runGQLOperation = async (options: RunQueryOptions) => {
       throw new Error(parsedResponse.error.message)
     }
 
-    gqlMessageEvent.value = parsedResponse
+    const timeStart = Date.now()
+    const timeEnd = Date.now()
+
+    gqlMessageEvent.value = {
+      ...parsedResponse,
+      document: {
+        type: "success",
+        statusCode: relayResponse.status,
+        statusText: relayResponse.statusText,
+        meta: {
+          responseSize: relayResponse.body.body.byteLength,
+          responseDuration: timeEnd - timeStart,
+        },
+      },
+    }
 
     addQueryToHistory(options, parsedResponse.data)
 
@@ -545,7 +600,7 @@ export const runSubscription = (
   const { url, query, operationName } = options
   const wsUrl = url.replace(/^http/, "ws")
 
-  connection.subscriptionState.set(currentTabID.value, "SUBSCRIBING")
+  connection.subscriptionState.set(currentGQLTabID.value, "SUBSCRIBING")
 
   connection.socket = new WebSocket(wsUrl, "graphql-ws")
 
@@ -574,7 +629,7 @@ export const runSubscription = (
     const data = JSON.parse(event.data)
     switch (data.type) {
       case GQL.CONNECTION_ACK: {
-        connection.subscriptionState.set(currentTabID.value, "SUBSCRIBED")
+        connection.subscriptionState.set(currentGQLTabID.value, "SUBSCRIBED")
         break
       }
       case GQL.CONNECTION_ERROR: {
@@ -603,7 +658,7 @@ export const runSubscription = (
 
   connection.socket.onclose = (event) => {
     console.log("WebSocket is closed now.", event)
-    connection.subscriptionState.set(currentTabID.value, "UNSUBSCRIBED")
+    connection.subscriptionState.set(currentGQLTabID.value, "UNSUBSCRIBED")
   }
 
   addQueryToHistory(options, "")
@@ -626,6 +681,11 @@ const addQueryToHistory = (options: RunQueryOptions, response: string) => {
         headers: request.headers,
         variables,
         auth: request.auth as HoppGQLAuth,
+        description: null,
+        responses: {},
+        // Snapshot scripts so reopening the history entry restores them
+        preRequestScript: request.preRequestScript ?? "",
+        testScript: request.testScript ?? "",
       }),
       response,
       star: false,

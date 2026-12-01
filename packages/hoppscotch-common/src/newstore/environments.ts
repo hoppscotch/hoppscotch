@@ -14,6 +14,7 @@ import DispatchingStore, {
 } from "~/newstore/DispatchingStore"
 import { CurrentValueService } from "~/services/current-environment-value.service"
 import { SecretEnvironmentService } from "~/services/secret-environment.service"
+import { coerceGlobalEnvironment } from "~/helpers/globalEnvShape"
 
 export type SelectedEnvironmentIndex =
   | { type: "NO_ENV_SELECTED" }
@@ -48,9 +49,6 @@ const defaultEnvironmentsState = {
     type: "NO_ENV_SELECTED",
   } as SelectedEnvironmentIndex,
 }
-
-const secretEnvironmentService = getService(SecretEnvironmentService)
-const currentEnvironmentValueService = getService(CurrentValueService)
 
 type EnvironmentStore = typeof defaultEnvironmentsState
 
@@ -312,8 +310,10 @@ const dispatchers = defineDispatchers({
     }
   },
   setGlobalVariables(_, { entries }: { entries: GlobalEnvironment }) {
+    // Coerce at the wire-into-store boundary — TS dispatchers are erased
+    // at runtime; a malformed value would corrupt `state.globals`.
     return {
-      globals: entries,
+      globals: coerceGlobalEnvironment(entries),
     }
   },
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -423,6 +423,7 @@ export type AggregateEnvironment = {
   currentValue: string
   secret: boolean
   sourceEnv: string
+  sourceEnvID?: string
 }
 
 /**
@@ -431,8 +432,9 @@ export type AggregateEnvironment = {
  * NOTE: The source environment attribute will be "Global" for Global Env as source.
  * The priority of the variables is as follows:
  * 1. Pre-defined variables
- * 2. Selected Environment Variables
- * 3. Global Environment Variables
+ * 2. Request Variables (from the current request)
+ * 3. Selected Environment Variables
+ * 4. Global Environment Variables
  */
 export const aggregateEnvs$: Observable<AggregateEnvironment[]> = combineLatest(
   [currentEnvironment$, globalEnv$]
@@ -470,8 +472,7 @@ export const aggregateEnvs$: Observable<AggregateEnvironment[]> = combineLatest(
         })
       }
     })
-
-    globalEnv.variables.forEach((variable) => {
+    ;(globalEnv?.variables ?? []).forEach((variable) => {
       const { key, secret } = variable
       const currentValue =
         "currentValue" in variable ? variable.currentValue : ""
@@ -496,7 +497,18 @@ export const aggregateEnvs$: Observable<AggregateEnvironment[]> = combineLatest(
 
 export function getAggregateEnvs() {
   const currentEnv = getCurrentEnvironment()
+
   return [
+    ...HOPP_SUPPORTED_PREDEFINED_VARIABLES.map(({ key, getValue }) => {
+      return <AggregateEnvironment>{
+        key,
+        currentValue: getValue(),
+        initialValue: getValue(),
+        secret: false,
+        sourceEnv: currentEnv.name,
+      }
+    }),
+
     ...currentEnv.variables.map((x) => {
       let currentValue = ""
       if (!x.secret) {
@@ -528,17 +540,37 @@ export function getAggregateEnvs() {
 }
 
 export function getAggregateEnvsWithCurrentValue() {
+  const secretEnvironmentService = getService(SecretEnvironmentService)
+  const currentEnvironmentValueService = getService(CurrentValueService)
+
   const currentEnv = getCurrentEnvironment()
 
   return [
+    ...HOPP_SUPPORTED_PREDEFINED_VARIABLES.map(({ key, getValue }) => {
+      return <AggregateEnvironment>{
+        key,
+        currentValue: getValue(),
+        initialValue: getValue(),
+        secret: false,
+        sourceEnv: currentEnv.name,
+      }
+    }),
+
     ...currentEnv.variables.map((x, index) => {
       let currentValue = x.currentValue
+      let initialValue = x.initialValue
       if (x.secret) {
         currentValue =
           secretEnvironmentService.getSecretEnvironmentVariableValue(
             currentEnv.id,
             index
-          ) ?? ""
+          )?.value ?? ""
+
+        initialValue =
+          secretEnvironmentService.getSecretEnvironmentVariableValue(
+            currentEnv.id,
+            index
+          )?.initialValue ?? ""
       }
 
       return <AggregateEnvironment>{
@@ -548,19 +580,28 @@ export function getAggregateEnvsWithCurrentValue() {
             currentEnv.id,
             index
           ) ?? currentValue,
-        initialValue: x.initialValue,
+        // Use the local resolved value — `x.initialValue ?? initialValue`
+        // would pin `""` for stripped secrets and skip the store hydration.
+        initialValue,
         secret: x.secret,
         sourceEnv: currentEnv.name,
       }
     }),
     ...getGlobalVariables().map((x, index) => {
       let currentValue = x.currentValue
+      let initialValue = x.initialValue
       if (x.secret) {
         currentValue =
           secretEnvironmentService.getSecretEnvironmentVariableValue(
             "Global",
             index
-          ) ?? ""
+          )?.value ?? ""
+
+        initialValue =
+          secretEnvironmentService.getSecretEnvironmentVariableValue(
+            "Global",
+            index
+          )?.initialValue ?? ""
       }
       return <AggregateEnvironment>{
         key: x.key,
@@ -569,7 +610,7 @@ export function getAggregateEnvsWithCurrentValue() {
             "Global",
             index
           ) ?? currentValue,
-        initialValue: x.initialValue,
+        initialValue,
         secret: x.secret,
         sourceEnv: "Global",
       }
@@ -579,69 +620,88 @@ export function getAggregateEnvsWithCurrentValue() {
 
 export const aggregateEnvsWithCurrentValue$: Observable<
   AggregateEnvironment[]
-> = combineLatest([currentEnvironment$, globalEnv$]).pipe(
-  map(([selectedEnv, globalEnv]) => {
-    const results: AggregateEnvironment[] = []
+> = (() => {
+  const secretEnvironmentService = getService(SecretEnvironmentService)
+  const currentEnvironmentValueService = getService(CurrentValueService)
 
-    // Ensure pre-defined variables are prioritised over other environment variables with the same name
-    HOPP_SUPPORTED_PREDEFINED_VARIABLES.forEach(({ key, getValue }) => {
-      results.push({
-        key,
-        currentValue: getValue(),
-        initialValue: getValue(),
-        secret: false,
-        sourceEnv: selectedEnv?.name ?? "Global",
+  return combineLatest([currentEnvironment$, globalEnv$]).pipe(
+    map(([selectedEnv, globalEnv]) => {
+      const results: AggregateEnvironment[] = []
+
+      // Pre-defined variables
+      HOPP_SUPPORTED_PREDEFINED_VARIABLES.forEach(({ key, getValue }) => {
+        results.push({
+          key,
+          currentValue: getValue(),
+          initialValue: getValue(),
+          secret: false,
+          sourceEnv: selectedEnv?.name ?? "Global",
+        })
       })
-    })
 
-    selectedEnv?.variables.map((x, index) => {
-      let currentValue = x.currentValue
-      if (x.secret) {
-        currentValue =
-          secretEnvironmentService.getSecretEnvironmentVariableValue(
-            selectedEnv.id,
-            index
-          ) ?? ""
-      }
-      results.push({
-        key: x.key,
-        currentValue:
-          currentEnvironmentValueService.getEnvironmentVariableValue(
-            selectedEnv.id,
-            index
-          ) ?? currentValue,
-        initialValue: x.initialValue,
-        secret: x.secret,
-        sourceEnv: selectedEnv.name,
+      selectedEnv?.variables.forEach((x, index) => {
+        let currentValue = x.currentValue
+        let initialValue = x.initialValue
+        if (x.secret) {
+          currentValue =
+            secretEnvironmentService.getSecretEnvironmentVariableValue(
+              selectedEnv.id,
+              index
+            )?.value ?? ""
+
+          initialValue =
+            secretEnvironmentService.getSecretEnvironmentVariableValue(
+              selectedEnv.id,
+              index
+            )?.initialValue ?? ""
+        }
+        results.push({
+          key: x.key,
+          currentValue:
+            currentEnvironmentValueService.getEnvironmentVariableValue(
+              selectedEnv.id,
+              index
+            ) ?? currentValue,
+          // Use the local resolved value — see note on `aggregateEnvs$`.
+          initialValue,
+          secret: x.secret,
+          sourceEnv: selectedEnv.name,
+        })
       })
-    })
+      ;(globalEnv?.variables ?? []).forEach((x, index) => {
+        let currentValue = x.currentValue
+        let initialValue = x.initialValue
+        if (x.secret) {
+          currentValue =
+            secretEnvironmentService.getSecretEnvironmentVariableValue(
+              "Global",
+              index
+            )?.value ?? ""
 
-    globalEnv.variables.map((x, index) => {
-      let currentValue = x.currentValue
-      if (x.secret) {
-        currentValue =
-          secretEnvironmentService.getSecretEnvironmentVariableValue(
-            "Global",
-            index
-          ) ?? ""
-      }
-      results.push({
-        key: x.key,
-        currentValue:
-          currentEnvironmentValueService.getEnvironmentVariableValue(
-            "Global",
-            index
-          ) ?? currentValue,
-        initialValue: x.initialValue,
-        secret: x.secret,
-        sourceEnv: "Global",
+          initialValue =
+            secretEnvironmentService.getSecretEnvironmentVariableValue(
+              "Global",
+              index
+            )?.initialValue ?? ""
+        }
+        results.push({
+          key: x.key,
+          currentValue:
+            currentEnvironmentValueService.getEnvironmentVariableValue(
+              "Global",
+              index
+            ) ?? currentValue,
+          initialValue,
+          secret: x.secret,
+          sourceEnv: "Global",
+        })
       })
-    })
 
-    return results
-  }),
-  distinctUntilChanged(isEqual)
-)
+      return results
+    }),
+    distinctUntilChanged(isEqual)
+  )
+})()
 
 export function getCurrentEnvironment(): Environment {
   if (
@@ -693,7 +753,11 @@ export function getLegacyGlobalEnvironment(): Environment | null {
 }
 
 export function getGlobalVariables(): GlobalEnvironmentVariable[] {
-  return environmentsStore.value.globals.variables.map(
+  // Defensive `?? []` — the dispatcher normalizes `state.globals` to a
+  // valid wrapper, but if state somehow ended up corrupt (e.g. before
+  // a normalization fix shipped), we'd rather return an empty list than
+  // crash every consumer of this function.
+  return (environmentsStore.value.globals?.variables ?? []).map(
     (env: GlobalEnvironmentVariable) => {
       if (env.key && "currentValue" in env && !("secret" in env)) {
         return {

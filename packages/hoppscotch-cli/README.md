@@ -35,6 +35,35 @@ hopp [options or commands] arguments
     - Outputs the response of each request.
     - Executes and outputs test-script response.
 
+    #### GraphQL support:
+
+    Collections can freely mix REST and GraphQL requests — both run in
+    collection order through the same pipeline (environment templating,
+    the full auth surface, pre-request/test scripts, collection-level
+    script inheritance, metrics, and reports).
+
+    - GraphQL requests execute as GraphQL-over-HTTP: a `POST` with a JSON
+      `{"query", "variables", "operationName"}` body.
+    - The **first operation** in the document runs; for multi-operation
+      documents its name is injected as `operationName` automatically.
+    - Environment variables resolve anywhere in the request — URL, headers,
+      the query (including a whole document stored in a variable), and
+      **inside `variables`**, including bare non-string positions like
+      `{ "count": <<n>> }`. Invalid `variables` JSON fails the request with
+      an error instead of sending a broken body.
+    - Test scripts assert on the GraphQL response body as parsed JSON, e.g.
+      `pw.expect(pw.response.body.data.hello).toBe("world")`.
+    - **Subscriptions cannot run** in a single HTTP round-trip: they are
+      reported as request errors, the run continues, and the exit code is
+      non-zero (matching the app's collection runner).
+
+    Runnable examples live in
+    [`src/__tests__/e2e/fixtures/`](./src/__tests__/e2e/fixtures/):
+    `collections/mixed-rest-gql-coll.json` (REST + GraphQL, run with
+    `--env environments/gql-envs.json`) and `collections/gql-coll.json`
+    (GraphQL only). They run in CI against the public echo server at
+    `https://echo.hoppscotch.io/graphql`.
+
     #### Options:
 
     ##### `-e, --env <file_path_or_id> `
@@ -88,6 +117,16 @@ hopp [options or commands] arguments
 
     - Opt out from the experimental scripting sandbox.
 
+## Versioning
+
+The Hoppscotch CLI follows **pre-1.0 semantic versioning** conventions while in alpha (version `< 1.0.0`):
+
+- **Feature releases** (e.g., `0.20.0` → `0.21.0`): New features, enhancements, or improvements
+- **Patch releases** (e.g., `0.20.0` → `0.20.1`): Bug fixes, security patches, and minor improvements
+- **Breaking changes** (e.g., `0.21.0` → `0.30.0`): Major version-like bumps for backwards-incompatible changes
+
+> Once the CLI reaches stability and a mature feature set, we will transition to standard semantic versioning starting with `1.0.0`.
+
 ## Install
 
 - Before you install Hoppscotch CLI you need to make sure you have the dependencies it requires to run.
@@ -123,10 +162,17 @@ hopp [options or commands] arguments
 
 1. Clone the repository, make sure you've installed latest [pnpm](https://pnpm.io).
 2. `pnpm install`
-3. `cd packages/hoppscotch-cli`
-4. `pnpm run build`
-5. `sudo pnpm link --global`
-6. Test the installation by executing `hopp`
+3. Build required workspace dependencies (if needed):
+   ```bash
+   # These auto-build via postinstall hooks during 'pnpm install'
+   # Rebuild manually only when you make changes to these packages:
+   pnpm --filter @hoppscotch/data run build
+   pnpm --filter @hoppscotch/js-sandbox run build
+   ```
+4. `cd packages/hoppscotch-cli`
+5. `pnpm run build`
+6. `sudo pnpm link --global`
+7. Test the installation by executing `hopp`
 
 ## **Contributing:**
 
@@ -152,7 +198,13 @@ Please note we have a code of conduct, please follow it in all your interactions
 
    ```bash
    pnpm install
-   pnpm run build
+   # Build required workspace dependencies (if needed)
+   # These auto-build via postinstall hooks during 'pnpm install'
+   # Rebuild manually only when you make changes to these packages:
+   pnpm --filter @hoppscotch/data run build
+   pnpm --filter @hoppscotch/js-sandbox run build
+   # Then build the CLI
+   cd packages/hoppscotch-cli && pnpm run build
    ```
 
 2. In order to test locally, you can use two types of package linking:

@@ -32,12 +32,12 @@ export class UserCollection {
 
 @ObjectType()
 export class UserCollectionReorderData {
-  @Field({
+  @Field(() => UserCollection, {
     description: 'User Collection being moved',
   })
   userCollection: UserCollection;
 
-  @Field({
+  @Field(() => UserCollection, {
     description:
       'User Collection succeeding the collection being moved in its new position',
     nullable: true,
@@ -112,6 +112,19 @@ export class UserCollectionDuplicatedData {
 
   @Field(() => [UserRequest], {
     description: 'Requests of the duplicated User Collection',
+  })
+  requests: UserRequest[];
+}
+
+@ObjectType()
+export class UserCollectionImportResult {
+  @Field(() => [UserCollection], {
+    description: 'Flat array of all collections',
+  })
+  collections: UserCollection[];
+
+  @Field(() => [UserRequest], {
+    description: 'Flat array of all requests',
   })
   requests: UserRequest[];
 }

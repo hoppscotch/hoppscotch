@@ -16,6 +16,8 @@
         v-model:response="doc.response"
         :is-savable="isSavable"
         :is-editable="isEditable"
+        :tab-id="props.tabId"
+        :is-test-runner="props.isTestRunner"
         @save-as-example="$emit('save-as-example')"
       />
     </HoppSmartTab>
@@ -35,7 +37,10 @@
       :indicator="showIndicator"
       class="flex flex-1 flex-col"
     >
-      <HttpTestResult v-model="doc.testResults" />
+      <HttpTestResult
+        v-model="doc.testResults"
+        :is-loading="doc.response?.type === 'loading'"
+      />
     </HoppSmartTab>
     <HoppSmartTab
       v-if="requestHeaders"
@@ -70,12 +75,13 @@ import {
   getSuitableLenses,
   Lens,
 } from "~/helpers/lenses/lenses"
-import { HoppRequestDocument } from "~/helpers/rest/document"
+import { HoppRequestDocument } from "~/helpers/tab/document"
 import { ConsoleEntry } from "../console/Panel.vue"
 
 const props = defineProps<{
   document: HoppRequestDocument
   isEditable: boolean
+  tabId: string
   isTestRunner?: boolean
 }>()
 
@@ -90,9 +96,12 @@ const EXPERIMENTAL_SCRIPTING_SANDBOX = useSetting(
   "EXPERIMENTAL_SCRIPTING_SANDBOX"
 )
 
-const isSavable = computed(() => {
-  return doc.value.response?.type === "success" && doc.value.saveContext
-})
+// Boolean() wrap — `saveContext` is undefined for documents that never came
+// from a collection (e.g. test-runner result rows), and `"success" &&
+// undefined` would leak `undefined` into the lens renderers' Boolean prop.
+const isSavable = computed(() =>
+  Boolean(doc.value.response?.type === "success" && doc.value.saveContext)
+)
 
 const showIndicator = computed(() => {
   if (!doc.value.testResults) return false
@@ -100,10 +109,10 @@ const showIndicator = computed(() => {
   const { expectResults, tests, envDiff } = doc.value.testResults
   return Boolean(
     expectResults.length ||
-      tests.length ||
-      envDiff.selected.additions.length ||
-      envDiff.selected.updations.length ||
-      envDiff.global.updations.length
+    tests.length ||
+    envDiff.selected.additions.length ||
+    envDiff.selected.updations.length ||
+    envDiff.global.updations.length
   )
 })
 

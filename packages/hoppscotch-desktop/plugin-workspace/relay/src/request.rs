@@ -20,7 +20,7 @@ impl<'a> CurlRequest<'a> {
     pub(crate) fn new(handle: &'a mut Easy, request: &'a Request) -> Self {
         tracing::debug!(
             request_id = request.id,
-            url = %request.url,
+            url = %crate::util::redact_url(&request.url),
             method = %request.method,
             "Creating new curl request"
         );
@@ -64,7 +64,7 @@ impl<'a> CurlRequest<'a> {
 
                 url.query_pairs_mut().append_pair(key, value);
                 let updated_url = url.to_string();
-                tracing::debug!(url = %updated_url, "Updated URL with API key in query parameters");
+                tracing::debug!(url = %crate::util::redact_url(&updated_url), "Updated URL with API key in query parameters");
 
                 self.handle.url(&updated_url).map_err(|e| {
                     tracing::error!(error = %e, "Failed to set URL with API key");
@@ -113,6 +113,88 @@ impl<'a> CurlRequest<'a> {
             }
         })?;
 
+        let Some(ref meta) = self.request.meta else {
+            tracing::debug!("No meta configuration provided");
+            return Ok(());
+        };
+
+        let Some(ref options) = meta.options else {
+            tracing::debug!("No options in meta configuration");
+            return Ok(());
+        };
+
+        if let Some(follow) = options.follow_redirects {
+            tracing::debug!(follow_redirects = follow, "Setting redirect behavior");
+            self.handle.follow_location(follow).map_err(|e| {
+                tracing::error!(error = %e, "Failed to set follow_location");
+                RelayError::Network {
+                    message: "Failed to set redirect behavior".into(),
+                    cause: Some(e.to_string()),
+                }
+            })?;
+        }
+
+        if let Some(max) = options.max_redirects {
+            tracing::debug!(max_redirects = max, "Setting maximum redirects");
+            self.handle.max_redirections(max).map_err(|e| {
+                tracing::error!(error = %e, "Failed to set max_redirections");
+                RelayError::Network {
+                    message: "Failed to set maximum redirects".into(),
+                    cause: Some(e.to_string()),
+                }
+            })?;
+        }
+
+        if let Some(timeout_ms) = options.timeout {
+            tracing::debug!(timeout_ms = timeout_ms, "Setting request timeout");
+            self.handle
+                .timeout(std::time::Duration::from_millis(timeout_ms))
+                .map_err(|e| {
+                    tracing::error!(error = %e, "Failed to set timeout");
+                    RelayError::Network {
+                        message: "Failed to set timeout".into(),
+                        cause: Some(e.to_string()),
+                    }
+                })?;
+        }
+
+        if let Some(decompress) = options.decompress {
+            if !decompress {
+                tracing::debug!("Disabling automatic decompression");
+                self.handle.accept_encoding("identity").map_err(|e| {
+                    tracing::error!(error = %e, "Failed to disable decompression");
+                    RelayError::Network {
+                        message: "Failed to disable decompression".into(),
+                        cause: Some(e.to_string()),
+                    }
+                })?;
+            }
+        }
+
+        if let Some(enable_cookies) = options.cookies {
+            tracing::debug!(enable_cookies = enable_cookies, "Setting cookie handling");
+            if enable_cookies {
+                self.handle.cookie_file("").map_err(|e| {
+                    tracing::error!(error = %e, "Failed to enable cookies");
+                    RelayError::Network {
+                        message: "Failed to enable cookie handling".into(),
+                        cause: Some(e.to_string()),
+                    }
+                })?;
+            }
+        }
+
+        if let Some(keep_alive) = options.keep_alive {
+            tracing::debug!(keep_alive = keep_alive, "Setting keep-alive");
+            self.handle.tcp_keepalive(keep_alive).map_err(|e| {
+                tracing::error!(error = %e, "Failed to set keep-alive");
+                RelayError::Network {
+                    message: "Failed to set keep-alive".into(),
+                    cause: Some(e.to_string()),
+                }
+            })?;
+        }
+
         tracing::debug!("Basic request parameters set successfully");
         Ok(())
     }
@@ -125,26 +207,32 @@ impl<'a> CurlRequest<'a> {
         let mut headers = HashMap::new();
 
         if let Some(ref content) = self.request.content {
-            tracing::trace!(content_type = ?content, "Setting request content");
+            tracing::trace!("Setting request content");
             ContentHandler::new(self.handle, &mut headers).set_content(content)?;
         }
 
         if let Some(ref auth) = self.request.auth {
-            tracing::trace!(auth_type = ?auth, "Configuring authentication");
+            tracing::trace!("Configuring authentication");
             AuthHandler::new(self.handle, &mut headers).set_auth(auth)?;
         }
 
-        if let Some(ref security) = self.request.security {
-            tracing::trace!(
-                verify_peer = ?security.verify_peer,
-                verify_host = ?security.verify_host,
-                "Configuring security settings"
-            );
-            SecurityHandler::new(self.handle).configure(security)?;
+        match self.request.security {
+            Some(ref security) => {
+                tracing::trace!(
+                    verify_peer = ?security.verify_peer,
+                    verify_host = ?security.verify_host,
+                    "Configuring security settings"
+                );
+                SecurityHandler::new(self.handle).configure(security)?;
+            }
+            // A request without a security block is the ordinary case, and it
+            // validates against the host store like any other, so the trust
+            // bundle is configured whether or not the caller sent settings.
+            None => SecurityHandler::new(self.handle).configure_host_trust()?,
         }
 
         if let Some(ref proxy) = self.request.proxy {
-            tracing::trace!(proxy_url = %proxy.url, "Setting up proxy");
+            tracing::trace!(proxy_url = %crate::util::redact_url(&proxy.url), "Setting up proxy");
 
             self.handle
                 .proxy(&proxy.url)

@@ -98,9 +98,11 @@ import IconEye from "~icons/lucide/eye"
 import IconEyeoff from "~icons/lucide/eye-off"
 import { CompletionContext, autocompletion } from "@codemirror/autocomplete"
 import { useService } from "dioc/vue"
-import { RESTTabService } from "~/services/tab/rest"
+import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import { syntaxTree } from "@codemirror/language"
 import { uniqueID } from "~/helpers/utils/uniqueID"
+import { getEffectiveVariablesForRequest } from "~/helpers/utils/environments"
+import { maskSecretValue } from "~/helpers/utils/secretMask"
 
 const t = useI18n()
 
@@ -120,6 +122,7 @@ const props = withDefaults(
     contextMenuEnabled?: boolean
     secret?: boolean
     autoCompleteEnv?: boolean
+    autoCompleteEnvSource?: AggregateEnvironment[] | null
   }>(),
   {
     modelValue: "",
@@ -135,7 +138,8 @@ const props = withDefaults(
     inspectionResults: undefined,
     contextMenuEnabled: true,
     secret: false,
-    autoCompleteEnvSource: false,
+    autoCompleteEnv: false,
+    autoCompleteEnvSource: null,
   }
 )
 
@@ -174,6 +178,19 @@ watch(
     if (isSecret.value) {
       updateModelValue(newVal)
     }
+  }
+)
+
+//update secretText when modelValue changes
+watch(
+  () => props.modelValue,
+  (newVal) => {
+    if (secretText.value !== newVal) {
+      secretText.value = newVal
+    }
+  },
+  {
+    immediate: true,
   }
 )
 
@@ -373,68 +390,105 @@ const aggregateEnvs = useReadonlyStream(
   []
 ) as Ref<AggregateEnvironment[]>
 
-const tabs = useService(RESTTabService)
+const tabs = useService(WorkspaceTabsService)
 
 const envVars = computed(() => {
+  // If envs are passed directly as props, mask secrets and return them.
+  // Keep sourceEnvID: the env tooltip uses it to look up secret/current values
+  // for collection-scoped variables (otherwise they show as "Empty").
+  // An explicitly-passed EMPTY list scopes to nothing (embeds) — only a
+  // missing prop falls back to the global aggregate envs.
   if (props.envs) {
-    return props.envs.map((x) => {
-      const { key, secret } = x
-      const currentValue = secret ? "********" : x.currentValue
-      const initialValue = secret ? "********" : x.initialValue
-      const sourceEnv = "sourceEnv" in x ? x.sourceEnv : ""
-      return {
+    return props.envs.map(
+      ({
         key,
         currentValue,
         initialValue,
-        sourceEnv,
         secret,
-      }
-    })
+        sourceEnv,
+        sourceEnvID,
+      }) => ({
+        key,
+        currentValue: secret ? maskSecretValue(currentValue) : currentValue,
+        initialValue: secret ? maskSecretValue(initialValue) : initialValue,
+        sourceEnv: sourceEnv ?? "",
+        sourceEnvID,
+        secret,
+      })
+    )
   }
 
-  const requestVariables =
-    tabs.currentActiveTab.value.document.type === "example-response"
-      ? tabs.currentActiveTab.value.document.response.originalRequest
-          .requestVariables
-      : tabs.currentActiveTab.value.document.type === "request"
-        ? tabs.currentActiveTab.value.document.request.requestVariables
-        : []
+  const currentTab = tabs.currentActiveTab.value
+  const { document } = currentTab
+  const isRequest = document.type === "request"
+  const isRESTExample = document.type === "example-response"
+  const isGQLExample = document.type === "gql-example-response"
+  const isExample = isRESTExample || isGQLExample
+  const isGQLRequest = document.type === "gql-request"
 
-  // Transform request variables to match the env format
-  return [
-    ...requestVariables.map(({ active, key, value }) =>
-      active
-        ? {
-            key,
-            currentValue: value,
-            initialValue: value,
-            sourceEnv: "RequestVariable",
-            secret: false,
-          }
-        : ({} as AggregateEnvironment)
-    ),
-    ...aggregateEnvs.value,
-  ]
+  const requestVariables = isRequest
+    ? document.request.requestVariables
+    : isRESTExample
+      ? document.response.originalRequest.requestVariables
+      : []
+
+  const inheritedVariables =
+    isRequest || isExample || isGQLRequest
+      ? document.inheritedProperties?.variables
+      : []
+
+  // Merge in precedence order (request → collection → environment).
+  // Collection secrets stay masked here (showSecretCollectionValues = false).
+  return getEffectiveVariablesForRequest(
+    requestVariables,
+    inheritedVariables,
+    aggregateEnvs.value,
+    false
+  )
 })
 
 function envAutoCompletion(context: CompletionContext) {
-  const options = (envVars.value ?? [])
-    .map((env) => ({
-      label: env?.key ? `<<${env.key}>>` : "",
-      info: env?.currentValue ?? "",
-      apply: env?.key ? `<<${env.key}>>` : "",
-    }))
-    .filter(Boolean)
-
   const nodeBefore = syntaxTree(context.state).resolveInner(context.pos, -1)
   const textBefore = context.state.sliceDoc(nodeBefore.from, context.pos)
-  const tagBefore = /<<\$?\w*$/.exec(textBefore) // Update regex to match <<$ as well
+  const tagBefore = /<<\$?[A-Za-z0-9_.-]*$/.exec(textBefore) // Update regex to match <<$ as well
 
   if (!tagBefore && !context.explicit) return null
+
+  // Check if there's already a closing ">>" after the cursor
+  const textAfter = context.state.sliceDoc(context.pos, context.pos + 2)
+  const hasClosingBrackets = textAfter === ">>"
+
+  const options = (props.autoCompleteEnvSource ?? envVars.value ?? [])
+    .map((env) => {
+      const envKey = env?.key
+      if (!envKey) return null
+
+      // If closing brackets already exist, don't include them in the completion
+      const completionText = hasClosingBrackets
+        ? `<<${envKey}`
+        : `<<${envKey}>>`
+
+      return {
+        label: `<<${envKey}>>`,
+        // Mask secrets here too: the computed branch (URL/Body, no `:envs`)
+        // carries raw secret values, so an unmasked `info` would leak them in
+        // the completion panel. Display shows `currentValue` as-is (empty stays
+        // empty); the current→initial fallback happens only at execution time.
+        info: env?.secret
+          ? maskSecretValue(env.currentValue)
+          : (env?.currentValue ?? ""),
+        apply: completionText,
+      }
+    })
+    .filter(
+      (option): option is { label: string; info: string; apply: string } =>
+        option !== null
+    )
+
   return {
     from: tagBefore ? nodeBefore.from + tagBefore.index : context.pos,
     options: options,
-    validFor: /^(<<\$?\w*)?$/,
+    validFor: /^(<<\$?[A-Za-z0-9_.-]*)?$/,
   }
 }
 
@@ -546,6 +600,7 @@ const getExtensions = (readonly: boolean): Extension => {
       ? autocompletion({
           activateOnTyping: true,
           override: [envAutoCompletion],
+          tooltipClass: () => "tooltip-autocomplete",
         })
       : [],
 
@@ -616,6 +671,18 @@ const triggerTextSelection = () => {
     })
   })
 }
+
+/**
+ * Focuses the input editor
+ */
+const focusInput = () => {
+  view.value?.focus()
+}
+
+defineExpose({
+  focus: focusInput,
+})
+
 onMounted(() => {
   if (editor.value) {
     if (!view.value) initView(editor.value)
@@ -681,6 +748,12 @@ watch(
 )
 </script>
 
+<style lang="scss">
+.tooltip-autocomplete {
+  @apply z-[1001] #{!important};
+}
+</style>
+
 <style lang="scss" scoped>
 .autocomplete-wrapper {
   @apply relative;
@@ -688,6 +761,11 @@ watch(
   @apply flex-1;
   @apply flex-shrink-0;
   @apply whitespace-nowrap py-4;
+
+  // Hide horizontal scrollbar for CodeMirror in Firefox (Chrome is handled by global ::-webkit-scrollbar { h-0 })
+  :deep(.cm-scroller) {
+    scrollbar-width: none;
+  }
 
   .suggestions {
     @apply absolute;

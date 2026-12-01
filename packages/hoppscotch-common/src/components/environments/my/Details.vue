@@ -3,7 +3,7 @@
     v-if="show"
     dialog
     :title="t(`environment.${action}`)"
-    styles="sm:max-w-3xl"
+    styles="sm:max-w-5xl lg:max-w-6xl xl:max-w-7xl 2xl:max-w-[80vw]"
     @close="hideModal"
   >
     <template #body>
@@ -134,7 +134,7 @@
                     <input
                       v-model="env.key"
                       v-focus
-                      class="flex flex-1 bg-transparent px-4 py-2"
+                      class="flex flex-1 bg-transparent px-4 py-2 text-secondaryDark"
                       :placeholder="`${t('count.variable', {
                         count: index + 1,
                       })}`"
@@ -150,6 +150,7 @@
                         :select-text-on-mount="
                           env.key ? env.key === editingVariableName : false
                         "
+                        :auto-complete-env="true"
                       />
                       <HoppButtonSecondary
                         v-tippy="{ theme: 'tooltip' }"
@@ -173,6 +174,7 @@
                         :select-text-on-mount="
                           env.key ? env.key === editingVariableName : false
                         "
+                        :auto-complete-env="true"
                       />
                       <HoppButtonSecondary
                         v-tippy="{ theme: 'tooltip' }"
@@ -239,6 +241,7 @@ import * as E from "fp-ts/Either"
 import * as O from "fp-ts/Option"
 import { flow, pipe } from "fp-ts/function"
 import { ComputedRef, computed, ref, watch } from "vue"
+import { stripClientLocalValuesForWire } from "~/helpers/clientLocalVariables"
 import { uniqueID } from "~/helpers/utils/uniqueID"
 import {
   createEnvironment,
@@ -359,7 +362,10 @@ const clearIcon = refAutoReset<typeof IconTrash2 | typeof IconDone>(
   1000
 )
 
-const globalEnv = useReadonlyStream(globalEnv$, {} as GlobalEnvironment)
+const globalEnv = useReadonlyStream(globalEnv$, {
+  v: 2,
+  variables: [],
+} as GlobalEnvironment)
 
 type SelectedEnv = "variables" | "secret"
 
@@ -434,12 +440,21 @@ const workingEnvID = computed(() => {
 
 const getCurrentValue = (id: string | "Global", varIndex: number) => {
   const env = workingEnv.value?.variables[varIndex]
-  if (env && env.secret) {
+  if (env?.secret) {
     return secretEnvironmentService.getSecretEnvironmentVariable(id, varIndex)
       ?.value
   }
   return currentEnvironmentValueService.getEnvironmentVariable(id, varIndex)
     ?.currentValue
+}
+
+const getInitialValue = (id: string | "Global", varIndex: number) => {
+  const env = workingEnv.value?.variables[varIndex]
+  if (env?.secret) {
+    return secretEnvironmentService.getSecretEnvironmentVariable(id, varIndex)
+      ?.initialValue
+  }
+  return env?.initialValue
 }
 
 watch(
@@ -467,7 +482,13 @@ watch(
                   : workingEnvID.value,
                 index
               ) ?? e.currentValue,
-            initialValue: e.initialValue,
+            initialValue:
+              getInitialValue(
+                props.editingEnvironmentIndex === "Global"
+                  ? "Global"
+                  : workingEnvID.value,
+                index
+              ) ?? e.initialValue,
             secret: e.secret,
           },
         }))
@@ -510,7 +531,7 @@ const saveEnvironment = () => {
     return
   }
 
-  if (editingName.value.length < 3) {
+  if (editingName.value.trim().length === 0) {
     toast.error(`${t("environment.short_name")}`)
     return
   }
@@ -533,6 +554,7 @@ const saveEnvironment = () => {
             key: e.key,
             value: e.currentValue,
             varIndex: i,
+            initialValue: e.initialValue,
           })
         : O.none
     )
@@ -552,39 +574,25 @@ const saveEnvironment = () => {
     )
   )
 
-  if (secretVariables.length > 0) {
-    if (editingID.value) {
-      secretEnvironmentService.addSecretEnvironment(
-        editingID.value,
-        secretVariables
-      )
-    } else if (props.editingEnvironmentIndex === "Global") {
-      secretEnvironmentService.addSecretEnvironment("Global", secretVariables)
-    }
-  }
-  if (nonSecretVariables.length > 0) {
-    if (editingID.value) {
-      currentEnvironmentValueService.addEnvironment(
-        editingID.value,
-        nonSecretVariables
-      )
-    } else if (props.editingEnvironmentIndex === "Global") {
-      currentEnvironmentValueService.addEnvironment(
-        "Global",
-        nonSecretVariables
-      )
-    }
+  // Always write to both stores (even when an array is empty) so a save
+  // that removes secrets/non-secrets clears the prior entries instead of
+  // leaving stale values keyed by old `varIndex` slots — `addSecretEnvironment`
+  // / `addEnvironment` are `Map.set` replacements, not merges.
+  if (editingID.value) {
+    secretEnvironmentService.addSecretEnvironment(
+      editingID.value,
+      secretVariables
+    )
+    currentEnvironmentValueService.addEnvironment(
+      editingID.value,
+      nonSecretVariables
+    )
+  } else if (props.editingEnvironmentIndex === "Global") {
+    secretEnvironmentService.addSecretEnvironment("Global", secretVariables)
+    currentEnvironmentValueService.addEnvironment("Global", nonSecretVariables)
   }
 
-  const variables = pipe(
-    filteredVariables,
-    A.map((e) => ({
-      key: e.key,
-      secret: e.secret,
-      initialValue: e.initialValue || "",
-      currentValue: "",
-    }))
-  )
+  const variables = stripClientLocalValuesForWire(filteredVariables)
 
   const environmentUpdated: Environment = {
     v: 2,

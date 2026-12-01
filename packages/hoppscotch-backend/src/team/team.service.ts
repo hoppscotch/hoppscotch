@@ -1,7 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { TeamMember, TeamAccessRole, Team } from './team.model';
 import { PrismaService } from '../prisma/prisma.service';
-import { TeamMember as DbTeamMember } from '@prisma/client';
+import { TeamMember as DbTeamMember } from 'src/generated/prisma/client';
 import { UserService } from '../user/user.service';
 import { UserDataHandler } from 'src/user/user.data.handler';
 import {
@@ -21,8 +21,9 @@ import * as O from 'fp-ts/Option';
 import * as E from 'fp-ts/Either';
 import * as T from 'fp-ts/Task';
 import * as A from 'fp-ts/Array';
-import { throwErr } from 'src/utils';
+import { isValidLength, throwErr } from 'src/utils';
 import { AuthUser } from '../types/AuthUser';
+import { OffsetPaginationArgs } from 'src/types/input-types.args';
 
 @Injectable()
 export class TeamService implements UserDataHandler, OnModuleInit {
@@ -31,6 +32,8 @@ export class TeamService implements UserDataHandler, OnModuleInit {
     private readonly userService: UserService,
     private readonly pubsub: PubSubService,
   ) {}
+
+  TITLE_LENGTH = 1;
 
   onModuleInit() {
     this.userService.registerUserDataHandler(this);
@@ -123,17 +126,12 @@ export class TeamService implements UserDataHandler, OnModuleInit {
     return E.right(true);
   }
 
-  validateTeamName(title: string): E.Left<string> | E.Right<boolean> {
-    if (!title || title.length < 6) return E.left(TEAM_NAME_INVALID);
-    return E.right(true);
-  }
-
   async renameTeam(
     teamID: string,
     newName: string,
   ): Promise<E.Left<string> | E.Right<Team>> {
-    const isValidTitle = this.validateTeamName(newName);
-    if (E.isLeft(isValidTitle)) return isValidTitle;
+    const isValidTitle = isValidLength(newName, this.TITLE_LENGTH);
+    if (!isValidTitle) return E.left(TEAM_NAME_INVALID);
 
     try {
       const updatedTeam = await this.prisma.team.update({
@@ -245,8 +243,8 @@ export class TeamService implements UserDataHandler, OnModuleInit {
     name: string,
     creatorUid: string,
   ): Promise<E.Left<string> | E.Right<Team>> {
-    const isValidName = this.validateTeamName(name);
-    if (E.isLeft(isValidName)) return isValidName;
+    const isValidName = isValidLength(name, this.TITLE_LENGTH);
+    if (!isValidName) return E.left(TEAM_NAME_INVALID);
 
     const team = await this.prisma.team.create({
       data: {
@@ -263,38 +261,25 @@ export class TeamService implements UserDataHandler, OnModuleInit {
     return E.right(team);
   }
 
-  async getTeamsOfUser(uid: string, cursor: string | null): Promise<Team[]> {
-    if (!cursor) {
-      const entries = await this.prisma.teamMember.findMany({
-        take: 10,
-        where: {
-          userUid: uid,
-        },
-        include: {
-          team: true,
-        },
-      });
-
-      return entries.map((entry) => entry.team);
-    } else {
-      const entries = await this.prisma.teamMember.findMany({
-        take: 10,
-        skip: 1,
-        cursor: {
-          teamID_userUid: {
-            teamID: cursor,
+  async getTeamsOfUser(
+    uid: string,
+    cursor: string | null,
+    take = 10,
+  ): Promise<Team[]> {
+    const teams = await this.prisma.team.findMany({
+      take,
+      skip: cursor ? 1 : 0,
+      cursor: cursor ? { id: cursor } : undefined,
+      where: {
+        members: {
+          some: {
             userUid: uid,
           },
         },
-        where: {
-          userUid: uid,
-        },
-        include: {
-          team: true,
-        },
-      });
-      return entries.map((entry) => entry.team);
-    }
+      },
+    });
+
+    return teams;
   }
 
   async getTeamWithID(teamID: string): Promise<Team | null> {
@@ -525,6 +510,7 @@ export class TeamService implements UserDataHandler, OnModuleInit {
    * @param cursorID string of teamID or undefined
    * @param take number of items to query
    * @returns an array of `Team` object
+   * @deprecated use fetchAllTeamsV2 instead
    */
   async fetchAllTeams(cursorID: string, take: number) {
     const options = {
@@ -534,6 +520,32 @@ export class TeamService implements UserDataHandler, OnModuleInit {
     };
 
     const fetchedTeams = await this.prisma.team.findMany(options);
+    return fetchedTeams;
+  }
+
+  /**
+   * Fetch all the teams in the `Team` table with offset pagination and search
+   * @param searchString search on team name or ID
+   * @param paginationOption pagination options
+   * @returns an array of `Team` object
+   */
+  async fetchAllTeamsV2(
+    searchString: string,
+    paginationOption: OffsetPaginationArgs,
+  ) {
+    const fetchedTeams = await this.prisma.team.findMany({
+      skip: paginationOption.skip,
+      take: paginationOption.take,
+      where: searchString
+        ? {
+            OR: [
+              { name: { contains: searchString, mode: 'insensitive' } },
+              { id: { contains: searchString, mode: 'insensitive' } },
+            ],
+          }
+        : undefined,
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
     return fetchedTeams;
   }
 

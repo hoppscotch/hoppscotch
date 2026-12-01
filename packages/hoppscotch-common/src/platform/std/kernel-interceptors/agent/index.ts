@@ -1,6 +1,12 @@
 import { Service } from "dioc"
 import { markRaw } from "vue"
-import { body, relayRequestToNativeAdapter } from "@hoppscotch/kernel"
+import {
+  body,
+  relayRequestToNativeAdapter,
+  RelayRequest,
+  RelayResponse,
+  RelayCapabilities,
+} from "@hoppscotch/kernel"
 import * as E from "fp-ts/Either"
 import { pipe } from "fp-ts/function"
 import axios, { CancelTokenSource } from "axios"
@@ -8,11 +14,6 @@ import {
   postProcessRelayRequest,
   preProcessRelayRequest,
 } from "~/helpers/functional/process-request"
-import {
-  RelayRequest,
-  RelayResponse,
-  RelayCapabilities,
-} from "@hoppscotch/kernel"
 import type { getI18n } from "~/modules/i18n"
 import {
   KernelInterceptor,
@@ -22,7 +23,7 @@ import {
 import { KernelInterceptorAgentStore } from "./store"
 import SettingsAgent from "~/components/settings/Agent.vue"
 import SettingsAgentSubtitle from "~/components/settings/AgentSubtitle.vue"
-import InterceptorsErrorPlaceholder from "~/components/interceptors/ErrorPlaceholder.vue"
+import InterceptorsErrorPlaceholder from "~/components/settings/InterceptorErrorPlaceholder.vue"
 import { CookieJarService } from "~/services/cookie-jar.service"
 
 export class AgentKernelInterceptorService
@@ -125,14 +126,19 @@ export class AgentKernelInterceptorService
       const effectiveRequest = this.store.completeRequest(
         preProcessRelayRequest(request)
       )
-      const relevantCookies = this.cookieJar.getCookiesForURL(
-        new URL(effectiveRequest.url!)
-      )
 
-      if (relevantCookies.length > 0) {
-        effectiveRequest.headers!["Cookie"] = relevantCookies
-          .map((cookie) => `${cookie.name!}=${cookie.value!}`)
-          .join(";")
+      // A caller opts a request out of the shared cookie jar by setting
+      // `meta.options.cookies` to false. The desktop auth module sets it
+      // on its own bearer-authenticated backend calls so the interceptor
+      // skips both attaching a captured auth cookie to them and capturing
+      // one from their responses. Without that, a stale or blank
+      // `access_token` cookie was read in preference to the bearer token
+      // and desktop login stalled. Read from the original request because
+      // `completeRequest` rebuilds `meta` from domain settings.
+      const useCookieJar = request.meta?.options?.cookies !== false
+
+      if (useCookieJar) {
+        await this.cookieJar.applyCookiesToRequest(effectiveRequest)
       }
 
       const existingUserAgentHeader = Object.keys(
@@ -185,9 +191,37 @@ export class AgentKernelInterceptorService
         decryptedResponse.body.body,
         decryptedResponse.body.mediaType
       )
+
+      // Process Set-Cookie headers for multiHeaders support
+      const multiHeaders: Array<{ key: string; value: string }> = []
+      if (decryptedResponse.headers) {
+        for (const [key, value] of Object.entries(decryptedResponse.headers)) {
+          if (key.toLowerCase() === "set-cookie") {
+            // Split concatenated Set-Cookie headers
+            const cookieStrings = value
+              .split("\n")
+              .map((s) => s.trim())
+              .filter(Boolean)
+            for (const cookieString of cookieStrings) {
+              multiHeaders.push({ key: "Set-Cookie", value: cookieString })
+            }
+          } else {
+            multiHeaders.push({ key, value })
+          }
+        }
+      }
+
       const transformedResponse = {
         ...decryptedResponse,
         body: { ...transformedBody },
+        multiHeaders: multiHeaders.length > 0 ? multiHeaders : undefined,
+      }
+
+      if (useCookieJar) {
+        await this.cookieJar.captureResponseCookies(
+          transformedResponse,
+          effectiveRequest.url
+        )
       }
 
       return E.right(transformedResponse)

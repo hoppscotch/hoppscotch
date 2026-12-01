@@ -6,14 +6,14 @@ import {
 import { TeamRequest } from "./TeamRequest"
 
 /**
- * Defines how a Team Collection is represented in the TeamCollectionAdapter
+ * Defines how a Team Collection is represented in the team-collection service.
  */
 export interface TeamCollection {
   id: string
   title: string
   children: TeamCollection[] | null
   requests: TeamRequest[] | null
-  data: string | null
+  data?: string | null
 }
 
 export const getSingleCollection = (collectionID: string) =>

@@ -17,7 +17,7 @@
           >
             <HoppSmartSelectWrapper>
               <HoppButtonSecondary
-                :label="selectedInterface"
+                :label="selectedLanguage"
                 outline
                 class="flex-1 pr-8"
               />
@@ -40,9 +40,9 @@
                   @keyup.escape="hide()"
                 >
                   <HoppSmartItem
-                    v-for="lang in filteredResponseInterfaces"
+                    v-for="(lang, key) in filteredResponseInterfaces"
                     :key="lang"
-                    :label="lang"
+                    :label="key"
                     :info-icon="
                       lang === selectedInterface ? IconCheck : undefined
                     "
@@ -55,7 +55,7 @@
                     "
                   />
                   <HoppSmartPlaceholder
-                    v-if="filteredResponseInterfaces.length === 0"
+                    v-if="Object.keys(filteredResponseInterfaces).length === 0"
                     :text="`${t('state.nothing_found')} ‟${searchQuery}”`"
                   >
                     <template #icon>
@@ -134,9 +134,13 @@ import {
 
 import { useService } from "dioc/vue"
 import { useNestedSetting } from "~/composables/settings"
-import interfaceLanguages from "~/helpers/utils/interfaceLanguages"
+import {
+  interfaceLanguages,
+  InterfaceLanguage,
+  Language,
+} from "~/helpers/utils/interfaceLanguages"
 import { toggleNestedSetting } from "~/newstore/settings"
-import { RESTTabService } from "~/services/tab/rest"
+import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import IconCheck from "~icons/lucide/check"
 import IconWrapText from "~icons/lucide/wrap-text"
 import jsonToLanguage from "~/helpers/utils/json-to-language"
@@ -155,7 +159,7 @@ const emit = defineEmits<{
   (e: "close"): void
 }>()
 
-const restTabs = useService(RESTTabService)
+const workspaceTabs = useService(WorkspaceTabsService)
 const gqlTabs = useService(GQLTabService)
 
 function getCurrentPageCategory(): "graphql" | "rest" | "other" {
@@ -168,18 +172,18 @@ function getCurrentPageCategory(): "graphql" | "rest" | "other" {
       return "rest"
     }
     return "other"
-  } catch (e) {
+  } catch (_e) {
     return "other"
   }
 }
 
-const selectedInterface = ref<(typeof interfaceLanguages)[number]>("TypeScript")
+const selectedInterface = ref<InterfaceLanguage>("typescript")
 const response = computed(() => {
   let response = ""
   const pageCategory = getCurrentPageCategory()
 
   if (pageCategory === "rest") {
-    const doc = restTabs.currentActiveTab.value.document
+    const doc = workspaceTabs.currentActiveTab.value.document
     if (doc.type === "request") {
       const res = doc.response
       if (res?.type === "success" || res?.type === "fail") {
@@ -246,9 +250,23 @@ useCodemirror(
 
 const searchQuery = ref("")
 
-const filteredResponseInterfaces = computed(() => {
-  return interfaceLanguages.filter((lang) =>
-    lang.toLowerCase().includes(searchQuery.value.toLowerCase())
+const filteredResponseInterfaces = computed<
+  Record<Language, InterfaceLanguage>
+>(() => {
+  const searchQueryValue = searchQuery.value.trim()
+
+  return Object.fromEntries(
+    Object.entries(interfaceLanguages).filter(([key]) =>
+      key.toLowerCase().includes(searchQueryValue)
+    )
+  ) as Record<Language, InterfaceLanguage>
+})
+
+const selectedLanguage = computed<Language>(() => {
+  return (
+    (Object.keys(interfaceLanguages) as Language[]).find(
+      (key) => interfaceLanguages[key] === selectedInterface.value
+    ) || "TypeScript"
   )
 })
 

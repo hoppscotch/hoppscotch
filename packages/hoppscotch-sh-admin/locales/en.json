@@ -9,6 +9,7 @@
     "save": "Save"
   },
   "app": {
+    "back": "Back",
     "collapse_sidebar": "Collapse Sidebar",
     "continue_to_dashboard": "Continue to Dashboard",
     "expand_sidebar": "Expand Sidebar",
@@ -42,9 +43,24 @@
       "sso": "SSO",
       "tenant": "TENANT",
       "title": "OAuth Providers",
+      "token": {
+        "description": "Configure token for your server",
+        "title": "Token",
+        "jwt_secret": " JWT Secret",
+        "token_salt_complexity": "Token Salt Complexity",
+        "magic_link_token_validity": "Magic Link Token Validity (in hour)",
+        "refresh_token_validity": "Refresh Token Validity (in milliseconds)",
+        "access_token_validity": "Access Token Validity (in milliseconds)",
+        "session_secret": "Session Secret",
+        "session_cookie_name": "Session Cookie Name (optional)",
+        "session_cookie_name_help": "Only letters, numbers, underscore, and hyphen. Leave empty to use default 'connect.sid'.",
+        "session_cookie_name_invalid": "Invalid cookie name. Only letters, numbers, underscore, and hyphen allowed.",
+        "update_failure": "Failed to update token configurations!!"
+      },
       "update_failure": "Failed to update authentication provider configurations!!"
     },
     "confirm_changes": "Hoppscotch server must restart to reflect the new changes. Confirm changes made to the server configurations?",
+    "invalid_number": "Please enter a valid number for the field",
     "input_empty": "Please fill all the fields before updating the configurations",
     "input_validation_error": "Some fields have invalid values. Please correct them before updating the configurations",
     "data_sharing": {
@@ -58,22 +74,33 @@
     },
     "load_error": "Unable to load server configurations",
     "mail_configs": {
-      "address_from": "MAILER FROM ADDRESS",
+      "address_from": "Mailer From Address",
       "custom_smtp_configs": "Use Custom SMTP Configurations",
       "description": " Configure the smtp configurations",
       "enable_email_auth": "Enable Email based authentication",
       "enable_smtp": "Enable SMTP",
-      "host": "MAILER HOST",
+      "host": "SMTP Host",
       "input_validation": "SMTP URL should start with smtp(s)://",
-      "password": "MAILER PASSWORD",
-      "port": "MAILER PORT",
-      "secure": "MAILER SECURE",
-      "smtp_url": "MAILER SMTP URL",
-      "tls_reject_unauthorized": "TLS REJECT UNAUTHORIZED",
+      "password": "SMTP Password",
+      "port": "SMTP Port",
+      "secure": "SMTP Secure",
+      "smtp_url": "SMTP URL",
+      "ignore_tls": "SMTP Ignore TLS",
+      "tls_reject_unauthorized": "TLS Reject Unauthorized",
       "title": "SMTP Configurations",
+      "smtp_auth_incomplete": "SMTP username and password must both be provided or both left empty",
+      "auth_switch_description": "Switching will clear the credentials entered in the current authentication type. Any unsaved data will be lost and cannot be undone.",
+      "auth_type": "Authentication Type",
+      "auth_type_login": "Basic Auth (Login)",
+      "auth_type_oauth2": "OAuth 2.0",
+      "oauth2_user": "OAuth 2.0 User",
+      "oauth2_client_id": "OAuth 2.0 Client ID",
+      "oauth2_client_secret": "OAuth 2.0 Client Secret",
+      "oauth2_refresh_token": "OAuth 2.0 Refresh Token",
+      "oauth2_access_url": "OAuth 2.0 Access Token URL",
       "toggle_failure": "Failed to toggle smtp!!",
       "update_failure": "Failed to update smtp configurations!!",
-      "user": "MAILER USER"
+      "user": "SMTP User"
     },
     "history_configs": {
       "description": "Disable or enable tracking history of sent requests from the Hoppscotch app",
@@ -84,6 +111,21 @@
       "clear_success": "History cleared successfully.",
       "toggle_failure": "Failed to toggle history!!",
       "clear_confirm": "Are you sure you want to clear all history?"
+    },
+    "rate_limit": {
+      "description": "Configure rate limiting for your Hoppscotch instance",
+      "rate_limit_max": "Maximum Requests",
+      "rate_limit_ttl": "Time to Leave (in milliseconds)",
+      "title": "Rate Limit Configurations",
+      "update_failure": "Failed to update rate limit configurations!!",
+      "input_validation_error": "Please enter valid values for rate limit configurations"
+    },
+    "proxy_url_configs": {
+      "description": "Configure proxy URL for the app",
+      "input_validation": "Proxy URL must start with http(s):// and contain no spaces",
+      "title": "Proxy URL Configurations",
+      "update_failure": "Failed to update proxy URL configurations!!",
+      "url_placeholder": "Enter the Proxy URL"
     },
     "reset": {
       "confirm_reset": "Hoppscotch server must restart to reflect the new changes. Confirm the reset of server configurations?",
@@ -102,11 +144,23 @@
       "auth": "Authentication",
       "activity": "Activity",
       "infra_tokens": "Infra Tokens",
+      "proxy": "Proxy",
+      "rate_limit": "Rate Limit",
       "smtp": "SMTP",
       "miscellaneous": "Miscellaneous",
       "reset": "Reset Configurations"
     },
     "title": "Configurations",
+    "mock_server": {
+      "title": "Mock Server",
+      "description": "Configure mock server settings used to host example responses.",
+      "wildcard_domain": "Wildcard Domain",
+      "wildcard_domain_description": "This field requires a full wildcard domain format. The input must start with an asterisk (*) followed by a dot (.) and then the domain name.",
+      "wildcard_domain_example": "Example: *.mock.domain.com",
+      "subpath_content_type_notice_prefix": "If you are not using a wildcard domain for the mock server (i.e., using a subpath instead), responses with the following content types are automatically served as",
+      "subpath_content_type_text_plain": "text/plain",
+      "subpath_content_type_notice_suffix": "to help prevent XSS attacks:"
+    },
     "update_failure": "Failed to update server configurations"
   },
   "data_sharing": {
@@ -151,6 +205,55 @@
     "title": "Stay in Touch",
     "toggle_description": "Get updates about the latest at Hoppscotch",
     "unsubscribe": "Unsubscribe"
+  },
+  "onboarding": {
+    "add_atleast_one_auth_provider": "Please add at least one authentication provider to continue.",
+    "add_configurations": "Add Configurations",
+    "add_configurations_description": "Please add the configurations for the selected authentication methods.",
+    "add_oauth_config": "Add Auth Configurations",
+    "auth_setup": "Authentication Setup",
+    "auth_successfully_configured": "authentication has been successfully configured.",
+    "complete": "Complete",
+    "complete_description": "You have completed the onboarding process. You can now start using Hoppscotch.",
+    "complete_title": "Onboarding Complete",
+    "configurations": "Configurations",
+    "configurations_added_successfully": "Onboarding Configurations added successfully.",
+    "configurations_adding_failed": "Failed to add onboarding configs, please try again.",
+    "configurations_description": "Configure your Hoppscotch instance settings.",
+    "configuration_error": "Failed to add configurations",
+    "configurations_title": "Server Configurations",
+    "configuration_summary": "Configuration Summary",
+    "oauth": {
+      "description": "Set up OAuth providers like Google, GitHub, Microsoft, etc.",
+      "description_accordian": "Select the OAuth providers you want to enable and provide the necessary configurations.",
+      "title": "OAuth"
+    },
+    "onboarding_incomplete": {
+      "description": "You have not completed the onboarding process. Please set up at least one authentication provider to continue.",
+      "title": "Onboarding Incomplete"
+    },
+    "onboarding_fail_help": "If you are facing issues with the onboarding process, please contact support or check",
+    "please_fill_configurations": "Please fill the required field {fieldName}",
+    "save_auth_config": "Save Auth Config",
+    "setup_complete": {
+      "title": "Setup Complete",
+      "description": "You have successfully completed the onboarding process for your Hoppscotch instance.",
+      "description_sub": "The page will automatically redirect to the dashboard in a few seconds or you can reload once the server is restarted."
+    },
+    "server_restarting": "Server is restarting in {time} seconds...",
+    "smtp": {
+      "description": "Set up SMTP for email authentication.",
+      "description_accordian": "Configure the SMTP settings for sending emails.",
+      "title": "SMTP"
+    },
+    "smtp_advanced_config_enable": "Enable to configure your own SMTP credentials",
+    "select_auth_methods": "Please select authentications",
+    "select_auth_provider": "You can select one or more authentication providers to continue.",
+    "select_atleast_one": "Please select at least one authentication provider to continue.",
+    "start_onboarding": "Start Onboarding",
+    "welcome": "Welcome",
+    "welcome_screen_description": "Welcome to Hoppscotch! Let's get started with the setup.",
+    "welcome_screen_sub_description": "Please set up either SMTP or OAuth for authentication."
   },
   "settings": {
     "settings": "Settings"
@@ -323,6 +426,7 @@
     "name": "Workspace Name",
     "no_members": "No members in this workspace. Add members to this workspace to collaborate",
     "no_pending_invites": "No pending invites",
+    "no_search_results": "No workspaces found matching your search",
     "no_teams": "No workspaces found..",
     "pending_invites": "Pending invites",
     "roles": "Roles",
@@ -331,6 +435,7 @@
     "rename": "Rename",
     "save": "Save",
     "save_changes": "Save Changes",
+    "search_placeholder": "Search by workspace name or ID..",
     "send_invite": "Send Invite",
     "show_more": "Show more",
     "team_details": "Workspace details",
@@ -343,6 +448,16 @@
     "viewer_description": "Viewers can only view and use requests",
     "valid_name": "Please enter a valid workspace name",
     "valid_owner_email": "Please enter a valid owner email"
+  },
+  "user_teams": {
+    "load_error": "Unable to load workspace memberships",
+    "no_teams": "This user does not belong to any workspaces",
+    "role": "Role",
+    "role_unknown": "Unknown",
+    "show_more": "Show more",
+    "title": "Workspaces",
+    "workspace_id": "Workspace ID",
+    "workspace_name": "Workspace Name"
   },
   "users": {
     "add_user": "Add User",

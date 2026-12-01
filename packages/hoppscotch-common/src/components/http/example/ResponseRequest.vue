@@ -93,8 +93,8 @@ import { getDefaultRESTRequest } from "~/helpers/rest/default"
 import { useService } from "dioc/vue"
 import { InspectionService } from "~/services/inspection"
 import { HoppTab } from "~/services/tab"
-import { HoppSavedExampleDocument } from "~/helpers/rest/document"
-import { RESTTabService } from "~/services/tab/rest"
+import { HoppSavedExampleDocument } from "~/helpers/tab/document"
+import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import { getMethodLabelColor } from "~/helpers/rest/labelColoring"
 import IconSave from "~icons/lucide/save"
 import { editRESTRequest, restCollections$ } from "~/newstore/collections"
@@ -105,6 +105,7 @@ import { useToast } from "@composables/toast"
 import { cloneDeep } from "lodash-es"
 import { defineActionHandler } from "~/helpers/actions"
 import * as E from "fp-ts/Either"
+import { getTeamRequestSaveErrorMessage } from "~/helpers/error-messages"
 import { runMutation } from "~/helpers/backend/GQLClient"
 import { UpdateRequestDocument } from "~/helpers/backend/graphql"
 import { getSingleRequest } from "~/helpers/teams/TeamRequest"
@@ -129,7 +130,7 @@ const toast = useToast()
 const props = defineProps<{ modelValue: HoppTab<HoppSavedExampleDocument> }>()
 const emit = defineEmits(["update:modelValue"])
 
-const tabs = useService(RESTTabService)
+const tabs = useService(WorkspaceTabsService)
 
 const tab = useVModel(props, "modelValue", emit)
 
@@ -163,6 +164,7 @@ const tryExampleResponse = () => {
       params,
       requestVariables,
     },
+    inheritedProperties: tab.value.document.inheritedProperties,
   })
 }
 
@@ -221,7 +223,7 @@ const saveExample = async () => {
             },
           })().then((result) => {
             if (E.isLeft(result)) {
-              toast.error(`${t("profile.no_permission")}`)
+              toast.error(t(getTeamRequestSaveErrorMessage(result.left)))
             } else {
               tab.value.document.isDirty = false
               toast.success(`${t("response.saved")}`)

@@ -50,15 +50,17 @@ export const parseCurlCommand = (curlCommand: string) => {
     replaceJSONDataArgsWithPlaceholders(curlCommand)
 
   // Preserve shell-escaped double quotes for yargs' string tokenizer.
-  const escapedArguments: string[] = []
+  const escapedArguments = new Map<string, string>()
+  let placeholderPrefix = "__HOPP_ESCAPED_ARG_"
+  while (curlCommand.includes(placeholderPrefix)) placeholderPrefix += "_"
   const sanitizedCurlCommand = jsonSanitizedCommand.replace(
     /'[^']*'|"(?:\\.|[^"\\])*"/g,
     (quoted) => {
       if (!quoted.startsWith('"') || !quoted.includes('\\"')) return quoted
       const value = quoted.slice(1, -1).replace(/\\(["\\$`])/g, "$1")
-      const placeholder = `__HOPP_ESCAPED_ARG_${escapedArguments.length}__`
-      escapedArguments.push(value)
-      return placeholder
+      const placeholder = `${placeholderPrefix}${escapedArguments.size}__`
+      escapedArguments.set(placeholder, value)
+      return `"${placeholder}"`
     }
   )
 
@@ -70,8 +72,7 @@ export const parseCurlCommand = (curlCommand: string) => {
   const restoreEscaped = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(restoreEscaped)
     if (typeof value !== "string") return value
-    const match = /^__HOPP_ESCAPED_ARG_(\d+)__$/.exec(value)
-    return match ? (escapedArguments[Number(match[1])] ?? value) : value
+    return escapedArguments.get(value) ?? value
   }
   for (const key of Object.keys(args)) {
     args[key] = restoreEscaped(args[key]) as (typeof args)[typeof key]

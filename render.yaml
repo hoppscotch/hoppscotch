@@ -1,0 +1,56 @@
+# Render Blueprint: Hoppscotch Community Edition (imagen AIO) en un único Web Service.
+# Guía completa: RENDER.md
+#
+# - Usa la imagen oficial ya construida (no compila el monorepo en Render).
+# - Base de datos externa (recomendado: Neon free, región AWS Frankfurt).
+# - Todo se sirve bajo un solo dominio (modo subpath):
+#     /          -> app
+#     /admin     -> panel de administración
+#     /backend   -> API / GraphQL
+services:
+  - type: web
+    name: hoppscotch
+    runtime: image
+    image:
+      # Mantener alineado con la versión del repo (packages/*/package.json).
+      url: docker.io/hoppscotch/hoppscotch:2026.11.1
+    # free: 512 MB, se duerme tras 15 min sin tráfico (~1 min en despertar).
+    # Para tenerlo siempre encendido: 0.5c-512mb (de pago).
+    plan: free
+    region: frankfurt
+    healthCheckPath: /backend/ping
+    # 1. Render inyecta PORT (10000): Caddy escucha ahí; el backend va al 8080 interno.
+    # 2. Deriva todas las URLs VITE_* de APP_URL (o de RENDER_EXTERNAL_URL).
+    # 3. Aplica migraciones Prisma antes de arrancar.
+    # 4. El backend se reinicia solo tras guardar la configuración inicial
+    #    (onboarding); el bucle lo relanza sin depender del reinicio de Render.
+    dockerCommand: >-
+      sh -c 'set -e;
+      BASE="${APP_URL:-$RENDER_EXTERNAL_URL}"; BASE="${BASE%/}";
+      WS_BASE=$(echo "$BASE" | sed -e "s|^https://|wss://|" -e "s|^http://|ws://|");
+      export HOPP_ALTERNATE_PORT="${PORT:-10000}" PORT=8080 ENABLE_SUBPATH_BASED_ACCESS=true
+      VITE_BASE_URL="$BASE" VITE_SHORTCODE_BASE_URL="$BASE" VITE_ADMIN_URL="$BASE/admin"
+      VITE_BACKEND_GQL_URL="$BASE/backend/graphql" VITE_BACKEND_WS_URL="$WS_BASE/backend/graphql"
+      VITE_BACKEND_API_URL="$BASE/backend/v1"
+      WHITELISTED_ORIGINS="$BASE,app://localhost_3200,app://hoppscotch";
+      cd /dist/backend; ./node_modules/.bin/prisma migrate deploy; set +e;
+      while true; do node /usr/src/app/aio_run.mjs; pkill caddy; pkill webapp-server; sleep 2; done'
+    envVars:
+      # Cadena de conexión DIRECTA (sin "-pooler") de Neon, con ?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      # Exactamente 32 caracteres. Generar con: openssl rand -hex 16
+      # No cambiarla después: cifra datos guardados en la BD.
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      # Opcional: solo si usas dominio propio (p. ej. https://api.midominio.com).
+      # Vacío = se usa la URL *.onrender.com del servicio.
+      - key: APP_URL
+        sync: false
+      - key: TRUST_PROXY
+        value: "true"
+      - key: PROXY_APP_URL
+        value: https://proxy.hoppscotch.io
+      # Margen para no superar los 512 MB del plan.
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=320

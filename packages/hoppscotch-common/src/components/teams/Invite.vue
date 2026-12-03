@@ -673,7 +673,10 @@ const sendInvites = async () => {
   sendingInvites.value = false
 }
 
-const getErrorMessage = (error: SendInvitesErrorType) => {
+const getErrorMessage = (error: GQLError<CreateTeamInvitationErrors>) => {
+  const platformMessage = platform.organization?.describeTeamError?.(error)
+  if (platformMessage !== undefined) return platformMessage
+
   if (error.type === "network_error") {
     return t("error.network_error")
   }
@@ -688,6 +691,10 @@ const getErrorMessage = (error: SendInvitesErrorType) => {
       return t("team.member_has_invite")
     case "user/not_found":
       return t("team.user_not_found")
+    case "legacy_workspace/migration_in_progress":
+      return t("team.migration_in_progress")
+    default:
+      return t("error.something_went_wrong")
   }
 }
 

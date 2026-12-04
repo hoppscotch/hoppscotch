@@ -180,6 +180,10 @@ export const changeAppLanguage = async (locale: string) => {
   // TODO: Look into the type issues here
   i18nInstance.global.locale.value = locale
 
+  // Keep the document language in sync with the UI language, so screen
+  // readers, font fallback and spellcheck use the selected language
+  document.documentElement.setAttribute("lang", locale)
+
   await persistenceService.setLocalConfig("locale", locale)
 }
 

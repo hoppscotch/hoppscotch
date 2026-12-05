@@ -182,7 +182,10 @@ export const changeAppLanguage = async (locale: string) => {
 
   // Keep the document language in sync with the UI language, so screen
   // readers, font fallback and spellcheck use the selected language
-  document.documentElement.setAttribute("lang", locale)
+  // `cn` and `tw` are internal keys, not language tags
+  const langTag =
+    locale === "cn" ? "zh-CN" : locale === "tw" ? "zh-TW" : locale
+  document.documentElement.setAttribute("lang", langTag)
 
   await persistenceService.setLocalConfig("locale", locale)
 }

@@ -162,7 +162,7 @@ export class InstanceStoreMigrationService {
 
       // Migrate data from old stores.
       // NOTE: This can fail if the store is using default path,
-      // and not the full specificed path.
+      // and not the full specified path.
       // Remember to check that first.
       await this.migrateDataSafely()
 

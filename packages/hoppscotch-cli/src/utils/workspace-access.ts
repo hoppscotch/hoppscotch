@@ -210,7 +210,7 @@ export const transformWorkspaceCollections = (
 
     // The response doesn't include a way to infer the schema version, so it's set to the latest version
     // Any relevant migrations have to be accounted here
-    // `ref_id` field isn't necessary being applicable only to personal workspace and asociates with syncing
+    // `ref_id` field isn't necessary being applicable only to personal workspace and associates with syncing
     return {
       v: CollectionSchemaVersion,
       id,

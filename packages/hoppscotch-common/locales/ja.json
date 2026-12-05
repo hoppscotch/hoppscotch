@@ -217,9 +217,11 @@
     "delete_access_token": "Are you sure you want to delete the access token {tokenLabel}?"
   },
   "context_menu": {
-    "add_parameters": "Add to parameters",
-    "open_request_in_new_tab": "Open request in new tab",
-    "set_environment_variable": "Set as variable"
+    "add_parameters": "パラメータに追加",
+    "open_request_in_new_tab": "リクエストを新しいタブで開く",
+    "set_environment_variable": "変数として設定",
+    "encode_uri_component": "URL コンポーネントをエンコード",
+    "decode_uri_component": "URL コンポーネントをデコード"
   },
   "cookies": {
     "modal": {
@@ -240,7 +242,11 @@
     }
   },
   "count": {
+    "currentValue": "現在の値 {count}",
+    "description": "説明 {count}",
     "header": "ヘッダー {count}",
+    "initialValue": "初期値 {count}",
+    "key": "キー {count}",
     "message": "メッセージ {count}",
     "parameter": "パラメータ {count}",
     "protocol": "プロトコル {count}",
@@ -381,7 +387,9 @@
     "invalid_name": "フォルダ名を入力してください",
     "name_length_insufficient": "フォルダ名は3文字以上である必要があります",
     "new": "新しいフォルダ",
-    "renamed": "フォルダ名が変更されました"
+    "run": "フォルダーを実行",
+    "renamed": "フォルダ名が変更されました",
+    "sorted": "フォルダーを並べ替えました"
   },
   "graphql": {
     "connection_switch_confirm": "Do you want to connect with the latest GraphQL endpoint?",
@@ -394,7 +402,7 @@
     "url_placeholder": "Enter a GraphQL endpoint URL"
   },
   "graphql_collections": {
-    "title": "GraphQL Collections"
+    "title": "GraphQL コレクション"
   },
   "group": {
     "time": "時間",
@@ -407,8 +415,9 @@
   },
   "helpers": {
     "authorization": "リクエストを送信すると、認証ヘッダーが自動的に生成されます。",
-    "collection_properties_authorization": " This authorization will be set for every request in this collection.",
-    "collection_properties_header": "This header will be set for every request in this collection.",
+    "collection_properties_authorization": " この認可は、このコレクション内のすべてのリクエストに設定されます。",
+    "collection_properties_header": "このヘッダーは、このコレクション内のすべてのリクエストに設定されます。",
+    "collection_properties_scripts": "これらのスクリプトは、このコレクション内のすべてのリクエストで実行されます。プリリクエストスクリプトはリクエストの前に、テストスクリプトはレスポンスの後に実行されます。",
     "generate_documentation_first": "最初にドキュメントを生成する",
     "network_fail": "APIエンドポイントに到達できません。ネットワーク接続を確認して再試行してください。",
     "offline": "オフラインになっているようです。このワークスペースのデータは最新でない可能性があります。",
@@ -423,7 +432,8 @@
     "collection": "コレクションパネルを非表示",
     "more": "隠す",
     "preview": "プレビューを非表示",
-    "sidebar": "サイドバーを非表示"
+    "sidebar": "サイドバーを非表示",
+    "password": "パスワードを非表示"
   },
   "import": {
     "collections": "コレクションをインポート",
@@ -488,6 +498,28 @@
       "extention_not_enabled": "Extension not enabled."
     }
   },
+  "interceptor": {
+    "native": {
+      "name": "ネイティブ",
+      "settings_title": "ネイティブ"
+    },
+    "agent": {
+      "name": "エージェント",
+      "settings_title": "エージェント"
+    },
+    "proxy": {
+      "name": "プロキシ",
+      "settings_title": "プロキシ"
+    },
+    "browser": {
+      "name": "ブラウザ",
+      "settings_title": "ブラウザ"
+    },
+    "extension": {
+      "name": "拡張機能",
+      "settings_title": "拡張機能"
+    }
+  },
   "layout": {
     "collapse_collection": "コレクションを表示・非表示",
     "collapse_sidebar": "サイドバーを表示・非表示",
@@ -496,13 +528,15 @@
     "row": "横型レイアウト"
   },
   "modal": {
-    "close_unsaved_tab": "You have unsaved changes",
+    "close_unsaved_tab": "保存されていない変更があります",
     "collections": "コレクション",
     "confirm": "確認",
-    "customize_request": "Customize Request",
+    "customize_request": "リクエストをカスタマイズ",
     "edit_request": "リクエストの編集",
+    "edit_response": "レスポンスを編集",
     "import_export": "インポート・エクスポート",
-    "share_request": "Share Request"
+    "response_name": "レスポンス名",
+    "share_request": "リクエストを共有"
   },
   "mqtt": {
     "already_subscribed": "既にこのトピックにサブスクライブしています",
@@ -515,11 +549,11 @@
     "connection_config": "接続設定",
     "connection_not_authorized": "このMQTTコネクションではどの認証も使われていません。",
     "invalid_topic": "このサブスクリプションのためのトピックを入力してください",
-    "keep_alive": "Keep Alive",
+    "keep_alive": "キープアライブ",
     "log": "ログ",
     "lw_message": "Last-Willメッセージ",
-    "lw_qos": "Last-Will QoS",
-    "lw_retain": "Last-Will Retain",
+    "lw_qos": "ラストウィルの QoS",
+    "lw_retain": "ラストウィルの保持",
     "lw_topic": "Last-Willトピック",
     "message": "メッセージ",
     "new": "新しいサブスクリプション",
@@ -535,12 +569,16 @@
     "url": "URL"
   },
   "navigation": {
+    "admin_dashboard": "ダッシュボード",
     "doc": "ドキュメント",
     "graphql": "GraphQL",
-    "profile": "Profile",
+    "profile": "プロフィール",
     "realtime": "リアルタイム",
     "rest": "REST",
-    "settings": "設定"
+    "mock_servers": "モックサーバー",
+    "settings": "設定",
+    "goto_app": "アプリへ移動",
+    "authentication": "認証"
   },
   "preRequest": {
     "javascript_code": "JavaScriptコード",
@@ -561,7 +599,8 @@
     "roles_description": "ロールは共有コレクションへのアクセスを制御するために使用されます。",
     "updated": "プロフィールを更新しました",
     "viewer": "閲覧者",
-    "viewer_description": "閲覧者はリクエストの閲覧・利用が可能です。"
+    "viewer_description": "閲覧者はリクエストの閲覧・利用が可能です。",
+    "verified_email_sent": "確認メールをメールアドレスに送信しました。メールアドレスを確認したら、ページを更新してください。このメールアドレスが他のアカウントに関連付けられていない場合、メールが届きます。"
   },
   "remove": {
     "star": "スターを外す"
@@ -638,6 +677,12 @@
     "video": "Video",
     "waiting_for_connection": "接続を待っています",
     "xml": "XML"
+  },
+  "script": {
+    "inheriting": "スクリプトの継承元",
+    "inheriting_from_count": "{count} 件のコレクションから継承中 | {count} 件のコレクションから継承中",
+    "inherited_scripts": "継承されたスクリプト",
+    "view_inherited": "継承されたスクリプトを表示"
   },
   "settings": {
     "accent_color": "アクセントの色",
@@ -783,7 +828,8 @@
     "code": "コードを表示",
     "collection": "コレクションパネルを表示",
     "more": "さらに表示",
-    "sidebar": "サイドバーを表示"
+    "sidebar": "サイドバーを表示",
+    "password": "パスワードを表示"
   },
   "socketio": {
     "communication": "コミュニケーション",
@@ -960,10 +1006,10 @@
     "share_tab_request": "Share tab request",
     "socketio": "Socket.IO",
     "sse": "SSE",
-    "tests": "テスト",
     "types": "種類",
     "variables": "変数",
-    "websocket": "WebSocket"
+    "websocket": "WebSocket",
+    "tests": "テスト"
   },
   "team": {
     "already_member": "あなたは既にこのチームのメンバーです。チームの管理者に連絡してください。",
@@ -1048,16 +1094,16 @@
     "url": "URL"
   },
   "workspace": {
-    "change": "Change workspace",
+    "change": "ワークスペースを変更",
     "personal": "My Workspace",
-    "other_workspaces": "My Workspaces",
+    "other_workspaces": "マイワークスペース",
     "team": "Team Workspace",
-    "title": "Workspaces"
+    "title": "ワークスペース"
   },
   "site_protection": {
-    "login_to_continue": "Login to continue",
-    "login_to_continue_description": "You need to be logged in to access this Hoppscotch Enterprise Instance.",
-    "error_fetching_site_protection_status": "Something Went Wrong While Fetching Site Protection Status"
+    "login_to_continue": "ログインして続行",
+    "login_to_continue_description": "この Hoppscotch Enterprise インスタンスにアクセスするにはログインが必要です。",
+    "error_fetching_site_protection_status": "サイト保護ステータスの取得中に問題が発生しました"
   },
   "access_tokens": {
     "tab_title": "Tokens",
@@ -1093,6 +1139,63 @@
     "cli_command_generation_description_sh": "Copy the below command and run it from the CLI. Please specify a personal access token and verify the generated SH instance server URL.",
     "cli_command_generation_description_sh_with_server_url_placeholder": "Copy the below command and run it from the CLI. Please specify a personal access token and the SH instance server URL.",
     "run_collection": "Run collection"
+  },
+  "data_sharing": {
+    "description": "匿名の利用データを共有して Hoppscotch の改善に協力",
+    "enable": "データ共有を有効化",
+    "see_shared": "共有される内容を見る",
+    "toggle_description": "データを共有して Hoppscotch をより良くしましょう",
+    "title": "Hoppscotch をより良く",
+    "welcome": "ようこそ"
+  },
+  "metrics": {
+    "dashboard": "ダッシュボード",
+    "no_metrics": "メトリクスが見つかりません",
+    "total_collections": "コレクション総数",
+    "total_requests": "リクエスト総数",
+    "total_teams": "ワークスペース総数",
+    "total_users": "ユーザー総数"
+  },
+  "newsletter": {
+    "description": "最新ニュースの更新情報を受け取る",
+    "subscribe": "購読する",
+    "title": "最新情報を受け取る",
+    "toggle_description": "Hoppscotch の最新情報を受け取る",
+    "unsubscribe": "購読を解除"
+  },
+  "organization": {
+    "login_to_continue_description": "組織インスタンスに参加するにはログインが必要です。",
+    "create_an_organization": "組織を作成",
+    "deactivate_user_failure": "ユーザーの無効化に失敗しました!!",
+    "deactivate_user_success": "ユーザーを無効化しました!!",
+    "delete_account_description": "これにより、この組織および参加している他のすべての組織を含む、Hoppscotch アカウントに関連付けられたすべてのデータが削除されます。",
+    "delete_account": "Hoppscotch アカウントを削除",
+    "user_deletion_failed_sole_admin": "このユーザーは1つ以上の組織インスタンスの唯一の管理者です。削除する前にユーザーを降格させてください。",
+    "user_deletion_failed_sole_team_owner": "このユーザーは1つ以上の組織インスタンスの唯一のチームオーナーです。削除する前に所有権を譲渡するか、関連するワークスペースを削除してください。",
+    "no_organizations": "どの組織にも所属していません",
+    "admin": "管理者"
+  },
+  "organization_sidebar": {
+    "cloud_locked": "デフォルトインスタンスは削除できません",
+    "admin": "管理者",
+    "error_loading": "組織の読み込みに失敗しました",
+    "inactive_orgs": "無効な組織",
+    "no_orgs_found": "組織が見つかりません",
+    "no_active_orgs_found": "アクティブな組織がありません",
+    "organizations_for": "{email} の組織",
+    "multi_account_notice": "各組織は独自のログインを保持し、最後にアクセスしたアカウントを使用します。",
+    "inactive_orgs_tooltip": "サポートに問い合わせてください。"
+  },
+  "billing": {
+    "confirm": {
+      "update_seat_count": "シート数を {newSeatCount} に更新してもよろしいですか？",
+      "update_billing_cycle": "請求サイクルを {newBillingCycle} に更新してもよろしいですか？"
+    },
+    "cancel_subscription": "サブスクリプションをキャンセル"
+  },
+  "app_console": {
+    "entries": "コンソールエントリ",
+    "no_entries": "エントリがありません"
   },
   "shortcodes": {
     "actions": "アクション",

@@ -794,89 +794,97 @@
     "url": "URL"
   },
   "spotlight": {
-    "change_language": "Change Language",
+    "change_language": "言語を変更",
     "environments": {
-      "delete": "Delete current environment",
-      "duplicate": "Duplicate current environment",
-      "duplicate_global": "Duplicate global environment",
-      "edit": "Edit current environment",
-      "edit_global": "Edit global environment",
-      "new": "Create new environment",
-      "new_variable": "Create a new environment variable",
-      "title": "Environments"
+      "delete": "現在の環境を削除",
+      "duplicate": "現在の環境を複製",
+      "duplicate_global": "グローバル環境を複製",
+      "edit": "現在の環境を編集",
+      "edit_global": "グローバル環境を編集",
+      "new": "新しい環境を作成",
+      "new_variable": "新しい環境変数を作成",
+      "title": "環境"
     },
     "general": {
-      "chat": "Chat with support",
-      "help_menu": "Help and support",
-      "open_docs": "Read Documentation",
-      "open_github": "Open GitHub repository",
-      "open_keybindings": "Keyboard shortcuts",
-      "social": "Social",
-      "title": "General"
+      "chat": "サポートにチャットで相談",
+      "help_menu": "ヘルプとサポート",
+      "open_docs": "ドキュメントを読む",
+      "open_github": "GitHubリポジトリを開く",
+      "open_keybindings": "キーボードショートカット",
+      "social": "ソーシャル",
+      "title": "全般"
     },
     "graphql": {
-      "connect": "Connect to server",
-      "disconnect": "Disconnect from server"
+      "connect": "サーバーに接続",
+      "disconnect": "サーバーから切断"
     },
     "miscellaneous": {
-      "invite": "Invite your friends to Hoppscotch",
-      "title": "Miscellaneous"
+      "invite": "友達をHoppscotchに招待",
+      "title": "その他"
     },
     "request": {
-      "save_as_new": "Save as new request",
-      "select_method": "Select method",
-      "switch_to": "Switch to",
-      "tab_authorization": "Authorization tab",
-      "tab_body": "Body tab",
-      "tab_headers": "Headers tab",
-      "tab_parameters": "Parameters tab",
-      "tab_pre_request_script": "Pre-request script tab",
-      "tab_query": "Query tab",
-      "tab_tests": "Tests tab",
-      "tab_variables": "Variables tab"
+      "save_as_new": "新しいリクエストとして保存",
+      "select_method": "メソッドを選択",
+      "switch_to": "切り替え",
+      "tab_authorization": "認証タブ",
+      "tab_body": "ボディタブ",
+      "tab_headers": "ヘッダータブ",
+      "tab_parameters": "パラメータタブ",
+      "tab_pre_request_script": "プレリクエストスクリプトタブ",
+      "tab_query": "クエリタブ",
+      "tab_tests": "テストタブ",
+      "tab_variables": "変数タブ"
     },
     "response": {
-      "copy": "Copy response",
-      "download": "Download response as file",
-      "title": "Response"
+      "copy": "レスポンスをコピー",
+      "download": "レスポンスをファイルとしてダウンロード",
+      "title": "レスポンス"
     },
     "section": {
-      "interceptor": "Interceptor",
-      "interface": "Interface",
-      "theme": "Theme",
-      "user": "User"
+      "interceptor": "インターセプタ",
+      "interface": "インターフェース",
+      "theme": "テーマ",
+      "user": "ユーザー"
     },
     "settings": {
-      "change_interceptor": "Change Interceptor",
-      "change_language": "Change Language",
+      "change_interceptor": "インターセプタを変更",
+      "change_language": "言語を変更",
       "theme": {
-        "black": "Black",
-        "dark": "Dark",
-        "light": "Light",
-        "system": "System preference"
+        "black": "ブラック",
+        "dark": "ダーク",
+        "light": "ライト",
+        "system": "システム標準"
       }
     },
     "tab": {
-      "close_current": "Close current tab",
-      "close_others": "Close all other tabs",
-      "duplicate": "Duplicate current tab",
-      "new_tab": "Open a new tab",
-      "title": "Tabs"
+      "close_current": "現在のタブを閉じる",
+      "close_others": "他のタブをすべて閉じる",
+      "duplicate": "現在のタブを複製",
+      "new_tab": "新しいタブを開く",
+      "next": "次のタブに切り替え",
+      "previous": "前のタブに切り替え",
+      "switch_to_first": "最初のタブに切り替え",
+      "switch_to_last": "最後のタブに切り替え",
+      "mru_switch": "最近使ったタブへ切り替え",
+      "mru_switch_reverse": "最近使ったタブへ切り替え（逆方向）",
+      "switch_to_graphql": "タブをGraphQLに切り替え",
+      "switch_to_rest": "タブをRESTに切り替え",
+      "title": "タブ"
     },
     "workspace": {
       "delete": "Delete current team",
       "edit": "Edit current team",
       "invite": "Invite people to team",
       "new": "Create new team",
-      "switch_to_personal": "Switch to your personal workspace",
+      "switch_to_personal": "個人のワークスペースに切り替え",
       "title": "Teams"
     },
     "phrases": {
-      "try": "Try",
-      "import_collections": "Import collections",
-      "create_environment": "Create environment",
-      "create_workspace": "Create workspace",
-      "share_request": "Share request"
+      "try": "試してみる",
+      "import_collections": "コレクションをインポート",
+      "create_environment": "環境を作成",
+      "create_workspace": "ワークスペースを作成",
+      "share_request": "リクエストを共有"
     }
   },
   "sse": {

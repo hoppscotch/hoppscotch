@@ -7,7 +7,9 @@ import {
   Mutation,
   Subscription,
   ID,
+  Context,
 } from '@nestjs/graphql';
+import type { TeamGraphQLContext } from '../team/team.loaders';
 import { CollectionReorderData, TeamCollection } from './team-collection.model';
 import { Team, TeamAccessRole } from '../team/team.model';
 import { TeamCollectionService } from './team-collection.service';
@@ -45,11 +47,14 @@ export class TeamCollectionResolver {
     description: 'Team the collection belongs to',
     complexity: 5,
   })
-  async team(@Parent() collection: TeamCollection) {
-    const team = await this.teamCollectionService.getTeamOfCollection(
-      collection.id,
-    );
+  async team(
+    @Parent() collection: TeamCollection,
+    @Context() context: TeamGraphQLContext,
+  ) {
+    const team = await context.loaders.collectionTeam.load(collection.id);
+
     if (E.isLeft(team)) throwErr(team.left);
+
     return team.right;
   }
 

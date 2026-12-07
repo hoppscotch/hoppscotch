@@ -9,7 +9,9 @@ import {
   Int,
   Subscription,
   ID,
+  Context,
 } from '@nestjs/graphql';
+import type { TeamGraphQLContext } from './team.loaders';
 import { TeamService } from './team.service';
 import { GqlAuthGuard } from '../guards/gql-auth.guard';
 import { GqlUser } from '../decorators/gql-user.decorator';
@@ -30,6 +32,21 @@ import { USER_NOT_FOUND } from 'src/errors';
 @UseGuards(GqlThrottlerGuard)
 @Resolver(() => Team)
 export class TeamResolver {
+  private clearTeamRoleLoaders(
+    context: TeamGraphQLContext,
+    teamID: string,
+    userUid: string,
+  ): void {
+    context.loaders.userRole.clear({ teamID, userUid });
+
+    for (const role of [
+      TeamAccessRole.OWNER,
+      TeamAccessRole.EDITOR,
+      TeamAccessRole.VIEWER,
+    ]) {
+      context.loaders.teamRoleCount.clear({ teamID, role });
+    }
+  }
   constructor(
     private readonly teamService: TeamService,
     private readonly pubsub: PubSubService,
@@ -72,38 +89,51 @@ export class TeamResolver {
   myRole(
     @Parent() team: Team,
     @GqlUser() user: AuthUser,
+    @Context() context: TeamGraphQLContext,
   ): Promise<TeamAccessRole | null> {
-    return this.teamService.getRoleOfUserInTeam(team.id, user.uid);
+    return context.loaders.userRole.load({
+      teamID: team.id,
+      userUid: user.uid,
+    });
   }
 
   @ResolveField(() => Int, {
     description: 'The number of users with the OWNER role in the team',
   })
-  ownersCount(@Parent() team: Team): Promise<number> {
-    return this.teamService.getCountOfUsersWithRoleInTeam(
-      team.id,
-      TeamAccessRole.OWNER,
-    );
+  ownersCount(
+    @Parent() team: Team,
+    @Context() context: TeamGraphQLContext,
+  ): Promise<number> {
+    return context.loaders.teamRoleCount.load({
+      teamID: team.id,
+      role: TeamAccessRole.OWNER,
+    });
   }
 
   @ResolveField(() => Int, {
     description: 'The number of users with the EDITOR role in the team',
   })
-  editorsCount(@Parent() team: Team): Promise<number> {
-    return this.teamService.getCountOfUsersWithRoleInTeam(
-      team.id,
-      TeamAccessRole.EDITOR,
-    );
+  editorsCount(
+    @Parent() team: Team,
+    @Context() context: TeamGraphQLContext,
+  ): Promise<number> {
+    return context.loaders.teamRoleCount.load({
+      teamID: team.id,
+      role: TeamAccessRole.EDITOR,
+    });
   }
 
   @ResolveField(() => Int, {
     description: 'The number of users with the VIEWER role in the team',
   })
-  viewersCount(@Parent() team: Team): Promise<number> {
-    return this.teamService.getCountOfUsersWithRoleInTeam(
-      team.id,
-      TeamAccessRole.VIEWER,
-    );
+  viewersCount(
+    @Parent() team: Team,
+    @Context() context: TeamGraphQLContext,
+  ): Promise<number> {
+    return context.loaders.teamRoleCount.load({
+      teamID: team.id,
+      role: TeamAccessRole.VIEWER,
+    });
   }
 
   // Query
@@ -206,9 +236,11 @@ export class TeamResolver {
       type: () => ID,
     })
     teamID: string,
+    @Context() context: TeamGraphQLContext,
   ): Promise<boolean> {
     const isUserLeft = await this.teamService.leaveTeam(teamID, user.uid);
     if (E.isLeft(isUserLeft)) throwErr(isUserLeft.left);
+    this.clearTeamRoleLoaders(context, teamID, user.uid);
     return isUserLeft.right;
   }
 
@@ -231,9 +263,11 @@ export class TeamResolver {
       type: () => ID,
     })
     userUid: string,
+    @Context() context: TeamGraphQLContext,
   ): Promise<boolean> {
     const isRemoved = await this.teamService.leaveTeam(teamID, userUid);
     if (E.isLeft(isRemoved)) throwErr(isRemoved.left);
+    this.clearTeamRoleLoaders(context, teamID, userUid);
     return isRemoved.right;
   }
 
@@ -291,6 +325,7 @@ export class TeamResolver {
       type: () => TeamAccessRole,
     })
     newRole: TeamAccessRole,
+    @Context() context: TeamGraphQLContext,
   ): Promise<TeamMember> {
     const teamMember = await this.teamService.updateTeamAccessRole(
       teamID,
@@ -298,6 +333,7 @@ export class TeamResolver {
       newRole,
     );
     if (E.isLeft(teamMember)) throwErr(teamMember.left);
+    this.clearTeamRoleLoaders(context, teamID, userUid);
     return teamMember.right;
   }
 

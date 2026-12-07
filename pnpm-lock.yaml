@@ -274,6 +274,9 @@ importers:
       cookie-parser:
         specifier: 1.4.7
         version: 1.4.7
+      dataloader:
+        specifier: 2.2.3
+        version: 2.2.3
       dotenv:
         specifier: 17.4.2
         version: 17.4.2
@@ -1834,7 +1837,7 @@ packages:
     version: 0.1.0
 
   '@CuriousCorrelation/plugin-relay@https://codeload.github.com/CuriousCorrelation/tauri-plugin-relay/tar.gz/4dacc5fcb09935eec1e9f796ae0b30b716a5eaea':
-    resolution: {gitHosted: true, integrity: sha512-3wfiaXxlp57z4D6IT/WLHQF8v6h8K8n82iRS7gv18Nh2JvqWr+q9Le01rnoJ1wZrEzuFO2+6MmBH3DrUVHCQ6g==, tarball: https://codeload.github.com/CuriousCorrelation/tauri-plugin-relay/tar.gz/4dacc5fcb09935eec1e9f796ae0b30b716a5eaea}
+    resolution: {gitHosted: true, tarball: https://codeload.github.com/CuriousCorrelation/tauri-plugin-relay/tar.gz/4dacc5fcb09935eec1e9f796ae0b30b716a5eaea}
     version: 0.1.0
 
   '@acemir/cssom@0.9.31':
@@ -8944,6 +8947,7 @@ packages:
   eslint@9.39.2:
     resolution: {integrity: sha512-LEyamqS7W5HB3ujJyvi0HQK/dtVINZvd5mAAp9eT5S/ujByGjiZLCzPcHVzuXbpJDJF/cxwHlfceVUDZ2lnSTw==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+    deprecated: This version is no longer supported. Please see https://eslint.org/version-support for other options.
     hasBin: true
     peerDependencies:
       jiti: '*'
@@ -9338,6 +9342,7 @@ packages:
   git-raw-commits@5.0.1:
     resolution: {integrity: sha512-Y+csSm2GD/PCSh6Isd/WiMjNAydu0VBiG9J7EdQsNA5P9uXvLayqjmTsNlK5Gs9IhblFZqOU0yid5Il5JPoLiQ==}
     engines: {node: '>=18'}
+    deprecated: Deprecated and no longer maintained. Use @conventional-changelog/git-client instead.
     hasBin: true
 
   glob-parent@5.1.2:
@@ -11000,6 +11005,7 @@ packages:
 
   node-abort-controller@3.1.1:
     resolution: {integrity: sha512-AGK2yQKIjRuqnc6VkX2Xj5d+QW8xZ87pa1UK6yA6ouUyuxfHuMP6umE5QK7UmTeOAymo+Zx1Fxiuw9rVx8taHQ==}
+    deprecated: This package is no longer needed on supported Node.js versions. Node.js 16+ includes AbortController and AbortSignal as built-in globals. All Node.js versions requiring this polyfill are end-of-life. Use the built-in globals instead.
 
   node-addon-api@7.1.1:
     resolution: {integrity: sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ==}

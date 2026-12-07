@@ -38,6 +38,9 @@ import { PubSubModule } from './pubsub/pubsub.module';
 import { SortModule } from './orchestration/sort/sort.module';
 import { MockServerModule } from './mock-server/mock-server.module';
 import { PublishedDocsModule } from './published-docs/published-docs.module';
+import { TeamService } from './team/team.service';
+import { TeamCollectionService } from './team-collection/team-collection.service';
+import { createTeamLoaders } from './team/team.loaders';
 
 @Module({
   imports: [
@@ -47,8 +50,20 @@ import { PublishedDocsModule } from './published-docs/published-docs.module';
     }),
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
-      inject: [ConfigService],
-      useFactory: async (configService: ConfigService) => {
+
+      imports: [TeamModule, TeamCollectionModule],
+
+      inject: [
+        ConfigService,
+        TeamService,
+        TeamCollectionService,
+      ],
+
+      useFactory: async (
+        configService: ConfigService,
+        teamService: TeamService,
+        teamCollectionService: TeamCollectionService,
+      ) => {
         return {
           buildSchemaOptions: {
             numberScalarMode: 'integer',
@@ -83,12 +98,23 @@ import { PublishedDocsModule } from './published-docs/published-docs.module';
                   return { headers: { ...websocketHeaders, cookies } };
                 }
               },
+              onOperation: (message, params) => ({
+                ...params,
+                context: {
+                  ...params.context,
+                  loaders: createTeamLoaders(teamService, teamCollectionService, {
+                    cache: false,
+                  }),
+                },
+              }),
             },
           },
           context: ({ req, res, connection }) => ({
             req,
             res,
             connection,
+            // New DataLoaders for this GraphQL context.
+            loaders: createTeamLoaders(teamService, teamCollectionService),
           }),
         };
       },

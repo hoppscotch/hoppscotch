@@ -36,6 +36,7 @@ import {
   Prisma,
   TeamCollection as DBTeamCollection,
   TeamRequest,
+  Team as DBTeam,
 } from 'src/generated/prisma/client';
 import { CollectionFolder } from 'src/types/CollectionFolder';
 import { CollectionSearchNode } from 'src/types/CollectionSearchNode';
@@ -1572,5 +1573,45 @@ export class TeamCollectionService {
     }
 
     return E.right(true);
+  }
+
+  /**
+   * Get the teams associated with multiple collections in one query.
+   */
+  async getTeamsOfCollections(
+    collectionIDs: string[],
+  ): Promise<Array<E.Either<string, DBTeam>>> {
+    if (collectionIDs.length === 0) return [];
+
+    try {
+      const collections = await this.prisma.teamCollection.findMany({
+        where: {
+          id: {
+            in: collectionIDs,
+          },
+        },
+        select: {
+          id: true,
+          team: true,
+        },
+      });
+
+      const teamMap = new Map(
+        collections.map((collection) => [
+          collection.id,
+          collection.team,
+        ]),
+      );
+
+      return collectionIDs.map((collectionID) => {
+        const team = teamMap.get(collectionID);
+
+        return team
+          ? E.right(team)
+          : E.left(TEAM_INVALID_COLL_ID);
+      });
+    } catch (error) {
+      return collectionIDs.map(() => E.left(TEAM_INVALID_COLL_ID));
+    }
   }
 }

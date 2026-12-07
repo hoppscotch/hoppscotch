@@ -30,7 +30,9 @@ export interface TeamGraphQLContext {
 export function createTeamLoaders(
   teamService: TeamService,
   teamCollectionService: TeamCollectionService,
+  options: { cache?: boolean } = {},
 ): TeamLoaders {
+  const { cache = true } = options;
   return {
     // Batch owner/editor/viewer counts across all requested teams.
     teamRoleCount: new DataLoader<TeamRoleCountKey, number, string>(
@@ -56,6 +58,7 @@ export function createTeamLoaders(
         );
       },
       {
+        cache,
         cacheKeyFn: (key) => JSON.stringify([key.teamID, key.role]),
       },
     ),
@@ -80,6 +83,7 @@ export function createTeamLoaders(
         );
       },
       {
+        cache,
         cacheKeyFn: (key) => JSON.stringify([key.teamID, key.userUid]),
         maxBatchSize: 100,
       },
@@ -92,6 +96,7 @@ export function createTeamLoaders(
           ...collectionIDs,
         ]);
       },
+      { cache },
     ),
   };
 }

@@ -589,18 +589,22 @@ export class TeamService implements UserDataHandler, OnModuleInit {
   ) {
     if (keys.length === 0) return [];
 
-    return this.prisma.teamMember.findMany({
-      where: {
-        OR: keys.map(({ teamID, userUid }) => ({
-          teamID,
-          userUid,
-        })),
-      },
-      select: {
-        teamID: true,
-        userUid: true,
-        role: true,
-      },
-    });
+    try {
+      return await this.prisma.teamMember.findMany({
+        where: {
+          OR: keys.map(({ teamID, userUid }) => ({
+            teamID,
+            userUid,
+          })),
+        },
+        select: {
+          teamID: true,
+          userUid: true,
+          role: true,
+        },
+      });
+    } catch {
+      return [];
+    }
   }
 }

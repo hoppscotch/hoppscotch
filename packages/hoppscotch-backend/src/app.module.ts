@@ -102,7 +102,9 @@ import { createTeamLoaders } from './team/team.loaders';
                 ...params,
                 context: {
                   ...params.context,
-                  loaders: createTeamLoaders(teamService, teamCollectionService),
+                  loaders: createTeamLoaders(teamService, teamCollectionService, {
+                    cache: false,
+                  }),
                 },
               }),
             },

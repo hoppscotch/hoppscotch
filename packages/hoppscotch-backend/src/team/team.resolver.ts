@@ -9,7 +9,9 @@ import {
   Int,
   Subscription,
   ID,
+  Context,
 } from '@nestjs/graphql';
+import type { TeamGraphQLContext } from './team.loaders';
 import { TeamService } from './team.service';
 import { GqlAuthGuard } from '../guards/gql-auth.guard';
 import { GqlUser } from '../decorators/gql-user.decorator';
@@ -72,38 +74,51 @@ export class TeamResolver {
   myRole(
     @Parent() team: Team,
     @GqlUser() user: AuthUser,
+    @Context() context: TeamGraphQLContext,
   ): Promise<TeamAccessRole | null> {
-    return this.teamService.getRoleOfUserInTeam(team.id, user.uid);
+    return context.loaders.userRole.load({
+      teamID: team.id,
+      userUid: user.uid,
+    });
   }
 
   @ResolveField(() => Int, {
     description: 'The number of users with the OWNER role in the team',
   })
-  ownersCount(@Parent() team: Team): Promise<number> {
-    return this.teamService.getCountOfUsersWithRoleInTeam(
-      team.id,
-      TeamAccessRole.OWNER,
-    );
+  ownersCount(
+    @Parent() team: Team,
+    @Context() context: TeamGraphQLContext,
+  ): Promise<number> {
+    return context.loaders.teamRoleCount.load({
+      teamID: team.id,
+      role: TeamAccessRole.OWNER,
+    });
   }
 
   @ResolveField(() => Int, {
     description: 'The number of users with the EDITOR role in the team',
   })
-  editorsCount(@Parent() team: Team): Promise<number> {
-    return this.teamService.getCountOfUsersWithRoleInTeam(
-      team.id,
-      TeamAccessRole.EDITOR,
-    );
+  editorsCount(
+    @Parent() team: Team,
+    @Context() context: TeamGraphQLContext,
+  ): Promise<number> {
+    return context.loaders.teamRoleCount.load({
+      teamID: team.id,
+      role: TeamAccessRole.EDITOR,
+    });
   }
 
   @ResolveField(() => Int, {
     description: 'The number of users with the VIEWER role in the team',
   })
-  viewersCount(@Parent() team: Team): Promise<number> {
-    return this.teamService.getCountOfUsersWithRoleInTeam(
-      team.id,
-      TeamAccessRole.VIEWER,
-    );
+  viewersCount(
+    @Parent() team: Team,
+    @Context() context: TeamGraphQLContext,
+  ): Promise<number> {
+    return context.loaders.teamRoleCount.load({
+      teamID: team.id,
+      role: TeamAccessRole.VIEWER,
+    });
   }
 
   // Query

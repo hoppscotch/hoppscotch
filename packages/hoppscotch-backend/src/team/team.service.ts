@@ -558,4 +558,49 @@ export class TeamService implements UserDataHandler, OnModuleInit {
     const teamsCount = await this.prisma.team.count();
     return teamsCount;
   }
+
+  /**
+   * Get role counts for multiple teams in one database query.
+   */
+  async getTeamRoleCounts(teamIDs: string[]) {
+    if (teamIDs.length === 0) return [];
+
+    return this.prisma.teamMember.groupBy({
+      by: ['teamID', 'role'],
+      where: {
+        teamID: {
+          in: teamIDs,
+        },
+      },
+      _count: {
+        _all: true,
+      },
+    });
+  }
+
+  /**
+   * Get the roles of multiple users across multiple teams in one query.
+   */
+  async getTeamRolesForUsers(
+    keys: Array<{
+      teamID: string;
+      userUid: string;
+    }>,
+  ) {
+    if (keys.length === 0) return [];
+
+    return this.prisma.teamMember.findMany({
+      where: {
+        OR: keys.map(({ teamID, userUid }) => ({
+          teamID,
+          userUid,
+        })),
+      },
+      select: {
+        teamID: true,
+        userUid: true,
+        role: true,
+      },
+    });
+  }
 }

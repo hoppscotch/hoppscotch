@@ -54,6 +54,7 @@
     "class-validator": "0.15.1",
     "cookie": "1.1.1",
     "cookie-parser": "1.4.7",
+    "dataloader": "2.2.3",
     "dotenv": "17.4.2",
     "express": "5.3.0",
     "fp-ts": "2.16.11",

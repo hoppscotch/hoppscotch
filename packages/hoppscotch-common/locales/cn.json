@@ -223,7 +223,7 @@
       "redirect_no_token_endpoint": "未定义令牌端点",
       "something_went_wrong_on_oauth_redirect": "OAuth 重定向过程中出现问题",
       "something_went_wrong_on_token_generation": "令牌生成过程中出现问题",
-      "token_generation_oidc_discovery_failed": "令牌生成失败: OpenID Connect 发现失败",
+      "token_generation_oidc_discovery_failed": "令牌生成失败：OpenID Connect 发现失败",
       "grant_type": "授权类型",
       "grant_type_auth_code": "授权码",
       "token_fetched_successfully": "令牌获取成功",
@@ -1557,7 +1557,8 @@
       "first_tab": "切换到首个标签页",
       "last_tab": "切换到最后一个标签页",
       "mru_switch": "切换到最近的标签页 (MRU)",
-      "mru_switch_reverse": "切换到上一个最近的标签页 (MRU)"
+      "mru_switch_reverse": "切换到上一个最近的标签页 (MRU)",
+      "switch_protocol": "在 REST 与 GraphQL 之间切换标签页"
     },
     "theme": {
       "black": "切换为黑色主题",
@@ -1656,7 +1657,9 @@
       "switch_to_last": "切换到最后一个标签页",
       "mru_switch": "切换到最近的标签页",
       "mru_switch_reverse": "切换到上一个最近的标签页",
-      "title": "标签页"
+      "title": "标签页",
+      "switch_to_graphql": "切换到 GraphQL 标签页",
+      "switch_to_rest": "切换到 REST 标签页"
     },
     "workspace": {
       "delete": "删除当前团队",
@@ -1940,7 +1943,9 @@
     "copy_invite_link": "复制邀请链接",
     "search_title": "团队请求",
     "user_not_found": "在此实例中未找到该用户。",
-    "invite_members": "邀请成员"
+    "invite_members": "邀请成员",
+    "legacy_workspace_blocked": "共享工作区已迁移至组织。请创建组织以继续使用此工作区。",
+    "migration_in_progress": "此工作区正在迁移至组织，请稍后重试。"
   },
   "team_environment": {
     "deleted": "已刪除环境",
@@ -2087,7 +2092,66 @@
     "generate_or_modify_prerequest_input_placeholder": "输入提示语以生成或修改预请求脚本",
     "generate_or_modify_post_request_script_input_placeholder": "输入提示语以生成或修改请求后脚本",
     "modify_post_request_script_error": "修改请求后脚本失败",
-    "modify_prerequest_error": "修改预请求脚本失败"
+    "modify_prerequest_error": "修改预请求脚本失败",
+    "confirm_delete_collection": "从 {workspace} 中删除“{name}”及其中的全部内容？",
+    "confirm_delete_mock_server": "从 {workspace} 中删除模拟服务器“{name}”？",
+    "confirm_run": "运行“{name}”？助手已将其指向 {hosts}。",
+    "confirm_publish_docs": "公开发布“{name}”的文档（{version}）？",
+    "confirm_publish_docs_env": "使用“{environment}”公开发布“{name}”的文档（{version}）？其中的值将变为公开。",
+    "confirm_unpublish_docs": "取消发布“{name}”的文档（{version}）？其链接将失效。",
+    "confirm_public_mock_server": "将模拟服务器“{name}”设为公开？任何持有其 URL 的人都可以调用它。",
+    "confirm_save": "保存到 {workspace} 中的“{name}”？助手已将其指向 {hosts}。",
+    "script_unknown_host": "脚本在运行时构建的地址",
+    "team_workspace": "团队工作区",
+    "chat": {
+      "title": "AI 助手",
+      "placeholder": "输入任何问题，或输入 / 唤出技能",
+      "context": "上下文",
+      "no_context": "打开一个请求以添加上下文",
+      "empty_title": "需要我做什么？",
+      "empty_subtitle": "我可以读取并修改您当前的请求、运行它，并基于您的响应和环境回答问题。",
+      "clear": "清空对话",
+      "collapse": "折叠面板",
+      "thinking": "思考中…",
+      "thought_for": "思考了 {duration}",
+      "send": "发送",
+      "stop": "停止",
+      "copy": "复制",
+      "copied": "已复制",
+      "suggestions": "建议",
+      "suggestion_add_header": "添加 Authorization 请求头",
+      "suggestion_write_tests": "为响应编写测试",
+      "suggestion_explain": "解释这个请求",
+      "suggestion_run": "运行请求",
+      "suggestion_explain_response": "解释响应",
+      "suggestion_save": "保存请求",
+      "suggestion_use_env": "在此请求中使用环境变量",
+      "step_done": "完成",
+      "step_warning": "警告",
+      "step_error": "失败",
+      "step_running": "进行中",
+      "model": "模型",
+      "model_picker": "选择模型",
+      "no_models_title": "尚未配置 AI 模型",
+      "no_models_subtitle": "需要管理员先在管理后台添加服务商，助手才能作答。",
+      "skills": "技能",
+      "skill_custom": "自定义",
+      "skills_empty": "没有匹配的技能",
+      "errors": {
+        "unauthorized": "登录状态已过期，请重新登录后重发。",
+        "rate_limited": "请求过于频繁，请稍候再试。",
+        "input_too_large": "对话过长，请清空后重试。",
+        "invalid_input": "AI 服务拒绝了这段对话，请清空后重试。",
+        "model_unavailable": "该模型已不可用，请另选一个后重发。",
+        "chat_disabled": "此服务器已关闭助手功能，请联系管理员。",
+        "provider_misconfigured": "AI 服务商拒绝了此服务器的配置，请联系管理员。",
+        "provider_timeout": "AI 服务响应超时，请重试。",
+        "network": "无法连接服务器，请检查网络连接。",
+        "unable_to_parse_response": "AI 服务返回了无法识别的响应，请重试。",
+        "cannot_run_chat": "AI 服务无法作答，请重试。",
+        "aborted": "已停止。"
+      }
+    }
   },
   "configs": {
     "auth_providers": {

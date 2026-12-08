@@ -148,6 +148,10 @@ const newSendRequest = async () => {
     )
   } else {
     loading.value = false
+    if (requestCancelFunc.value === cancel) {
+      requestCancelFunc.value = null
+    }
+    if (streamResult.left === "cancellation") return
     toast.error(`${t("error.script_fail")}`)
     let error: Error
     if (typeof streamResult.left === "string") {
@@ -189,6 +193,7 @@ const ensureMethodInEndpoint = () => {
 const cancelRequest = () => {
   loading.value = false
   requestCancelFunc.value?.()
+  requestCancelFunc.value = null
 
   updateRESTResponse(null)
 }

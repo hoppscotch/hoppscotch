@@ -18,8 +18,8 @@ import * as E from "fp-ts/Either"
 import * as O from "fp-ts/Option"
 import { flow, pipe } from "fp-ts/function"
 import { cloneDeep, isEqual } from "lodash-es"
-import { Observable, Subject } from "rxjs"
-import { filter } from "rxjs/operators"
+import { Observable, Subject, Subscription } from "rxjs"
+import { filter, take } from "rxjs/operators"
 import { Ref } from "vue"
 
 import { map } from "fp-ts/Either"
@@ -65,7 +65,10 @@ import {
 } from "./runner/temp_envs"
 import { HoppRESTResponse } from "./types/HoppRESTResponse"
 import { HoppTestData, HoppTestResult } from "./types/HoppTestResult"
-import { getEffectiveRESTRequest } from "./utils/EffectiveURL"
+import {
+  EffectiveHoppRESTRequest,
+  getEffectiveRESTRequest,
+} from "./utils/EffectiveURL"
 import {
   getCombinedEnvVariables,
   filterNonEmptyEnvironmentVariables,
@@ -494,10 +497,16 @@ export function runRESTRequest$(
 ] {
   let cancelCalled = false
   let cancelFunc: (() => void) | null = null
+  let subscription: Subscription | null = null
+  const abortController = new AbortController()
 
   const cancel = () => {
+    if (cancelCalled) return
     cancelCalled = true
+    abortController.abort()
     cancelFunc?.()
+    subscription?.unsubscribe()
+    subscription = null
   }
 
   // Isolated runs never see the viewer's cookie jar — independent of the
@@ -605,19 +614,28 @@ export function runRESTRequest$(
       combineEnvVariables(finalEnvs)
     )
 
-    const effectiveRequest = await getEffectiveRESTRequest(
-      finalRequest,
-      {
-        id: "env-id",
-        v: 2,
-        name: "Env",
-        variables: finalEnvsWithNonEmptyValues,
-      },
-      false,
-      false,
-      // Isolated runs resolve missing body vars to "" like the URL/headers
-      !runOptions?.isolatedEnvs
-    )
+    let effectiveRequest: EffectiveHoppRESTRequest
+    try {
+      effectiveRequest = await getEffectiveRESTRequest(
+        finalRequest,
+        {
+          id: "env-id",
+          v: 2,
+          name: "Env",
+          variables: finalEnvsWithNonEmptyValues,
+        },
+        false,
+        false,
+        // Isolated runs resolve missing body vars to "" like the URL/headers
+        !runOptions?.isolatedEnvs,
+        abortController.signal
+      )
+    } catch (err) {
+      if (cancelCalled) return E.left("cancellation" as const)
+      throw err
+    }
+
+    if (cancelCalled) return E.left("cancellation" as const)
 
     const [stream, cancelRun] = await createRESTNetworkRequestStream(
       effectiveRequest,
@@ -626,9 +644,23 @@ export function runRESTRequest$(
     )
     cancelFunc = cancelRun
 
-    const subscription = stream
-      .pipe(filter((res) => res.type === "success" || res.type === "fail"))
+    if (cancelCalled) {
+      cancelRun()
+      return E.left("cancellation" as const)
+    }
+
+    subscription = stream
+      .pipe(
+        filter((res) => res.type === "success" || res.type === "fail"),
+        take(1)
+      )
       .subscribe(async (res) => {
+        if (cancelCalled) {
+          subscription?.unsubscribe()
+          subscription = null
+          return
+        }
+
         if (res.type === "success" || res.type === "fail") {
           // Sole subscriber persists history — skip for isolated runs
           if (!runOptions?.isolatedEnvs) {
@@ -648,6 +680,12 @@ export function runRESTRequest$(
             preRequestScriptResult.right.updatedCookies ?? null,
             inheritedTestScripts
           )
+
+          if (cancelCalled) {
+            subscription?.unsubscribe()
+            subscription = null
+            return
+          }
 
           if (E.isRight(postRequestScriptResult)) {
             // set the response in the tab so that multiple tabs can run request simultaneously
@@ -735,7 +773,8 @@ export function runRESTRequest$(
             }
           }
 
-          subscription.unsubscribe()
+          subscription?.unsubscribe()
+          subscription = null
         }
       })
 

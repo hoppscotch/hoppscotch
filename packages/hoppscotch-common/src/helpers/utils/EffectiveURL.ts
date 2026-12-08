@@ -65,7 +65,8 @@ export const getComputedAuthHeaders = async (
         headers: HoppRESTHeaders
       },
   auth?: HoppRESTRequest["auth"],
-  showKeyIfSecret = false
+  showKeyIfSecret = false,
+  signal?: AbortSignal
 ) => {
   const request = auth ? { auth: auth ?? { authActive: false } } : req
 
@@ -75,7 +76,8 @@ export const getComputedAuthHeaders = async (
     request.auth,
     req as HoppRESTRequest,
     envVars,
-    showKeyIfSecret
+    showKeyIfSecret,
+    signal
   )
 }
 
@@ -204,11 +206,18 @@ export const getComputedHeaders = async (
         headers: HoppRESTHeaders
       },
   envVars: Environment["variables"],
-  showKeyIfSecret = false
+  showKeyIfSecret = false,
+  signal?: AbortSignal
 ): Promise<ComputedHeader[]> => {
   return [
     ...(
-      await getComputedAuthHeaders(envVars, req, undefined, showKeyIfSecret)
+      await getComputedAuthHeaders(
+        envVars,
+        req,
+        undefined,
+        showKeyIfSecret,
+        signal
+      )
     ).map((header) => ({
       source: "auth" as const,
       header,
@@ -415,11 +424,21 @@ export async function getEffectiveRESTRequest(
   environment: Environment,
   showKeyIfSecret = false,
   showKeyIfNotFound = false,
-  keepMissingBodyVars = true
+  keepMissingBodyVars = true,
+  signal?: AbortSignal
 ): Promise<EffectiveHoppRESTRequest> {
+  if (signal?.aborted) {
+    throw new Error("cancellation")
+  }
+
   const effectiveFinalHeaders = pipe(
     (
-      await getComputedHeaders(request, environment.variables, showKeyIfSecret)
+      await getComputedHeaders(
+        request,
+        environment.variables,
+        showKeyIfSecret,
+        signal
+      )
     ).map((h) => h.header),
     A.concat(request.headers),
     A.filter((x) => x.active && x.key !== ""),

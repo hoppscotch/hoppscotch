@@ -80,11 +80,16 @@ export interface DigestAuthInfo {
 
 export async function fetchInitialDigestAuthInfo(
   url: string,
-  method: string
+  method: string,
+  signal?: AbortSignal
 ): Promise<DigestAuthInfo> {
   const t = getI18n()
 
   try {
+    if (signal?.aborted) {
+      throw new Error("cancellation")
+    }
+
     const interceptorService = getService(KernelInterceptorService)
     const exec = await interceptorService.execute({
       id: Date.now(),
@@ -93,7 +98,17 @@ export async function fetchInitialDigestAuthInfo(
       version: "HTTP/1.1",
     })
 
-    const initialResponse = await exec.response
+    const onAbort = () => {
+      void Promise.resolve(exec.cancel()).catch(() => {})
+    }
+    signal?.addEventListener("abort", onAbort, { once: true })
+
+    let initialResponse: Awaited<typeof exec.response>
+    try {
+      initialResponse = await exec.response
+    } finally {
+      signal?.removeEventListener("abort", onAbort)
+    }
 
     if (E.isLeft(initialResponse)) {
       const initialFetchFailureReason =

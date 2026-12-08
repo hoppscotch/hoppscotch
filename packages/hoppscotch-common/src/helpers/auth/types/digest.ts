@@ -16,17 +16,18 @@ export async function generateDigestAuthHeaders(
   auth: HoppRESTAuth,
   request: HoppRESTRequest,
   envVars: Environment["variables"],
-  showKeyIfSecret = false
+  showKeyIfSecret = false,
+  signal?: AbortSignal
 ): Promise<HoppRESTHeader[]> {
   if (auth.authType !== "digest") return []
 
   const { method, endpoint } = request
+  const resolvedEndpoint = parseTemplateString(endpoint, envVars)
 
   // Step 1: Fetch the initial auth info (nonce, realm, etc.)
-  const authInfo = await fetchInitialDigestAuthInfo(
-    parseTemplateString(endpoint, envVars),
-    method
-  )
+  const authInfo = signal
+    ? await fetchInitialDigestAuthInfo(resolvedEndpoint, method, signal)
+    : await fetchInitialDigestAuthInfo(resolvedEndpoint, method)
 
   // Get the body content for digest calculation
   const reqBody = getFinalBodyFromRequest(request, envVars, showKeyIfSecret)

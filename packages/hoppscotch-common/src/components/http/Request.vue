@@ -363,16 +363,27 @@ const newSendRequest = async () => {
     workspaceType: workspaceService.currentWorkspace.value.type,
   })
 
-  const [cancel, streamPromise] = runRESTRequest$(tab)
-  const streamResult = await streamPromise
-
+  let cancelled = false
+  const [cancelRun, streamPromise] = runRESTRequest$(tab)
+  const cancel = () => {
+    cancelled = true
+    cancelRun()
+  }
+  // Store synchronously so Cancel, tab close, and protocol switch can abort
+  // before pre-request scripts or async auth resolution finish.
   tab.value.document.cancelFunction = cancel
+
+  const streamResult = await streamPromise
 
   if (E.isRight(streamResult)) {
     subscribeToStream(
       streamResult.right,
       (responseState) => {
-        if (loading.value) {
+        if (
+          !cancelled &&
+          loading.value &&
+          tab.value.document.type === "request"
+        ) {
           updateRESTResponse(responseState)
 
           // Network/extension/interceptor errors don't run test scripts, set empty results to clear loading
@@ -396,6 +407,7 @@ const newSendRequest = async () => {
         }
       },
       (error: unknown) => {
+        if (cancelled || tab.value.document.type !== "request") return
         console.error("Stream error:", error)
 
         // Set empty testResults to clear loading state
@@ -416,6 +428,22 @@ const newSendRequest = async () => {
       () => {}
     )
   } else {
+    if (streamResult.left === "cancellation" || cancelled) {
+      if (
+        tab.value.document.type === "request" &&
+        tab.value.document.cancelFunction === cancel
+      ) {
+        tab.value.document.cancelFunction = undefined
+        loading.value = false
+      }
+      return
+    }
+    if (
+      tab.value.document.type === "request" &&
+      tab.value.document.cancelFunction === cancel
+    ) {
+      tab.value.document.cancelFunction = undefined
+    }
     toast.error(`${t("error.script_fail")}`)
     let error: Error
     if (typeof streamResult.left === "string") {
@@ -476,6 +504,7 @@ watch(
   (newTestResults, oldTestResults) => {
     if (oldTestResults === null && newTestResults !== null && loading.value) {
       loading.value = false
+      tab.value.document.cancelFunction = undefined
     }
   }
 )
@@ -491,6 +520,8 @@ onUnmounted(() => {
 
 const cancelRequest = () => {
   tab.value.document.cancelFunction?.()
+  tab.value.document.cancelFunction = undefined
+  loading.value = false
   updateRESTResponse(null)
 
   // Set empty testResults - watcher will clear loading

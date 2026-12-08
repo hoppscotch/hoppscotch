@@ -18,8 +18,8 @@ import * as E from "fp-ts/Either"
 import * as O from "fp-ts/Option"
 import { flow, pipe } from "fp-ts/function"
 import { cloneDeep, isEqual } from "lodash-es"
-import { Observable, Subject } from "rxjs"
-import { filter } from "rxjs/operators"
+import { Observable, Subject, Subscription } from "rxjs"
+import { filter, take } from "rxjs/operators"
 import { Ref } from "vue"
 
 import { map } from "fp-ts/Either"
@@ -65,7 +65,10 @@ import {
 } from "./runner/temp_envs"
 import { HoppRESTResponse } from "./types/HoppRESTResponse"
 import { HoppTestData, HoppTestResult } from "./types/HoppTestResult"
-import { getEffectiveRESTRequest } from "./utils/EffectiveURL"
+import {
+  EffectiveHoppRESTRequest,
+  getEffectiveRESTRequest,
+} from "./utils/EffectiveURL"
 import {
   getCombinedEnvVariables,
   filterNonEmptyEnvironmentVariables,
@@ -484,6 +487,8 @@ export function runRESTRequest$(
     // Embeds: empty env set for templating/scripts, no env/cookie/history
     // writeback to the viewer's stores
     isolatedEnvs?: boolean
+    // Invoked when the post-request script subscription finishes or aborts
+    onComplete?: () => void
   }
 ): [
   () => void,
@@ -494,10 +499,16 @@ export function runRESTRequest$(
 ] {
   let cancelCalled = false
   let cancelFunc: (() => void) | null = null
+  let subscription: Subscription | null = null
+  const abortController = new AbortController()
 
   const cancel = () => {
+    if (cancelCalled) return
     cancelCalled = true
+    abortController.abort()
     cancelFunc?.()
+    subscription?.unsubscribe()
+    subscription = null
   }
 
   // Isolated runs never see the viewer's cookie jar — independent of the
@@ -605,19 +616,28 @@ export function runRESTRequest$(
       combineEnvVariables(finalEnvs)
     )
 
-    const effectiveRequest = await getEffectiveRESTRequest(
-      finalRequest,
-      {
-        id: "env-id",
-        v: 2,
-        name: "Env",
-        variables: finalEnvsWithNonEmptyValues,
-      },
-      false,
-      false,
-      // Isolated runs resolve missing body vars to "" like the URL/headers
-      !runOptions?.isolatedEnvs
-    )
+    let effectiveRequest: EffectiveHoppRESTRequest
+    try {
+      effectiveRequest = await getEffectiveRESTRequest(
+        finalRequest,
+        {
+          id: "env-id",
+          v: 2,
+          name: "Env",
+          variables: finalEnvsWithNonEmptyValues,
+        },
+        false,
+        false,
+        // Isolated runs resolve missing body vars to "" like the URL/headers
+        !runOptions?.isolatedEnvs,
+        abortController.signal
+      )
+    } catch (err) {
+      if (cancelCalled) return E.left("cancellation" as const)
+      throw err
+    }
+
+    if (cancelCalled) return E.left("cancellation" as const)
 
     const [stream, cancelRun] = await createRESTNetworkRequestStream(
       effectiveRequest,
@@ -626,116 +646,132 @@ export function runRESTRequest$(
     )
     cancelFunc = cancelRun
 
-    const subscription = stream
-      .pipe(filter((res) => res.type === "success" || res.type === "fail"))
+    if (cancelCalled) {
+      cancelRun()
+      return E.left("cancellation" as const)
+    }
+
+    subscription = stream
+      .pipe(
+        filter((res) => res.type === "success" || res.type === "fail"),
+        take(1)
+      )
       .subscribe(async (res) => {
-        if (res.type === "success" || res.type === "fail") {
-          // Sole subscriber persists history — skip for isolated runs
-          if (!runOptions?.isolatedEnvs) {
-            executedResponses$.next(res)
-          }
+        try {
+          if (cancelCalled) return
 
-          const postRequestScriptResult = await runPostRequestScript(
-            preRequestScriptResult.right.updatedEnvs,
-            res.req,
-            {
-              status: res.statusCode,
-              body: getTestableBody(res),
-              headers: res.headers,
-              statusText: res.statusText,
-              responseTime: res.meta.responseDuration,
-            },
-            preRequestScriptResult.right.updatedCookies ?? null,
-            inheritedTestScripts
-          )
-
-          if (E.isRight(postRequestScriptResult)) {
-            // set the response in the tab so that multiple tabs can run request simultaneously
-            tab.value.document.response = res
-
-            // Combine console entries from pre and post request scripts
-            const combinedResult = pipe(
-              postRequestScriptResult,
-              map((result) => ({
-                ...result,
-                consoleEntries: [
-                  ...(preRequestScriptResult.right.consoleEntries ?? []),
-                  ...(result.consoleEntries ?? []),
-                ],
-              }))
-            ) as E.Right<SandboxTestResult>
-
-            tab.value.document.testResults = translateToSandboxTestResults(
-              combinedResult.right,
-              initialGlobalEnvs,
-              initialSelectedEnvs
-            )
-
-            // Skip env writeback for isolated runs
-            if (
-              !runOptions?.isolatedEnvs &&
-              hasEnvironmentChanges(
-                initialEnvsForComparison, // Initial environment when request started
-                postRequestScriptResult.right.envs // Final script environment after test script execution
-              )
-            ) {
-              updateEnvsAfterTestScript(
-                combinedResult.right.envs,
-                initialEnvironmentIndex,
-                initialEnvName,
-                initialEnvsForComparison,
-                initialEnvID
-              )
+          if (res.type === "success" || res.type === "fail") {
+            // Sole subscriber persists history — skip for isolated runs
+            if (!runOptions?.isolatedEnvs) {
+              executedResponses$.next(res)
             }
 
-            const updatedCookies = postRequestScriptResult.right.updatedCookies
-
-            if (updatedCookies && cookieJarEntries !== null) {
-              // The script's `updatedCookies` is the post-script state of
-              // its pre-script view, so a set difference against the
-              // pre-script snapshot gives the actual mutations. Cookies
-              // the script returned identical to what it received get
-              // skipped because the response capture may have updated
-              // them in the jar in the interim and re-upserting the
-              // script's stale copy would overwrite that. Cookies the
-              // script omitted from its returned array are treated as
-              // deletes, restoring `hopp.cookies.delete` semantics.
-              //
-              // Skipped entirely when `cookieJarEntries` is null
-              // (cookies disabled on the platform). The previous
-              // `?? []` made the empty pre-script snapshot classify
-              // every script cookie as new and never as removed, so
-              // delete-by-omission silently broke on non-desktop.
-              await applyScriptCookieDelta(cookieJarEntries, updatedCookies)
-            }
-          } else {
-            console.error(
-              "[Post-Request Script Error]",
-              postRequestScriptResult.left
-            )
-
-            tab.value.document.testResults = {
-              description: "",
-              expectResults: [],
-              tests: [],
-              envDiff: {
-                global: {
-                  additions: [],
-                  deletions: [],
-                  updations: [],
-                },
-                selected: {
-                  additions: [],
-                  deletions: [],
-                  updations: [],
-                },
+            const postRequestScriptResult = await runPostRequestScript(
+              preRequestScriptResult.right.updatedEnvs,
+              res.req,
+              {
+                status: res.statusCode,
+                body: getTestableBody(res),
+                headers: res.headers,
+                statusText: res.statusText,
+                responseTime: res.meta.responseDuration,
               },
-              scriptError: true,
-              consoleEntries: [],
+              preRequestScriptResult.right.updatedCookies ?? null,
+              inheritedTestScripts
+            )
+
+            if (cancelCalled) return
+
+            if (E.isRight(postRequestScriptResult)) {
+              // set the response in the tab so that multiple tabs can run request simultaneously
+              tab.value.document.response = res
+
+              // Combine console entries from pre and post request scripts
+              const combinedResult = pipe(
+                postRequestScriptResult,
+                map((result) => ({
+                  ...result,
+                  consoleEntries: [
+                    ...(preRequestScriptResult.right.consoleEntries ?? []),
+                    ...(result.consoleEntries ?? []),
+                  ],
+                }))
+              ) as E.Right<SandboxTestResult>
+
+              tab.value.document.testResults = translateToSandboxTestResults(
+                combinedResult.right,
+                initialGlobalEnvs,
+                initialSelectedEnvs
+              )
+
+              // Skip env writeback for isolated runs
+              if (
+                !runOptions?.isolatedEnvs &&
+                hasEnvironmentChanges(
+                  initialEnvsForComparison, // Initial environment when request started
+                  postRequestScriptResult.right.envs // Final script environment after test script execution
+                )
+              ) {
+                updateEnvsAfterTestScript(
+                  combinedResult.right.envs,
+                  initialEnvironmentIndex,
+                  initialEnvName,
+                  initialEnvsForComparison,
+                  initialEnvID
+                )
+              }
+
+              const updatedCookies = postRequestScriptResult.right.updatedCookies
+
+              if (updatedCookies && cookieJarEntries !== null) {
+                // The script's `updatedCookies` is the post-script state of
+                // its pre-script view, so a set difference against the
+                // pre-script snapshot gives the actual mutations. Cookies
+                // the script returned identical to what it received get
+                // skipped because the response capture may have updated
+                // them in the jar in the interim and re-upserting the
+                // script's stale copy would overwrite that. Cookies the
+                // script omitted from its returned array are treated as
+                // deletes, restoring `hopp.cookies.delete` semantics.
+                //
+                // Skipped entirely when `cookieJarEntries` is null
+                // (cookies disabled on the platform). The previous
+                // `?? []` made the empty pre-script snapshot classify
+                // every script cookie as new and never as removed, so
+                // delete-by-omission silently broke on non-desktop.
+                await applyScriptCookieDelta(cookieJarEntries, updatedCookies)
+              }
+            } else {
+              console.error(
+                "[Post-Request Script Error]",
+                postRequestScriptResult.left
+              )
+
+              tab.value.document.testResults = {
+                description: "",
+                expectResults: [],
+                tests: [],
+                envDiff: {
+                  global: {
+                    additions: [],
+                    deletions: [],
+                    updations: [],
+                  },
+                  selected: {
+                    additions: [],
+                    deletions: [],
+                    updations: [],
+                  },
+                },
+                scriptError: true,
+                consoleEntries: [],
+              }
             }
           }
-
-          subscription.unsubscribe()
+        } finally {
+          subscription?.unsubscribe()
+          subscription = null
+          runOptions?.onComplete?.()
         }
       })
 

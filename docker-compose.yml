@@ -7,25 +7,28 @@
 # We use Docker Compose profiles to manage different deployment scenarios and avoid port conflicts.
 #
 # These are all the available profiles:
-# - default: All-in-one service + database + auto-migration (recommended for most users)
-# - default-no-db: All-in-one service without database (for users with external DB)
+# - default: All-in-one service + bundled database + auto-migration (local / evaluation)
+# - default-no-db: All-in-one service + auto-migration against YOUR external Postgres
+#                  (set DATABASE_URL in .env, see SELF_HOSTING.md)
 # - backend: The backend service only
 # - app: The main Hoppscotch application and the webapp server
 # - admin: The self-host admin dashboard only
 # - database: Just the PostgreSQL database
 # - just-backend: All services except webapp for local development
-# - deprecated: All deprecated services (not recommended)
+# - deprecated: BROKEN, do not use. Its images fail to build
 
 # USAGE:
 #
 # To run the default setup: docker compose --profile default up
-# To run without database: docker compose --profile default-no-db up
+# To run with an external database: docker compose --profile default-no-db up -d --build
 # To run specific components: docker compose --profile backend up
 # To run all except webapp: docker compose --profile just-backend up
-# To run deprecated services: docker compose --profile deprecated up
 
 # NOTE: The default and default-no-db profiles should not be mixed with individual service
 # profiles as they would conflict on ports.
+#
+# NOTE: The backend, app, admin and just-backend profiles always start the bundled database.
+# For an external database, use default-no-db.
 
 services:
   # This service runs the backend app in the port 3170
@@ -40,8 +43,7 @@ services:
       - ./.env
     restart: always
     environment:
-      # Edit the below line to match your PostgresDB URL if you have an outside DB (make sure to update the .env file as well)
-      - DATABASE_URL=postgresql://postgres:testpass@hoppscotch-db:5432/hoppscotch?connect_timeout=300
+      # DATABASE_URL comes from .env, the same value the migration service uses
       - PORT=8080
     volumes:
       # Uncomment the line below when modifying code. Only applicable when using the "dev" target.
@@ -50,6 +52,8 @@ services:
     depends_on:
       hoppscotch-db:
         condition: service_healthy
+      hoppscotch-migrate:
+        condition: service_completed_successfully
     ports:
       - "3180:80"
       - "3170:3170"
@@ -106,6 +110,8 @@ services:
     depends_on:
       hoppscotch-db:
         condition: service_healthy
+      hoppscotch-migrate:
+        condition: service_completed_successfully
     ports:
       - "3000:3000"
       - "3100:3100"
@@ -113,7 +119,7 @@ services:
       - "3200:3200"
       - "3080:80"
 
-  # Profile with no database dependency (purely developmental)
+  # All-in-one service for an external Postgres database (see SELF_HOSTING.md)
   hoppscotch-aio-no-db:
     profiles: ["default-no-db"]
     container_name: hoppscotch-aio
@@ -124,6 +130,9 @@ services:
       target: aio
     env_file:
       - ./.env
+    depends_on:
+      hoppscotch-migrate-external:
+        condition: service_completed_successfully
     ports:
       - "3000:3000"
       - "3100:3100"
@@ -179,8 +188,22 @@ services:
         condition: service_healthy
     command: sh -c "pnpm exec prisma migrate deploy"
 
-  # All the services listed below are deprecated
-  # These services are kept for backward compatibility but should not be used for new deployments
+  # One-shot migration for the external database. Checks the .env values and the
+  # connection first, and the app does not start unless this exits successfully.
+  hoppscotch-migrate-external:
+    profiles: ["default-no-db"]
+    build:
+      dockerfile: prod.Dockerfile
+      context: .
+      target: aio
+    env_file:
+      - ./.env
+    command: sh -c "node db-preflight.mjs && pnpm exec prisma migrate deploy"
+    healthcheck:
+      disable: true
+
+  # All the services listed below are deprecated and BROKEN: their images fail to build,
+  # and the profile has no migration service. Use the `default` or `default-no-db` profile.
   hoppscotch-old-backend:
     profiles: ["deprecated"]
     container_name: hoppscotch-old-backend
@@ -234,11 +257,11 @@ services:
 # DEPLOYMENT SCENARIOS:
 # 1. Default deployment (recommended):
 #    docker compose --profile default up
-#    This will start: AIO + database + auto-migration
+#    This will start: database, then auto-migration, then AIO
 #
-# 2. Default deployment without database:
-#    docker compose --profile default-no-db up
-#    This will start: AIO only (use when you have an external database)
+# 2. External database deployment:
+#    docker compose --profile default-no-db up -d --build
+#    This will start: preflight + auto-migration, then AIO (see SELF_HOSTING.md)
 #
 # 3. Individual service deployment:
 #    docker compose --profile backend up  # Just the backend
@@ -249,9 +272,8 @@ services:
 # 4. Development deployment:
 #    docker compose --profile just-backend up  # All services except webapp
 #
-# 5. Deprecated services:
-#    docker compose --profile deprecated up
-#    This will start all deprecated services (not recommended for new deployments)
+# 5. Deprecated services (`deprecated` profile):
+#    BROKEN, do not use. The images fail to build.
 #
 # Remember: The default and default-no-db profiles should not be mixed with individual service
 # profiles as they would conflict on ports.

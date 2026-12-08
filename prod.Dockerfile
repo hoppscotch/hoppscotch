@@ -225,6 +225,7 @@ LABEL org.opencontainers.image.source="https://github.com/hoppscotch/hoppscotch"
 COPY --from=base_builder /usr/src/app/packages/hoppscotch-backend/backend.Caddyfile /etc/caddy/backend.Caddyfile
 COPY --from=backend_builder /dist/backend /dist/backend
 COPY --from=base_builder /usr/src/app/packages/hoppscotch-backend/prod_run.mjs /dist/backend
+COPY --from=base_builder /usr/src/app/packages/hoppscotch-backend/db-preflight.mjs /dist/backend
 
 # Static Server
 COPY --from=webapp_server_builder /usr/src/app/packages/hoppscotch-selfhost-web/webapp-server/webapp-server /usr/local/bin/

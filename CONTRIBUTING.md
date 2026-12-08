@@ -16,11 +16,15 @@ Please note we have a code of conduct, please follow it in all your interactions
 ### Prerequisites
 
 - Node.js 22+ (check with `node -v`). `@hoppscotch/cli` and `@hoppscotch/js-sandbox` require
-  Node.js 22 or newer, and the CI test workflow runs on Node 22.
+  Node.js 22 or newer, and the CI test workflow runs on Node 22. (Note: Node.js 20 is not
+  supported for development.)
 - pnpm 10.34.5 (check with `pnpm -v`). This is the version pinned by the `packageManager` field
-  in the root `package.json`, and `pnpm install` refuses to run on an older major.
+  in the root `package.json`, and `pnpm install` refuses to run on an older major. (Note:
+  pnpm 9 is not supported.)
 - Git
-- Docker (optional, for the self-hosted setup)
+- Docker (optional, for the self-hosted setup — the frontend dev server (`pnpm dev`) does not
+  require Docker; it is only needed if you run the local backend and database as described
+  in step 4 below)
 
 ### Development Setup
 

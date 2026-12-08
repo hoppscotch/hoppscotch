@@ -190,6 +190,10 @@ describe("preRequestScriptRunner - inheritance", () => {
         pw.env.set("TEMPLATE", "<<REQUEST_BASE>>/nested");
         pw.env.set("NESTED_RESOLVED", pw.env.getResolve("TEMPLATE"));
         pw.env.set(
+          "SHARED_COLLECTION_FALLBACK",
+          pw.env.resolve("<<SHARED_KEY>>/shared")
+        );
+        pw.env.set(
           "ACTIVE_SOURCE_NESTED",
           pw.env.getResolve("ACTIVE_TEMPLATE", { source: "active" })
         );
@@ -210,6 +214,11 @@ describe("preRequestScriptRunner - inheritance", () => {
         {
           key: "INACTIVE_REQUEST_KEY",
           value: "https://inactive.example.com",
+          active: false,
+        },
+        {
+          key: "SHARED_KEY",
+          value: "https://inactive-request.example.com",
           active: false,
         },
       ],
@@ -244,6 +253,12 @@ describe("preRequestScriptRunner - inheritance", () => {
             currentValue: "https://environment-base.example.com",
             secret: false,
           },
+          {
+            key: "SHARED_KEY",
+            initialValue: "https://environment-shared.example.com",
+            currentValue: "https://environment-shared.example.com",
+            secret: false,
+          },
         ],
       },
       false,
@@ -258,6 +273,12 @@ describe("preRequestScriptRunner - inheritance", () => {
           key: "EMPTY_COLLECTION_KEY",
           initialValue: "",
           currentValue: "",
+          secret: false,
+        },
+        {
+          key: "SHARED_KEY",
+          initialValue: "https://collection-shared.example.com",
+          currentValue: "https://collection-shared.example.com",
           secret: false,
         },
       ]
@@ -286,6 +307,11 @@ describe("preRequestScriptRunner - inheritance", () => {
       // Nested templates in getResolve use the same scoped variables.
       expect(envValue("NESTED_RESOLVED")).toBe(
         "https://request.example.com/nested"
+      );
+      // A collection variable that shares a key with an inactive request
+      // variable still resolves, as it does for the request.
+      expect(envValue("SHARED_COLLECTION_FALLBACK")).toBe(
+        "https://collection-shared.example.com/shared"
       );
       // A source-restricted lookup still resolves nested scoped templates.
       expect(envValue("ACTIVE_SOURCE_NESTED")).toBe(

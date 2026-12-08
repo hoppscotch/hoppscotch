@@ -45,19 +45,24 @@ export const createBaseInputs = (
   // Pre-request scripts resolve templates the way the outgoing request does, so
   // request variables are read from the live request: a script that sets one
   // sees its own value, and a key the script clears stops masking the
-  // environment entry. Post-request scripts keep the caller's list untouched.
+  // environment entry. Only entries that came from the original request
+  // variables are replaced, so a collection variable that shares a key with an
+  // inactive request variable is kept. Post-request scripts keep the caller's
+  // list untouched.
   const getScopedVariables = () => {
     if (!config.getUpdatedRequest) return config.scopedVariables ?? []
 
     const liveRequest = config.getUpdatedRequest()
-    const liveRequestKeys = new Set(
-      liveRequest.requestVariables.map(({ key }) => key)
+    const snapshotKeys = new Set(
+      requestVariablesToEnvVariables(config.request.requestVariables).map(
+        ({ key }) => key
+      )
     )
 
     return [
       ...requestVariablesToEnvVariables(liveRequest.requestVariables),
       ...(config.scopedVariables ?? []).filter(
-        ({ key }) => !liveRequestKeys.has(key)
+        ({ key }) => !snapshotKeys.has(key)
       ),
     ]
   }

@@ -72,11 +72,27 @@ export const preRequestScriptRunner = (
     experimentalScriptingSandbox ? "experimental" : "legacy"
   );
 
+  // Request and collection variables outrank environments when a script
+  // resolves `<<var>>` templates. Used for resolution only, not for env
+  // get/set, so these values are never persisted into the environment.
+  const scopedVariables: EnvironmentVariable[] = [
+    ...request.requestVariables
+      .filter(({ active }) => active)
+      .map(({ key, value }) => ({
+        key,
+        initialValue: value,
+        currentValue: value,
+        secret: false,
+      })),
+    ...(collectionVariables ?? []),
+  ];
+
   return pipe(
     TE.of(request),
     TE.chain(() =>
       runPreRequestScript(combinedScript, {
         envs,
+        scopedVariables,
         experimentalScriptingSandbox,
         request,
         cookies: null,

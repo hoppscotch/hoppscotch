@@ -1,7 +1,12 @@
 import { Cookie, HoppRESTRequest } from "@hoppscotch/data"
 import { CageModuleCtx, defineSandboxFn } from "faraday-cage/modules"
 
-import { TestResult, BaseInputs, SandboxValue } from "~/types"
+import {
+  TestResult,
+  BaseInputs,
+  SandboxValue,
+  EnvironmentVariable,
+} from "~/types"
 import {
   getSharedCookieMethods,
   getSharedEnvMethods,
@@ -23,6 +28,10 @@ type BaseInputsConfig = {
   request: HoppRESTRequest
   cookies: Cookie[] | null
   getUpdatedRequest?: () => HoppRESTRequest
+  /**
+   * Request/collection variables used only for `<<var>>` template resolution.
+   */
+  scopedVariables?: EnvironmentVariable[]
 }
 
 /**
@@ -37,7 +46,7 @@ export const createBaseInputs = (
     methods: envMethods,
     pmSetAny,
     updatedEnvs,
-  } = getSharedEnvMethods(config.envs, true)
+  } = getSharedEnvMethods(config.envs, true, config.scopedVariables)
 
   const { methods: cookieMethods, getUpdatedCookies } = getSharedCookieMethods(
     config.cookies

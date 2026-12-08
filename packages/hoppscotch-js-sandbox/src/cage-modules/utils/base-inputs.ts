@@ -11,6 +11,7 @@ import {
   getSharedCookieMethods,
   getSharedEnvMethods,
   getSharedRequestProps,
+  requestVariablesToEnvVariables,
 } from "~/utils/shared"
 import { UNDEFINED_MARKER, NULL_MARKER } from "~/constants/sandbox-markers"
 import { createHoppNamespaceMethods } from "../namespaces/hopp-namespace"
@@ -41,12 +42,33 @@ export const createBaseInputs = (
   ctx: CageModuleCtx,
   config: BaseInputsConfig
 ): BaseInputs => {
+  // Request variables are read from the live request so a script that sets one
+  // and then resolves a template gets the value the outgoing request carries.
+  // Collection variables come from the caller and are static for the run.
+  const getScopedVariables = () => {
+    const liveRequest = config.getUpdatedRequest
+      ? config.getUpdatedRequest()
+      : config.request
+
+    const requestVariables = requestVariablesToEnvVariables(
+      liveRequest.requestVariables
+    )
+    const requestVariableKeys = new Set(requestVariables.map(({ key }) => key))
+
+    return [
+      ...requestVariables,
+      ...(config.scopedVariables ?? []).filter(
+        ({ key }) => !requestVariableKeys.has(key)
+      ),
+    ]
+  }
+
   // Get environment methods - Applicable to both hopp and pw namespaces
   const {
     methods: envMethods,
     pmSetAny,
     updatedEnvs,
-  } = getSharedEnvMethods(config.envs, true, config.scopedVariables)
+  } = getSharedEnvMethods(config.envs, true, getScopedVariables)
 
   const { methods: cookieMethods, getUpdatedCookies } = getSharedCookieMethods(
     config.cookies

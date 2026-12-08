@@ -180,15 +180,32 @@ describe("preRequestScriptRunner - inheritance", () => {
           pw.env.resolve("<<COLLECTION_BASE>>/admin")
         );
         pw.env.set(
-          "EMPTY_COLLECTION_FALLTHROUGH",
+          "EMPTY_COLLECTION_MASKS_ENV",
           pw.env.resolve("<<EMPTY_COLLECTION_KEY>>/fallback")
         );
+        pw.env.set(
+          "INACTIVE_REQUEST_FALLS_THROUGH",
+          pw.env.resolve("<<INACTIVE_REQUEST_KEY>>/status")
+        );
+        pw.env.set("TEMPLATE", "<<REQUEST_BASE>>/nested");
+        pw.env.set("NESTED_RESOLVED", pw.env.getResolve("TEMPLATE"));
+        pw.env.set(
+          "ACTIVE_SOURCE_NESTED",
+          pw.env.getResolve("ACTIVE_TEMPLATE", { source: "active" })
+        );
+        hopp.request.variables.set("LATE_BASE", "https://late.example.com");
+        pw.env.set("LATE_SCOPED", pw.env.resolve("<<LATE_BASE>>/late"));
       `,
       requestVariables: [
         {
           key: "REQUEST_BASE",
           value: "https://request.example.com",
           active: true,
+        },
+        {
+          key: "INACTIVE_REQUEST_KEY",
+          value: "https://inactive.example.com",
+          active: false,
         },
       ],
     });
@@ -202,6 +219,18 @@ describe("preRequestScriptRunner - inheritance", () => {
             key: "EMPTY_COLLECTION_KEY",
             initialValue: "https://environment.example.com",
             currentValue: "https://environment.example.com",
+            secret: false,
+          },
+          {
+            key: "INACTIVE_REQUEST_KEY",
+            initialValue: "https://environment-inactive.example.com",
+            currentValue: "https://environment-inactive.example.com",
+            secret: false,
+          },
+          {
+            key: "ACTIVE_TEMPLATE",
+            initialValue: "<<REQUEST_BASE>>/from-active",
+            currentValue: "<<REQUEST_BASE>>/from-active",
             secret: false,
           },
         ],
@@ -236,9 +265,23 @@ describe("preRequestScriptRunner - inheritance", () => {
       expect(envValue("COLLECTION_SCOPED")).toBe(
         "https://collection.example.com/admin"
       );
-      expect(envValue("EMPTY_COLLECTION_FALLTHROUGH")).toBe(
-        "https://environment.example.com/fallback"
+      // A collection variable masks the environment entry even when it is
+      // empty, which is how getResolvedVariables builds the request.
+      expect(envValue("EMPTY_COLLECTION_MASKS_ENV")).toBe("/fallback");
+      // An inactive request variable does not mask the environment entry.
+      expect(envValue("INACTIVE_REQUEST_FALLS_THROUGH")).toBe(
+        "https://environment-inactive.example.com/status"
       );
+      // Nested templates in getResolve use the same scoped variables.
+      expect(envValue("NESTED_RESOLVED")).toBe(
+        "https://request.example.com/nested"
+      );
+      // A source-restricted lookup still resolves nested scoped templates.
+      expect(envValue("ACTIVE_SOURCE_NESTED")).toBe(
+        "https://request.example.com/from-active"
+      );
+      // A request variable set by the script is visible to later resolutions.
+      expect(envValue("LATE_SCOPED")).toBe("https://late.example.com/late");
     }
   });
 

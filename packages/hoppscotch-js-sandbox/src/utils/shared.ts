@@ -131,28 +131,53 @@ const unsetEnv = (
 }
 
 /**
- * Builds the variable list for resolving `<<var>>` templates the same way the
- * request does: scoped (request -> collection) variables ahead of the
- * environments, de-duplicated by key so an empty higher-precedence variable
- * falls through to a lower-precedence one.
+ * Builds the variable list for resolving `<<var>>` templates the way the
+ * request resolves them: scoped (request -> collection) variables ahead of the
+ * environments. The first entry for a key wins, so a scoped variable keeps
+ * masking the environment entry even when its value is empty, which is what
+ * `getResolvedVariables` does when it builds the request.
  */
 const getTemplateVariables = (
   scopedVariables: EnvironmentVariable[],
   envVars: SandboxEnvironmentVariable[]
 ) => {
-  const hasEffectiveValue = (v: SandboxEnvironmentVariable) =>
-    Boolean(v.currentValue || v.initialValue)
+  const scopedKeys = new Set(scopedVariables.map(({ key }) => key))
 
-  const byKey = new Map<string, SandboxEnvironmentVariable>()
-  ;[...scopedVariables, ...envVars].forEach((v) => {
-    const existing = byKey.get(v.key)
-    if (!existing || (!hasEffectiveValue(existing) && hasEffectiveValue(v))) {
-      byKey.set(v.key, v)
-    }
-  })
-
-  return Array.from(byKey.values())
+  return [
+    ...scopedVariables,
+    ...envVars.filter(({ key }) => !scopedKeys.has(key)),
+  ]
 }
+
+/**
+ * Scoped variables can be a static list (legacy sandbox, web worker) or a
+ * getter so the pre-request sandbox reads request variables after a script has
+ * mutated them.
+ */
+export type ScopedVariableSource =
+  EnvironmentVariable[] | (() => EnvironmentVariable[])
+
+const readScopedVariables = (
+  scopedVariables: ScopedVariableSource
+): EnvironmentVariable[] =>
+  typeof scopedVariables === "function" ? scopedVariables() : scopedVariables
+
+/**
+ * Maps active request variables to the environment variable shape used for
+ * template resolution. An empty request variable is dropped, matching how
+ * `getResolvedVariables` builds the request.
+ */
+export const requestVariablesToEnvVariables = (
+  requestVariables: HoppRESTRequest["requestVariables"]
+): EnvironmentVariable[] =>
+  requestVariables
+    .filter(({ active, value }) => active && value)
+    .map(({ key, value }) => ({
+      key,
+      initialValue: value,
+      currentValue: value,
+      secret: false,
+    }))
 
 /**
  * Compiles shared scripting API methods (scoped to environments) for use in both pre and post request scripts
@@ -161,7 +186,7 @@ const getTemplateVariables = (
 export function getSharedEnvMethods(
   envs: TestResult["envs"],
   isHoppNamespace: true,
-  scopedVariables?: EnvironmentVariable[]
+  scopedVariables?: ScopedVariableSource
 ): {
   methods: {
     pw: {
@@ -193,7 +218,7 @@ export function getSharedEnvMethods(
 export function getSharedEnvMethods(
   envs: TestResult["envs"],
   isHoppNamespace?: false,
-  scopedVariables?: EnvironmentVariable[]
+  scopedVariables?: ScopedVariableSource
 ): {
   methods: {
     env: {
@@ -213,7 +238,7 @@ export function getSharedEnvMethods(
 export function getSharedEnvMethods(
   envs: TestResult["envs"],
   isHoppNamespace = false,
-  scopedVariables: EnvironmentVariable[] = []
+  scopedVariables: ScopedVariableSource = []
 ): unknown {
   /**
    * Type assertion explanation:
@@ -289,15 +314,13 @@ export function getSharedEnvMethods(
     const shouldIncludeSelected = ["all", "active"].includes(options.source)
     const shouldIncludeGlobal = ["all", "global"].includes(options.source)
 
-    // Nested templates resolve like the request does, so request/collection
-    // variables apply only when the lookup isn't restricted to one env scope.
-    const envVars = getTemplateVariables(
-      options.source === "all" ? scopedVariables : [],
-      [
-        ...(shouldIncludeSelected ? updatedEnvs.selected : []),
-        ...(shouldIncludeGlobal ? updatedEnvs.global : []),
-      ]
-    )
+    // Nested templates resolve like the request does. The source option
+    // restricts which environment entries supply the value, not which
+    // variables a nested template can see.
+    const envVars = getTemplateVariables(readScopedVariables(scopedVariables), [
+      ...(shouldIncludeSelected ? updatedEnvs.selected : []),
+      ...(shouldIncludeGlobal ? updatedEnvs.global : []),
+    ])
 
     const result = pipe(
       getEnv(key, updatedEnvs, options),
@@ -396,7 +419,7 @@ export function getSharedEnvMethods(
     const result = pipe(
       parseTemplateStringE(
         value,
-        getTemplateVariables(scopedVariables, [
+        getTemplateVariables(readScopedVariables(scopedVariables), [
           ...updatedEnvs.selected,
           ...updatedEnvs.global,
         ])
@@ -955,7 +978,7 @@ export const createExpectation = (
  */
 export const getPreRequestScriptMethods = (
   envs: TestResult["envs"],
-  scopedVariables: EnvironmentVariable[] = []
+  scopedVariables: ScopedVariableSource = []
 ) => {
   const { methods, updatedEnvs } = getSharedEnvMethods(
     cloneDeep(envs),

@@ -91,21 +91,38 @@ export async function fetchInitialDigestAuthInfo(
     }
 
     const interceptorService = getService(KernelInterceptorService)
-    const exec = await interceptorService.execute({
+    const exec = interceptorService.execute({
       id: Date.now(),
       url,
       method,
       version: "HTTP/1.1",
     })
 
+    // Prevent unhandled rejections if abortPromise settles before exec.response.
+    void Promise.resolve(exec.response).catch(() => {})
+
+    let rejectOnAbort: (() => void) | null = null
+    const abortPromise = signal
+      ? new Promise<never>((_, reject) => {
+          rejectOnAbort = () => reject(new Error("cancellation"))
+        })
+      : null
+
     const onAbort = () => {
       void Promise.resolve(exec.cancel()).catch(() => {})
+      rejectOnAbort?.()
     }
     signal?.addEventListener("abort", onAbort, { once: true })
 
     let initialResponse: Awaited<typeof exec.response>
     try {
-      initialResponse = await exec.response
+      if (signal?.aborted) {
+        onAbort()
+        throw new Error("cancellation")
+      }
+      initialResponse = abortPromise
+        ? await Promise.race([exec.response, abortPromise])
+        : await exec.response
     } finally {
       signal?.removeEventListener("abort", onAbort)
     }

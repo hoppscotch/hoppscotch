@@ -97,10 +97,20 @@ const newSendRequest = async () => {
 
   ensureMethodInEndpoint()
 
+  requestCancelFunc.value?.()
+  requestCancelFunc.value = null
+
   loading.value = true
 
+  let cancelled = false
   // Viewer envs must not resolve into a shared request's execution
-  const [cancel, streamPromise] = runRESTRequest$(tab, { isolatedEnvs: true })
+  const [cancelRun, streamPromise] = runRESTRequest$(tab, {
+    isolatedEnvs: true,
+  })
+  const cancel = () => {
+    cancelled = true
+    cancelRun()
+  }
   // Store the cancel handle synchronously — `runRESTRequest$` returns it
   // immediately, before the stream resolves. If we waited until after the
   // `await` below, an unmount during that window would leave `onBeforeUnmount`
@@ -113,13 +123,15 @@ const newSendRequest = async () => {
     subscribeToStream(
       streamResult.right,
       (responseState) => {
-        if (loading.value) {
-          // Check exists because, loading can be set to false
-          // when cancelled
+        if (!cancelled && loading.value && requestCancelFunc.value === cancel) {
+          // Check exists because loading can be set to false
+          // when cancelled or superseded by a newer run
           updateRESTResponse(responseState)
         }
       },
       (error) => {
+        if (cancelled || requestCancelFunc.value !== cancel) return
+
         // Error handler - handle all error types and clear loading
         const result = error || (streamResult.right as any).value
 
@@ -141,17 +153,20 @@ const newSendRequest = async () => {
 
         // Always clear loading state on error
         loading.value = false
+        requestCancelFunc.value = null
       },
       () => {
-        loading.value = false
+        if (!cancelled && requestCancelFunc.value === cancel) {
+          loading.value = false
+          requestCancelFunc.value = null
+        }
       }
     )
   } else {
+    if (requestCancelFunc.value !== cancel) return
     loading.value = false
-    if (requestCancelFunc.value === cancel) {
-      requestCancelFunc.value = null
-    }
-    if (streamResult.left === "cancellation") return
+    requestCancelFunc.value = null
+    if (streamResult.left === "cancellation" || cancelled) return
     toast.error(`${t("error.script_fail")}`)
     let error: Error
     if (typeof streamResult.left === "string") {

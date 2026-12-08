@@ -345,6 +345,11 @@ const newSendRequest = async () => {
   }
   ensureMethodInEndpoint()
 
+  // Cancel any in-flight request on this tab before starting a new run
+  // (e.g. pressing Enter in the URL field while a request is active).
+  tab.value.document.cancelFunction?.()
+  tab.value.document.cancelFunction = undefined
+
   tab.value.document.response = {
     type: "loading",
     req: tab.value.document.request,

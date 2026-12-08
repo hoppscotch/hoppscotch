@@ -87,10 +87,20 @@ vi.mock("~/newstore/history", () => ({
   restHistory$: new Subject(),
 }))
 vi.mock("~/platform", () => ({
-  platform: {},
+  platform: {
+    auth: {
+      getCurrentUserStream: () => ({
+        subscribe: () => ({ unsubscribe() {} }),
+      }),
+      getCurrentUser: () => null,
+    },
+  },
 }))
 vi.mock("~/helpers/handleTokenValidation", () => ({
   handleTokenValidation: vi.fn(async () => true),
+}))
+vi.mock("~/helpers/utils/environments", () => ({
+  transformRequestVariablesToAggregateEnv: () => [],
 }))
 vi.mock("~/helpers/tab/type-converter", () => ({
   convertRESTToGQL: (doc: any) => ({
@@ -148,6 +158,23 @@ const SendButtonStub = defineComponent({
   },
 })
 
+const SmartEnvInputStub = defineComponent({
+  props: {
+    modelValue: { type: String, default: "" },
+  },
+  emits: ["update:modelValue", "enter", "paste"],
+  setup: (props, { emit }) => {
+    return () =>
+      h("input", {
+        id: "url-input",
+        value: props.modelValue,
+        onKeydown: (e: KeyboardEvent) => {
+          if (e.key === "Enter") emit("enter")
+        },
+      })
+  },
+})
+
 const makeRESTTab = (id = "tab-1"): Ref<HoppTab<HoppRequestDocument>> =>
   ref({
     id,
@@ -179,11 +206,11 @@ describe("REST Request component cancellation", () => {
     app.use(diocPlugin, { container })
     app.directive("tippy", {})
     app.component("HoppButtonPrimary", SendButtonStub)
+    app.component("SmartEnvInput", SmartEnvInputStub)
     for (const name of [
       "HoppSmartSelectWrapper",
       "HoppSmartItem",
       "HoppButtonSecondary",
-      "SmartEnvInput",
       "HttpImportCurl",
       "HttpCodegenModal",
       "CollectionsSaveRequest",
@@ -505,6 +532,127 @@ describe("REST Request component cancellation", () => {
     await nextTick()
 
     expect(tab.value.document.response).toEqual(okResponse)
+    expect(sendBtn.textContent).toBe("action.send")
+  })
+
+  test("pressing Enter while a REST request is in flight cancels the first run and prevents stale overwrite", async () => {
+    const tab = makeRESTTab("tab-1")
+    activeTabs.value = [tab.value]
+    currentActiveTab.value = tab.value
+
+    const firstStream = new Subject<HoppRESTResponse>()
+    const firstCancel = vi.fn()
+
+    const secondStream = new Subject<HoppRESTResponse>()
+    const secondCancel = vi.fn()
+
+    vi.mocked(runRESTRequest$)
+      .mockReturnValueOnce([firstCancel, Promise.resolve(E.right(firstStream))])
+      .mockReturnValueOnce([secondCancel, Promise.resolve(E.right(secondStream))])
+
+    const el = mountComponent(HttpRequest, {
+      modelValue: tab.value,
+      "onUpdate:modelValue": (val: any) => {
+        tab.value = val
+      },
+    })
+
+    const urlInput = el.querySelector("#url-input") as HTMLInputElement
+    const sendBtn = el.querySelector("#send") as HTMLButtonElement
+
+    sendBtn.click()
+    await nextTick()
+    await Promise.resolve()
+
+    // Press Enter in the URL field while the first run is still in flight.
+    urlInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+    await nextTick()
+    await Promise.resolve()
+
+    expect(firstCancel).toHaveBeenCalledTimes(1)
+    expect(secondCancel).not.toHaveBeenCalled()
+
+    const newerResponse: HoppRESTResponse = {
+      type: "success",
+      headers: [],
+      body: new ArrayBuffer(0),
+      statusCode: 201,
+      statusText: "Created",
+      meta: { responseSize: 0, responseDuration: 4 },
+      req: tab.value.document.request,
+    }
+    secondStream.next(newerResponse)
+    await nextTick()
+
+    // Late emission on the superseded first stream must not overwrite run 2.
+    const staleResponse: HoppRESTResponse = {
+      type: "success",
+      headers: [],
+      body: new ArrayBuffer(0),
+      statusCode: 500,
+      statusText: "Stale",
+      meta: { responseSize: 0, responseDuration: 99 },
+      req: tab.value.document.request,
+    }
+    firstStream.next(staleResponse)
+    await nextTick()
+
+    expect(tab.value.document.response).toEqual(newerResponse)
+  })
+
+  test("embedded REST request keeps newer run loading and cancel handle when older cancelled run resolves later", async () => {
+    const tab = makeRESTTab("embed-tab")
+
+    const firstDeferred = createDeferred<
+      E.Either<"script_fail" | "cancellation", Subject<HoppRESTResponse>>
+    >()
+    const firstCancel = vi.fn()
+
+    const secondDeferred = createDeferred<
+      E.Either<"script_fail" | "cancellation", Subject<HoppRESTResponse>>
+    >()
+    const secondCancel = vi.fn(() => {
+      secondDeferred.resolve(E.left("cancellation"))
+    })
+
+    vi.mocked(runRESTRequest$)
+      .mockReturnValueOnce([firstCancel, firstDeferred.promise])
+      .mockReturnValueOnce([secondCancel, secondDeferred.promise])
+
+    const el = mountComponent(EmbedsRequest, {
+      modelTab: tab.value,
+      sharedRequestURL: "https://hopp.sh/r/123",
+      "onUpdate:modelTab": (val: any) => {
+        tab.value = val
+      },
+    })
+
+    const sendBtn = el.querySelector("#send") as HTMLButtonElement
+
+    // Start run A, cancel it while pending, then immediately start run B.
+    sendBtn.click()
+    await nextTick()
+    sendBtn.click()
+    await nextTick()
+    expect(firstCancel).toHaveBeenCalledTimes(1)
+
+    sendBtn.click()
+    await nextTick()
+    expect(sendBtn.textContent).toBe("action.cancel")
+
+    // Older run A resolves as cancelled after run B has already started.
+    firstDeferred.resolve(E.left("cancellation"))
+    await firstDeferred.promise
+    await nextTick()
+
+    // Run B must still show Cancel and remain cancellable.
+    expect(sendBtn.textContent).toBe("action.cancel")
+    sendBtn.click()
+    await secondDeferred.promise
+    await nextTick()
+
+    expect(secondCancel).toHaveBeenCalledTimes(1)
+    expect(toastMocks.error).not.toHaveBeenCalled()
     expect(sendBtn.textContent).toBe("action.send")
   })
 })

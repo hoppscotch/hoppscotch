@@ -8,7 +8,13 @@ import {
 import { cloneDeep } from "lodash-es"
 
 import { getStatusReason } from "~/constants/http-status-codes"
-import { BaseInputs, TestDescriptor, TestResponse, TestResult } from "~/types"
+import {
+  BaseInputs,
+  EnvironmentVariable,
+  TestDescriptor,
+  TestResponse,
+  TestResult,
+} from "~/types"
 import postRequestBootstrapCode from "../bootstrap-code/post-request?raw"
 import preRequestBootstrapCode from "../bootstrap-code/pre-request?raw"
 import { createBaseInputs } from "./utils/base-inputs"
@@ -38,6 +44,10 @@ type PreRequestModuleConfig = {
   envs: TestResult["envs"]
   request: HoppRESTRequest
   cookies: Cookie[] | null
+  /**
+   * Request/collection variables used only for `<<var>>` template resolution.
+   */
+  scopedVariables?: EnvironmentVariable[]
   handleSandboxResults: ({
     envs,
     request,
@@ -160,6 +170,7 @@ function createScriptingInputsObj(
       request: config.request,
       cookies: config.cookies,
       getUpdatedRequest, // Pass the updater function for pre-request
+      scopedVariables: preConfig.scopedVariables,
     })
 
     // Register hook with helper function

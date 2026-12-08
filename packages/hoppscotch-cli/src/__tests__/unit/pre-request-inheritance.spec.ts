@@ -170,6 +170,162 @@ describe("preRequestScriptRunner - inheritance", () => {
     }
   });
 
+  test("Script template resolution uses the same request and collection variables as the request", async () => {
+    const request = makeRESTRequest({
+      ...SAMPLE_REQUEST,
+      preRequestScript: `
+        pw.env.set("REQUEST_SCOPED", pw.env.resolve("<<REQUEST_BASE>>/users"));
+        pw.env.set(
+          "COLLECTION_SCOPED",
+          pw.env.resolve("<<COLLECTION_BASE>>/admin")
+        );
+        pw.env.set(
+          "EMPTY_COLLECTION_MASKS_ENV",
+          pw.env.resolve("<<EMPTY_COLLECTION_KEY>>/fallback")
+        );
+        pw.env.set(
+          "INACTIVE_REQUEST_FALLS_THROUGH",
+          pw.env.resolve("<<INACTIVE_REQUEST_KEY>>/status")
+        );
+        pw.env.set("TEMPLATE", "<<REQUEST_BASE>>/nested");
+        pw.env.set("NESTED_RESOLVED", pw.env.getResolve("TEMPLATE"));
+        pw.env.set(
+          "SHARED_COLLECTION_FALLBACK",
+          pw.env.resolve("<<SHARED_KEY>>/shared")
+        );
+        pw.env.set(
+          "ACTIVE_SOURCE_NESTED",
+          pw.env.getResolve("ACTIVE_TEMPLATE", { source: "active" })
+        );
+        hopp.request.variables.set("LATE_BASE", "https://late.example.com");
+        pw.env.set("LATE_SCOPED", pw.env.resolve("<<LATE_BASE>>/late"));
+        hopp.request.variables.set("REQUEST_BASE", "");
+        pw.env.set(
+          "CLEARED_REQUEST_FALLS_THROUGH",
+          pw.env.resolve("<<REQUEST_BASE>>/after-clear")
+        );
+      `,
+      requestVariables: [
+        {
+          key: "REQUEST_BASE",
+          value: "https://request.example.com",
+          active: true,
+        },
+        {
+          key: "INACTIVE_REQUEST_KEY",
+          value: "https://inactive.example.com",
+          active: false,
+        },
+        {
+          key: "SHARED_KEY",
+          value: "https://inactive-request.example.com",
+          active: false,
+        },
+      ],
+    });
+
+    const result = await preRequestScriptRunner(
+      request,
+      {
+        global: [],
+        selected: [
+          {
+            key: "EMPTY_COLLECTION_KEY",
+            initialValue: "https://environment.example.com",
+            currentValue: "https://environment.example.com",
+            secret: false,
+          },
+          {
+            key: "INACTIVE_REQUEST_KEY",
+            initialValue: "https://environment-inactive.example.com",
+            currentValue: "https://environment-inactive.example.com",
+            secret: false,
+          },
+          {
+            key: "ACTIVE_TEMPLATE",
+            initialValue: "<<REQUEST_BASE>>/from-active",
+            currentValue: "<<REQUEST_BASE>>/from-active",
+            secret: false,
+          },
+          {
+            key: "REQUEST_BASE",
+            initialValue: "https://environment-base.example.com",
+            currentValue: "https://environment-base.example.com",
+            secret: false,
+          },
+          {
+            key: "SHARED_KEY",
+            initialValue: "https://environment-shared.example.com",
+            currentValue: "https://environment-shared.example.com",
+            secret: false,
+          },
+        ],
+      },
+      false,
+      [
+        {
+          key: "COLLECTION_BASE",
+          initialValue: "https://collection.example.com",
+          currentValue: "https://collection.example.com",
+          secret: false,
+        },
+        {
+          key: "EMPTY_COLLECTION_KEY",
+          initialValue: "",
+          currentValue: "",
+          secret: false,
+        },
+        {
+          key: "SHARED_KEY",
+          initialValue: "https://collection-shared.example.com",
+          currentValue: "https://collection-shared.example.com",
+          secret: false,
+        },
+      ]
+    )();
+
+    expect(result).toBeRight();
+
+    if (E.isRight(result)) {
+      const envValue = (key: string) =>
+        result.right.updatedEnvs.selected.find((v) => v.key === key)
+          ?.currentValue;
+
+      expect(envValue("REQUEST_SCOPED")).toBe(
+        "https://request.example.com/users"
+      );
+      expect(envValue("COLLECTION_SCOPED")).toBe(
+        "https://collection.example.com/admin"
+      );
+      // A collection variable masks the environment entry even when it is
+      // empty, which is how getResolvedVariables builds the request.
+      expect(envValue("EMPTY_COLLECTION_MASKS_ENV")).toBe("/fallback");
+      // An inactive request variable does not mask the environment entry.
+      expect(envValue("INACTIVE_REQUEST_FALLS_THROUGH")).toBe(
+        "https://environment-inactive.example.com/status"
+      );
+      // Nested templates in getResolve use the same scoped variables.
+      expect(envValue("NESTED_RESOLVED")).toBe(
+        "https://request.example.com/nested"
+      );
+      // A collection variable that shares a key with an inactive request
+      // variable still resolves, as it does for the request.
+      expect(envValue("SHARED_COLLECTION_FALLBACK")).toBe(
+        "https://collection-shared.example.com/shared"
+      );
+      // A source-restricted lookup still resolves nested scoped templates.
+      expect(envValue("ACTIVE_SOURCE_NESTED")).toBe(
+        "https://request.example.com/from-active"
+      );
+      // A request variable set by the script is visible to later resolutions.
+      expect(envValue("LATE_SCOPED")).toBe("https://late.example.com/late");
+      // Clearing it removes the mask, so the environment entry applies again.
+      expect(envValue("CLEARED_REQUEST_FALLS_THROUGH")).toBe(
+        "https://environment-base.example.com/after-clear"
+      );
+    }
+  });
+
   // Regression: in the legacy (isolated-vm) sandbox, inherited scripts must
   // execute sequentially in order. Pre-fix combineScriptsWithIIFE emitted an
   // outer detached Promise that script.run did not await; sequential ordering

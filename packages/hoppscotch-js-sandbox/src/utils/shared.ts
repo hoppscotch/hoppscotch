@@ -10,6 +10,7 @@ import { pipe } from "fp-ts/lib/function"
 import { cloneDeep } from "lodash-es"
 
 import {
+  EnvironmentVariable,
   Expectation,
   TestDescriptor,
   TestResult,
@@ -130,12 +131,62 @@ const unsetEnv = (
 }
 
 /**
+ * Builds the variable list for resolving `<<var>>` templates the way the
+ * request resolves them: scoped (request -> collection) variables ahead of the
+ * environments. The first entry for a key wins, so a scoped variable keeps
+ * masking the environment entry even when its value is empty, which is what
+ * `getResolvedVariables` does when it builds the request.
+ */
+const getTemplateVariables = (
+  scopedVariables: EnvironmentVariable[],
+  envVars: SandboxEnvironmentVariable[]
+) => {
+  const scopedKeys = new Set(scopedVariables.map(({ key }) => key))
+
+  return [
+    ...scopedVariables,
+    ...envVars.filter(({ key }) => !scopedKeys.has(key)),
+  ]
+}
+
+/**
+ * Scoped variables can be a static list (legacy sandbox, web worker) or a
+ * getter so the pre-request sandbox reads request variables after a script has
+ * mutated them.
+ */
+export type ScopedVariableSource =
+  EnvironmentVariable[] | (() => EnvironmentVariable[])
+
+const readScopedVariables = (
+  scopedVariables: ScopedVariableSource
+): EnvironmentVariable[] =>
+  typeof scopedVariables === "function" ? scopedVariables() : scopedVariables
+
+/**
+ * Maps active request variables to the environment variable shape used for
+ * template resolution. An empty request variable is dropped, matching how
+ * `getResolvedVariables` builds the request.
+ */
+export const requestVariablesToEnvVariables = (
+  requestVariables: HoppRESTRequest["requestVariables"]
+): EnvironmentVariable[] =>
+  requestVariables
+    .filter(({ active, value }) => active && value)
+    .map(({ key, value }) => ({
+      key,
+      initialValue: value,
+      currentValue: value,
+      secret: false,
+    }))
+
+/**
  * Compiles shared scripting API methods (scoped to environments) for use in both pre and post request scripts
  * Experimental sandbox version - Returns methods organized by namespace (`pw` and `hopp`)
  */
 export function getSharedEnvMethods(
   envs: TestResult["envs"],
-  isHoppNamespace: true
+  isHoppNamespace: true,
+  scopedVariables?: ScopedVariableSource
 ): {
   methods: {
     pw: {
@@ -166,7 +217,8 @@ export function getSharedEnvMethods(
  */
 export function getSharedEnvMethods(
   envs: TestResult["envs"],
-  isHoppNamespace?: false
+  isHoppNamespace?: false,
+  scopedVariables?: ScopedVariableSource
 ): {
   methods: {
     env: {
@@ -185,7 +237,8 @@ export function getSharedEnvMethods(
 
 export function getSharedEnvMethods(
   envs: TestResult["envs"],
-  isHoppNamespace = false
+  isHoppNamespace = false,
+  scopedVariables: ScopedVariableSource = []
 ): unknown {
   /**
    * Type assertion explanation:
@@ -261,10 +314,13 @@ export function getSharedEnvMethods(
     const shouldIncludeSelected = ["all", "active"].includes(options.source)
     const shouldIncludeGlobal = ["all", "global"].includes(options.source)
 
-    const envVars = [
+    // Nested templates resolve like the request does. The source option
+    // restricts which environment entries supply the value, not which
+    // variables a nested template can see.
+    const envVars = getTemplateVariables(readScopedVariables(scopedVariables), [
       ...(shouldIncludeSelected ? updatedEnvs.selected : []),
       ...(shouldIncludeGlobal ? updatedEnvs.global : []),
-    ]
+    ])
 
     const result = pipe(
       getEnv(key, updatedEnvs, options),
@@ -361,10 +417,13 @@ export function getSharedEnvMethods(
     }
 
     const result = pipe(
-      parseTemplateStringE(value, [
-        ...updatedEnvs.selected,
-        ...updatedEnvs.global,
-      ]),
+      parseTemplateStringE(
+        value,
+        getTemplateVariables(readScopedVariables(scopedVariables), [
+          ...updatedEnvs.selected,
+          ...updatedEnvs.global,
+        ])
+      ),
       E.getOrElse(() => value)
     )
 
@@ -914,10 +973,18 @@ export const createExpectation = (
 /**
  * Compiles methods for use under the `pw` namespace for pre request scripts
  * @param envs The current state of the environment variables
+ * @param scopedVariables Request/collection variables, used only for template resolution
  * @returns Object with methods in the `pw` namespace
  */
-export const getPreRequestScriptMethods = (envs: TestResult["envs"]) => {
-  const { methods, updatedEnvs } = getSharedEnvMethods(cloneDeep(envs))
+export const getPreRequestScriptMethods = (
+  envs: TestResult["envs"],
+  scopedVariables: ScopedVariableSource = []
+) => {
+  const { methods, updatedEnvs } = getSharedEnvMethods(
+    cloneDeep(envs),
+    false,
+    scopedVariables
+  )
   return { pw: methods, updatedEnvs }
 }
 

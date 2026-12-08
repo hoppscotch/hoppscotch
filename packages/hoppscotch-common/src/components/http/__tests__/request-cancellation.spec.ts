@@ -655,4 +655,110 @@ describe("REST Request component cancellation", () => {
     expect(toastMocks.error).not.toHaveBeenCalled()
     expect(sendBtn.textContent).toBe("action.send")
   })
+
+  test("embedded REST request retains cancel handle during post-request script until onComplete", async () => {
+    const tab = makeRESTTab("embed-tab")
+
+    const stream = new Subject<HoppRESTResponse>()
+    const runnerCancel = vi.fn()
+
+    vi.mocked(runRESTRequest$).mockReturnValueOnce([
+      runnerCancel,
+      Promise.resolve(E.right(stream)),
+    ])
+
+    const el = mountComponent(EmbedsRequest, {
+      modelTab: tab.value,
+      sharedRequestURL: "https://hopp.sh/r/123",
+      "onUpdate:modelTab": (val: any) => {
+        tab.value = val
+      },
+    })
+
+    const sendBtn = el.querySelector("#send") as HTMLButtonElement
+
+    sendBtn.click()
+    await nextTick()
+    await Promise.resolve()
+
+    const okResponse: HoppRESTResponse = {
+      type: "success",
+      headers: [],
+      body: new ArrayBuffer(0),
+      statusCode: 200,
+      statusText: "OK",
+      meta: { responseSize: 0, responseDuration: 5 },
+      req: tab.value.document.request,
+    }
+    stream.next(okResponse)
+    stream.complete()
+    await nextTick()
+
+    // Unmounting while post-request script is still running must still cancel the run.
+    app?.unmount()
+    app = null
+    expect(runnerCancel).toHaveBeenCalledTimes(1)
+  })
+
+  test("embedded REST request older onComplete does not clear newer request cancel handle", async () => {
+    const tab = makeRESTTab("embed-tab")
+
+    const firstStream = new Subject<HoppRESTResponse>()
+    const firstCancel = vi.fn()
+    let firstOptions:
+      | { isolatedEnvs?: boolean; onComplete?: () => void }
+      | undefined
+
+    const secondStream = new Subject<HoppRESTResponse>()
+    const secondCancel = vi.fn()
+
+    vi.mocked(runRESTRequest$)
+      .mockImplementationOnce((_tab, opts) => {
+        firstOptions = opts
+        return [firstCancel, Promise.resolve(E.right(firstStream))]
+      })
+      .mockImplementationOnce((_tab, _opts) => [
+        secondCancel,
+        Promise.resolve(E.right(secondStream)),
+      ])
+
+    const el = mountComponent(EmbedsRequest, {
+      modelTab: tab.value,
+      sharedRequestURL: "https://hopp.sh/r/123",
+      "onUpdate:modelTab": (val: any) => {
+        tab.value = val
+      },
+    })
+
+    const sendBtn = el.querySelector("#send") as HTMLButtonElement
+
+    // Run 1 finishes network stream ("success"), leaving post-request script pending.
+    sendBtn.click()
+    await nextTick()
+    await Promise.resolve()
+
+    firstStream.next({
+      type: "success",
+      headers: [],
+      body: new ArrayBuffer(0),
+      statusCode: 200,
+      statusText: "OK",
+      meta: { responseSize: 0, responseDuration: 5 },
+      req: tab.value.document.request,
+    })
+    firstStream.complete()
+    await nextTick()
+
+    // Start Run 2 on the same component while Run 1's post-request script has not finished.
+    sendBtn.click()
+    await nextTick()
+    await Promise.resolve()
+    expect(firstCancel).toHaveBeenCalledTimes(1)
+
+    // Older Run 1 finishing later must not clear Run 2's cancel handle.
+    firstOptions?.onComplete?.()
+    app?.unmount()
+    app = null
+    expect(secondCancel).toHaveBeenCalledTimes(1)
+  })
 })

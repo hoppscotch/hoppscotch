@@ -81,24 +81,24 @@ export class NativeKernelInterceptorService
   ): ExecutionResult<KernelInterceptorError> {
     let relayExecution: { cancel: () => Promise<void> } | null = null
     let cancelled = false
+    const abortController = new AbortController()
     let resolveCancelled:
-      | ((result: E.Either<RelayError, RelayResponse>) => void)
+      | ((result: E.Either<"cancellation" | RelayError, RelayResponse>) => void)
       | null = null
 
-    const cancelledResult: E.Either<RelayError, RelayResponse> = E.left({
-      kind: "abort",
-      message: "cancelled",
-    })
+    const cancelledResult: E.Either<"cancellation" | RelayError, RelayResponse> =
+      E.left("cancellation" as const)
 
-    const cancellation = new Promise<E.Either<RelayError, RelayResponse>>(
-      (resolve) => {
-        resolveCancelled = resolve
-      }
-    )
+    const cancellation = new Promise<
+      E.Either<"cancellation" | RelayError, RelayResponse>
+    >((resolve) => {
+      resolveCancelled = resolve
+    })
 
     return {
       cancel: async () => {
         cancelled = true
+        abortController.abort()
         resolveCancelled?.(cancelledResult)
         if (relayExecution) {
           await relayExecution.cancel()
@@ -112,7 +112,8 @@ export class NativeKernelInterceptorService
               relayExecution = execution
             },
             () => cancelled,
-            cancelledResult
+            cancelledResult,
+            abortController.signal
           ),
           cancellation,
         ]),
@@ -121,6 +122,9 @@ export class NativeKernelInterceptorService
             pipe(
               either,
               E.mapLeft((error): KernelInterceptorError => {
+                if (error === "cancellation") {
+                  return "cancellation"
+                }
                 const humanMessage = {
                   heading: (t: ReturnType<typeof getI18n>) => {
                     switch (error.kind) {
@@ -206,7 +210,8 @@ export class NativeKernelInterceptorService
     request: RelayRequest,
     setRelayExecution: (execution: { cancel: () => Promise<void> }) => void,
     isCancelled: () => boolean,
-    cancelledResult: E.Either<RelayError, RelayResponse>
+    cancelledResult: E.Either<"cancellation" | RelayError, RelayResponse>,
+    signal: AbortSignal
   ): Promise<E.Either<any, RelayResponse>> {
     try {
       if (isCancelled()) return cancelledResult
@@ -270,8 +275,10 @@ export class NativeKernelInterceptorService
       if (E.isRight(relayResponse) && useCookieJar) {
         await this.cookieJar.captureResponseCookies(
           relayResponse.right,
-          effectiveRequest.url
+          effectiveRequest.url,
+          { signal }
         )
+        if (isCancelled()) return cancelledResult
       }
       return relayResponse
     } catch (e) {

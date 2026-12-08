@@ -103,9 +103,17 @@ const newSendRequest = async () => {
   loading.value = true
 
   let cancelled = false
+  let hasPostRequestPhase = false
+  let postRequestFinished = false
   // Viewer envs must not resolve into a shared request's execution
   const [cancelRun, streamPromise] = runRESTRequest$(tab, {
     isolatedEnvs: true,
+    onComplete: () => {
+      postRequestFinished = true
+      if (requestCancelFunc.value === cancel) {
+        requestCancelFunc.value = null
+      }
+    },
   })
   const cancel = () => {
     cancelled = true
@@ -126,6 +134,12 @@ const newSendRequest = async () => {
         if (!cancelled && loading.value && requestCancelFunc.value === cancel) {
           // Check exists because loading can be set to false
           // when cancelled or superseded by a newer run
+          if (
+            responseState.type === "success" ||
+            responseState.type === "fail"
+          ) {
+            hasPostRequestPhase = true
+          }
           updateRESTResponse(responseState)
         }
       },
@@ -158,7 +172,10 @@ const newSendRequest = async () => {
       () => {
         if (!cancelled && requestCancelFunc.value === cancel) {
           loading.value = false
-          requestCancelFunc.value = null
+          // Keep the cancel handle active until post-request scripts also finish
+          if (!hasPostRequestPhase || postRequestFinished) {
+            requestCancelFunc.value = null
+          }
         }
       }
     )
@@ -219,5 +236,6 @@ const cancelRequest = () => {
 // memory leak that grows if a user clicks between several embed links.
 onBeforeUnmount(() => {
   requestCancelFunc.value?.()
+  requestCancelFunc.value = null
 })
 </script>

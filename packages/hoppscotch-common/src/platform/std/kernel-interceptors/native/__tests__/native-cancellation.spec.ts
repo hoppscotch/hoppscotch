@@ -43,7 +43,10 @@ import { getService } from "~/modules/dioc"
 import { NativeKernelInterceptorService } from "~/platform/std/kernel-interceptors/native"
 import { KernelInterceptorNativeStore } from "~/platform/std/kernel-interceptors/native/store"
 import { CookieJarService } from "~/services/cookie-jar.service"
-import { KernelInterceptorService } from "~/services/kernel-interceptor.service"
+import {
+  isCancellationError,
+  KernelInterceptorService,
+} from "~/services/kernel-interceptor.service"
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void
@@ -51,6 +54,10 @@ function createDeferred<T>() {
     resolve = res
   })
   return { promise, resolve }
+}
+
+function flushPromises() {
+  return new Promise<void>((resolve) => setTimeout(resolve, 0))
 }
 
 const sampleRelayRequest = {
@@ -90,7 +97,8 @@ describe("NativeKernelInterceptorService & Digest Auth initialization cancellati
     cookieHydration.resolve()
     const result = await exec.response
 
-    expect(E.isLeft(result)).toBe(true)
+    expect(result).toEqual(E.left("cancellation"))
+    expect(E.isLeft(result) && isCancellationError(result.left)).toBe(true)
     expect(kernelMocks.relayExecute).not.toHaveBeenCalled()
   })
 
@@ -116,7 +124,8 @@ describe("NativeKernelInterceptorService & Digest Auth initialization cancellati
     adapterDeferred.resolve(sampleRelayRequest)
 
     const result = await exec.response
-    expect(E.isLeft(result)).toBe(true)
+    expect(result).toEqual(E.left("cancellation"))
+    expect(E.isLeft(result) && isCancellationError(result.left)).toBe(true)
     expect(kernelMocks.relayExecute).not.toHaveBeenCalled()
   })
 
@@ -147,8 +156,80 @@ describe("NativeKernelInterceptorService & Digest Auth initialization cancellati
     await expect(digestPromise).rejects.toThrow("cancellation")
 
     cookieHydration.resolve()
-    await Promise.resolve()
+    await flushPromises()
 
     expect(kernelMocks.relayExecute).not.toHaveBeenCalled()
+  })
+
+  test("cancelling while captureResponseCookies is pending aborts signal and returns cancellation", async () => {
+    const captureDeferred = createDeferred<void>()
+    let capturedSignal: AbortSignal | undefined
+
+    kernelMocks.relayRequestToNativeAdapter.mockResolvedValue(sampleRelayRequest)
+    kernelMocks.relayExecute.mockReturnValue({
+      cancel: vi.fn(async () => {}),
+      response: Promise.resolve(
+        E.right({
+          id: 1,
+          status: 200,
+          statusText: "OK",
+          version: "HTTP/1.1",
+          headers: {},
+          body: { body: new Uint8Array(), mediaType: "text/plain" },
+        })
+      ),
+    })
+
+    const captureMock = vi.fn(
+      (_res: any, _url: string | undefined, opts?: { signal?: AbortSignal }) => {
+        capturedSignal = opts?.signal
+        return captureDeferred.promise
+      }
+    )
+
+    container.bindMock(CookieJarService, {
+      applyCookiesToRequest: vi.fn(async () => {}),
+      captureResponseCookies: captureMock,
+    } as any)
+
+    nativeInterceptor = container.bind(NativeKernelInterceptorService)
+
+    const exec = nativeInterceptor.execute(sampleRelayRequest as any)
+    await vi.waitFor(() => expect(captureMock).toHaveBeenCalledTimes(1))
+
+    expect(capturedSignal?.aborted).toBe(false)
+    await exec.cancel()
+    expect(capturedSignal?.aborted).toBe(true)
+
+    captureDeferred.resolve()
+    const result = await exec.response
+
+    expect(result).toEqual(E.left("cancellation"))
+    expect(E.isLeft(result) && isCancellationError(result.left)).toBe(true)
+  })
+
+  test("preserves normal RelayError formatting when not cancelled", async () => {
+    const relayError = { kind: "network", message: "connection refused" }
+    kernelMocks.relayRequestToNativeAdapter.mockResolvedValue(sampleRelayRequest)
+    kernelMocks.relayExecute.mockReturnValue({
+      cancel: vi.fn(async () => {}),
+      response: Promise.resolve(E.left(relayError)),
+    })
+
+    container.bindMock(CookieJarService, {
+      applyCookiesToRequest: vi.fn(async () => {}),
+      captureResponseCookies: vi.fn(async () => {}),
+    } as any)
+
+    nativeInterceptor = container.bind(NativeKernelInterceptorService)
+
+    const result = await nativeInterceptor.execute(sampleRelayRequest as any)
+      .response
+
+    expect(E.isLeft(result)).toBe(true)
+    if (E.isLeft(result)) {
+      expect(isCancellationError(result.left)).toBe(false)
+      expect(result.left).toMatchObject({ error: relayError })
+    }
   })
 })

@@ -682,5 +682,30 @@ describe("CookieJarService", () => {
         service.getCookiesForURL(new URL("https://api.example.com/"))
       ).toHaveLength(1)
     })
+
+    it("does not mutate or persist cookies when aborted before whenReady resolves", async () => {
+      let resolveReady!: () => void
+      const readyPromise = new Promise<void>((res) => {
+        resolveReady = res
+      })
+      vi.spyOn(service, "whenReady").mockReturnValue(readyPromise)
+      const persistSpy = vi.spyOn(service as any, "persistJar")
+
+      const controller = new AbortController()
+      const capturePromise = service.captureResponseCookies(
+        { headers: { "set-cookie": "session=stale; Path=/" } },
+        "https://example.com/",
+        { signal: controller.signal }
+      )
+
+      controller.abort()
+      resolveReady()
+      await capturePromise
+
+      expect(
+        service.getCookiesForURL(new URL("https://example.com/"))
+      ).toHaveLength(0)
+      expect(persistSpy).not.toHaveBeenCalled()
+    })
   })
 })

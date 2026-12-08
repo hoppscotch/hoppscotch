@@ -487,6 +487,8 @@ export function runRESTRequest$(
     // Embeds: empty env set for templating/scripts, no env/cookie/history
     // writeback to the viewer's stores
     isolatedEnvs?: boolean
+    // Invoked when the post-request script subscription finishes or aborts
+    onComplete?: () => void
   }
 ): [
   () => void,
@@ -655,126 +657,121 @@ export function runRESTRequest$(
         take(1)
       )
       .subscribe(async (res) => {
-        if (cancelCalled) {
-          subscription?.unsubscribe()
-          subscription = null
-          return
-        }
+        try {
+          if (cancelCalled) return
 
-        if (res.type === "success" || res.type === "fail") {
-          // Sole subscriber persists history — skip for isolated runs
-          if (!runOptions?.isolatedEnvs) {
-            executedResponses$.next(res)
-          }
-
-          const postRequestScriptResult = await runPostRequestScript(
-            preRequestScriptResult.right.updatedEnvs,
-            res.req,
-            {
-              status: res.statusCode,
-              body: getTestableBody(res),
-              headers: res.headers,
-              statusText: res.statusText,
-              responseTime: res.meta.responseDuration,
-            },
-            preRequestScriptResult.right.updatedCookies ?? null,
-            inheritedTestScripts
-          )
-
-          if (cancelCalled) {
-            subscription?.unsubscribe()
-            subscription = null
-            return
-          }
-
-          if (E.isRight(postRequestScriptResult)) {
-            // set the response in the tab so that multiple tabs can run request simultaneously
-            tab.value.document.response = res
-
-            // Combine console entries from pre and post request scripts
-            const combinedResult = pipe(
-              postRequestScriptResult,
-              map((result) => ({
-                ...result,
-                consoleEntries: [
-                  ...(preRequestScriptResult.right.consoleEntries ?? []),
-                  ...(result.consoleEntries ?? []),
-                ],
-              }))
-            ) as E.Right<SandboxTestResult>
-
-            tab.value.document.testResults = translateToSandboxTestResults(
-              combinedResult.right,
-              initialGlobalEnvs,
-              initialSelectedEnvs
-            )
-
-            // Skip env writeback for isolated runs
-            if (
-              !runOptions?.isolatedEnvs &&
-              hasEnvironmentChanges(
-                initialEnvsForComparison, // Initial environment when request started
-                postRequestScriptResult.right.envs // Final script environment after test script execution
-              )
-            ) {
-              updateEnvsAfterTestScript(
-                combinedResult.right.envs,
-                initialEnvironmentIndex,
-                initialEnvName,
-                initialEnvsForComparison,
-                initialEnvID
-              )
+          if (res.type === "success" || res.type === "fail") {
+            // Sole subscriber persists history — skip for isolated runs
+            if (!runOptions?.isolatedEnvs) {
+              executedResponses$.next(res)
             }
 
-            const updatedCookies = postRequestScriptResult.right.updatedCookies
-
-            if (updatedCookies && cookieJarEntries !== null) {
-              // The script's `updatedCookies` is the post-script state of
-              // its pre-script view, so a set difference against the
-              // pre-script snapshot gives the actual mutations. Cookies
-              // the script returned identical to what it received get
-              // skipped because the response capture may have updated
-              // them in the jar in the interim and re-upserting the
-              // script's stale copy would overwrite that. Cookies the
-              // script omitted from its returned array are treated as
-              // deletes, restoring `hopp.cookies.delete` semantics.
-              //
-              // Skipped entirely when `cookieJarEntries` is null
-              // (cookies disabled on the platform). The previous
-              // `?? []` made the empty pre-script snapshot classify
-              // every script cookie as new and never as removed, so
-              // delete-by-omission silently broke on non-desktop.
-              await applyScriptCookieDelta(cookieJarEntries, updatedCookies)
-            }
-          } else {
-            console.error(
-              "[Post-Request Script Error]",
-              postRequestScriptResult.left
-            )
-
-            tab.value.document.testResults = {
-              description: "",
-              expectResults: [],
-              tests: [],
-              envDiff: {
-                global: {
-                  additions: [],
-                  deletions: [],
-                  updations: [],
-                },
-                selected: {
-                  additions: [],
-                  deletions: [],
-                  updations: [],
-                },
+            const postRequestScriptResult = await runPostRequestScript(
+              preRequestScriptResult.right.updatedEnvs,
+              res.req,
+              {
+                status: res.statusCode,
+                body: getTestableBody(res),
+                headers: res.headers,
+                statusText: res.statusText,
+                responseTime: res.meta.responseDuration,
               },
-              scriptError: true,
-              consoleEntries: [],
+              preRequestScriptResult.right.updatedCookies ?? null,
+              inheritedTestScripts
+            )
+
+            if (cancelCalled) return
+
+            if (E.isRight(postRequestScriptResult)) {
+              // set the response in the tab so that multiple tabs can run request simultaneously
+              tab.value.document.response = res
+
+              // Combine console entries from pre and post request scripts
+              const combinedResult = pipe(
+                postRequestScriptResult,
+                map((result) => ({
+                  ...result,
+                  consoleEntries: [
+                    ...(preRequestScriptResult.right.consoleEntries ?? []),
+                    ...(result.consoleEntries ?? []),
+                  ],
+                }))
+              ) as E.Right<SandboxTestResult>
+
+              tab.value.document.testResults = translateToSandboxTestResults(
+                combinedResult.right,
+                initialGlobalEnvs,
+                initialSelectedEnvs
+              )
+
+              // Skip env writeback for isolated runs
+              if (
+                !runOptions?.isolatedEnvs &&
+                hasEnvironmentChanges(
+                  initialEnvsForComparison, // Initial environment when request started
+                  postRequestScriptResult.right.envs // Final script environment after test script execution
+                )
+              ) {
+                updateEnvsAfterTestScript(
+                  combinedResult.right.envs,
+                  initialEnvironmentIndex,
+                  initialEnvName,
+                  initialEnvsForComparison,
+                  initialEnvID
+                )
+              }
+
+              const updatedCookies = postRequestScriptResult.right.updatedCookies
+
+              if (updatedCookies && cookieJarEntries !== null) {
+                // The script's `updatedCookies` is the post-script state of
+                // its pre-script view, so a set difference against the
+                // pre-script snapshot gives the actual mutations. Cookies
+                // the script returned identical to what it received get
+                // skipped because the response capture may have updated
+                // them in the jar in the interim and re-upserting the
+                // script's stale copy would overwrite that. Cookies the
+                // script omitted from its returned array are treated as
+                // deletes, restoring `hopp.cookies.delete` semantics.
+                //
+                // Skipped entirely when `cookieJarEntries` is null
+                // (cookies disabled on the platform). The previous
+                // `?? []` made the empty pre-script snapshot classify
+                // every script cookie as new and never as removed, so
+                // delete-by-omission silently broke on non-desktop.
+                await applyScriptCookieDelta(cookieJarEntries, updatedCookies)
+              }
+            } else {
+              console.error(
+                "[Post-Request Script Error]",
+                postRequestScriptResult.left
+              )
+
+              tab.value.document.testResults = {
+                description: "",
+                expectResults: [],
+                tests: [],
+                envDiff: {
+                  global: {
+                    additions: [],
+                    deletions: [],
+                    updations: [],
+                  },
+                  selected: {
+                    additions: [],
+                    deletions: [],
+                    updations: [],
+                  },
+                },
+                scriptError: true,
+                consoleEntries: [],
+              }
             }
           }
-
+        } finally {
           subscription?.unsubscribe()
           subscription = null
+          runOptions?.onComplete?.()
         }
       })
 

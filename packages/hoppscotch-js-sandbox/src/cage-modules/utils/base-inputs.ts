@@ -42,23 +42,22 @@ export const createBaseInputs = (
   ctx: CageModuleCtx,
   config: BaseInputsConfig
 ): BaseInputs => {
-  // Request variables are read from the live request so a script that sets one
-  // and then resolves a template gets the value the outgoing request carries.
-  // Collection variables come from the caller and are static for the run.
+  // Pre-request scripts resolve templates the way the outgoing request does, so
+  // request variables are read from the live request: a script that sets one
+  // sees its own value, and a key the script clears stops masking the
+  // environment entry. Post-request scripts keep the caller's list untouched.
   const getScopedVariables = () => {
-    const liveRequest = config.getUpdatedRequest
-      ? config.getUpdatedRequest()
-      : config.request
+    if (!config.getUpdatedRequest) return config.scopedVariables ?? []
 
-    const requestVariables = requestVariablesToEnvVariables(
-      liveRequest.requestVariables
+    const liveRequest = config.getUpdatedRequest()
+    const liveRequestKeys = new Set(
+      liveRequest.requestVariables.map(({ key }) => key)
     )
-    const requestVariableKeys = new Set(requestVariables.map(({ key }) => key))
 
     return [
-      ...requestVariables,
+      ...requestVariablesToEnvVariables(liveRequest.requestVariables),
       ...(config.scopedVariables ?? []).filter(
-        ({ key }) => !requestVariableKeys.has(key)
+        ({ key }) => !liveRequestKeys.has(key)
       ),
     ]
   }

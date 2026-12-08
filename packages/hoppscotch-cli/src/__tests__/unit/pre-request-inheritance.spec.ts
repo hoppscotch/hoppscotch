@@ -195,6 +195,11 @@ describe("preRequestScriptRunner - inheritance", () => {
         );
         hopp.request.variables.set("LATE_BASE", "https://late.example.com");
         pw.env.set("LATE_SCOPED", pw.env.resolve("<<LATE_BASE>>/late"));
+        hopp.request.variables.set("REQUEST_BASE", "");
+        pw.env.set(
+          "CLEARED_REQUEST_FALLS_THROUGH",
+          pw.env.resolve("<<REQUEST_BASE>>/after-clear")
+        );
       `,
       requestVariables: [
         {
@@ -231,6 +236,12 @@ describe("preRequestScriptRunner - inheritance", () => {
             key: "ACTIVE_TEMPLATE",
             initialValue: "<<REQUEST_BASE>>/from-active",
             currentValue: "<<REQUEST_BASE>>/from-active",
+            secret: false,
+          },
+          {
+            key: "REQUEST_BASE",
+            initialValue: "https://environment-base.example.com",
+            currentValue: "https://environment-base.example.com",
             secret: false,
           },
         ],
@@ -282,6 +293,10 @@ describe("preRequestScriptRunner - inheritance", () => {
       );
       // A request variable set by the script is visible to later resolutions.
       expect(envValue("LATE_SCOPED")).toBe("https://late.example.com/late");
+      // Clearing it removes the mask, so the environment entry applies again.
+      expect(envValue("CLEARED_REQUEST_FALLS_THROUGH")).toBe(
+        "https://environment-base.example.com/after-clear"
+      );
     }
   });
 

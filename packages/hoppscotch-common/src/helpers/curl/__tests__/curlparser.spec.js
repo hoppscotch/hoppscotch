@@ -4,6 +4,161 @@
 import { describe, expect, test } from "vitest"
 import { makeRESTRequest, rawKeyValueEntriesToString } from "@hoppscotch/data"
 import { parseCurlToHoppRESTReq } from ".."
+import { extractWindowsCurlArguments } from "../sub_helpers/windows"
+
+describe("Chrome Copy as cURL (cmd)", () => {
+  test.each(["\n", "\r\n"])(
+    "imports headers and query parameters with %j line endings",
+    (newline) => {
+      // Arrange
+      const command = [
+        'curl ^"https://example.com/info?page=1^&search=hello^%^20world^"',
+        '  -H ^"accept: application/json, text/plain, */*^"',
+        '  -H ^"authorization: test-token^"',
+        '  -H ^"cache-control: no-cache^"',
+        '  -b ^"session=test; theme=dark^"',
+      ].join(` ^${newline}`)
+
+      // Act
+      const request = parseCurlToHoppRESTReq(command)
+
+      // Assert
+      expect(request.endpoint).toBe("https://example.com/info")
+      expect(request.headers).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            key: "accept",
+            value: "application/json, text/plain, */*",
+          }),
+          expect.objectContaining({
+            key: "authorization",
+            value: "test-token",
+          }),
+          expect.objectContaining({ key: "cache-control", value: "no-cache" }),
+          expect.objectContaining({
+            key: "Cookie",
+            value: "session=test; theme=dark",
+          }),
+        ])
+      )
+      expect(request.params).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ key: "page", value: "1" }),
+          expect.objectContaining({ key: "search", value: "hello world" }),
+        ])
+      )
+    }
+  )
+
+  test.each([String.raw`^\^"`, '^"^"'])(
+    "preserves literal quotes encoded as %s",
+    (quote) => {
+      // Arrange
+      const command = `curl --url ^"https://example.com/api^" -H ^"sec-ch-ua-platform: ${quote}Windows${quote}^" -H ^"content-type: application/json^" --data-raw ^"{${quote}name${quote}:${quote}O'Brien${quote},${quote}path${quote}:${quote}C:^\\^\\^\\^\\temp${quote}}^"`
+
+      // Act
+      const request = parseCurlToHoppRESTReq(command)
+
+      // Assert
+      expect(request.method).toBe("POST")
+      expect(request.headers).toContainEqual(
+        expect.objectContaining({
+          key: "sec-ch-ua-platform",
+          value: '"Windows"',
+        })
+      )
+      expect(JSON.parse(request.body.body)).toEqual({
+        name: "O'Brien",
+        path: "C:\\temp",
+      })
+    }
+  )
+
+  test("recognizes a quoted CMD header after unquoted flags", () => {
+    const request = parseCurlToHoppRESTReq(
+      'curl ^"https://example.com/api^" --compressed -H ^"Accept: application/json^"'
+    )
+
+    expect(request.endpoint).toBe("https://example.com/api")
+    expect(request.headers).toContainEqual(
+      expect.objectContaining({ key: "Accept", value: "application/json" })
+    )
+  })
+
+  test("restores quoted CMD arguments with adjacent unquoted text", () => {
+    const command =
+      'curl ^"https://example.com/api^"/v2 -H ^"X-Trace: prefix ^"suffix'
+    const request = parseCurlToHoppRESTReq(command)
+
+    expect(request.endpoint).toBe("https://example.com/api/v2")
+    expect(request.headers).toContainEqual(
+      expect.objectContaining({ key: "X-Trace", value: "prefix suffix" })
+    )
+  })
+
+  test.each([
+    'curl ^"https://example.com^"',
+    `curl --url ^"https://example.com^" -H 'X-Literal: ^"keep^^this^"'`,
+  ])(
+    "leaves Bash commands with an ambiguous caret-quoted URL untouched (%s)",
+    (command) => {
+      const result = extractWindowsCurlArguments(command)
+
+      expect(result.command).toBe(command)
+    }
+  )
+
+  test("recognizes a single quoted URL when the command uses curl.exe", () => {
+    const { endpoint } = parseCurlToHoppRESTReq(
+      'curl.exe ^"https://example.com/api^"'
+    )
+    expect(endpoint).toBe("https://example.com/api")
+  })
+
+  test("preserves Bash caret and quote literals", () => {
+    // Arrange
+    const command = `curl 'https://example.com/' -H 'X-Literal: ^"keep^^this^"'`
+
+    // Act
+    const request = parseCurlToHoppRESTReq(command)
+
+    // Assert
+    expect(request.headers).toContainEqual(
+      expect.objectContaining({
+        key: "X-Literal",
+        value: '^"keep^^this^"',
+      })
+    )
+  })
+
+  test("preserves CMD literal special characters and multiline body", () => {
+    // Arrange
+    const command = String.raw`curl ^"https://example.com/api^" -H ^"content-type: text/plain^" -H ^"X-Literal: ^^ ^& ^| ^< ^> ^( ^) ^% ^$'keep'^" --data-raw ^"first^
+
+second^"`
+
+    // Act
+    const request = parseCurlToHoppRESTReq(command)
+
+    // Assert
+    expect(request.headers).toContainEqual(
+      expect.objectContaining({
+        key: "X-Literal",
+        value: "^ & | < > ( ) % $'keep'",
+      })
+    )
+    expect(request.body.body).toBe("first\nsecond")
+  })
+
+  test("rejects an unterminated CMD argument", () => {
+    // Arrange
+    const command =
+      'curl ^"https://example.com/^" -H ^"authorization: test-token'
+
+    // Act / Assert
+    expect(() => parseCurlToHoppRESTReq(command)).toThrow()
+  })
+})
 
 const samples = [
   {

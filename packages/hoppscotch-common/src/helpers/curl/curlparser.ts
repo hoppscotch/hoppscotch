@@ -30,6 +30,7 @@ import {
 import { getQueries } from "./sub_helpers/queries"
 import { concatParams, getURLObject } from "./sub_helpers/url"
 import { HOPP_ENVIRONMENT_REGEX } from "../environment-regex"
+import { extractWindowsCurlArguments } from "./sub_helpers/windows"
 
 const defaultRESTReq = getDefaultRESTRequest()
 
@@ -44,13 +45,19 @@ export const parseCurlCommand = (curlCommand: string) => {
   // const isDataBinary = curlCommand.includes(" --data-binary")
   // const compressed = !!parsedArguments.compressed
 
-  curlCommand = preProcessCurlCommand(curlCommand)
+  const windows = extractWindowsCurlArguments(curlCommand)
+  curlCommand = preProcessCurlCommand(windows.command)
 
   const { curlCommand: sanitizedCurlCommand, extractedJSONData } =
     replaceJSONDataArgsWithPlaceholders(curlCommand)
 
   const args: parser.Arguments = restoreJSONDataArgsFromPlaceholders(
-    parser(sanitizedCurlCommand),
+    Object.fromEntries(
+      Object.entries(parser(sanitizedCurlCommand)).map(([key, value]) => [
+        key,
+        windows.restore(value),
+      ])
+    ) as parser.Arguments,
     extractedJSONData
   )
 

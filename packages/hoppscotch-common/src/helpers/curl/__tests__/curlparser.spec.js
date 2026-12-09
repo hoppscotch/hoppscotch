@@ -4,6 +4,7 @@
 import { describe, expect, test } from "vitest"
 import { makeRESTRequest, rawKeyValueEntriesToString } from "@hoppscotch/data"
 import { parseCurlToHoppRESTReq } from ".."
+import { extractWindowsCurlArguments } from "../sub_helpers/windows"
 
 describe("Chrome Copy as cURL (cmd)", () => {
   test.each(["\n", "\r\n"])(
@@ -72,6 +73,39 @@ describe("Chrome Copy as cURL (cmd)", () => {
       })
     }
   )
+
+  test("restores quoted CMD arguments with adjacent unquoted text", () => {
+    const command =
+      'curl ^"https://example.com/api^"/v2 -H ^"X-Trace: prefix ^"suffix'
+    const request = parseCurlToHoppRESTReq(command)
+
+    expect(request.endpoint).toBe("https://example.com/api/v2")
+    expect(request.headers).toContainEqual(
+      expect.objectContaining({ key: "X-Trace", value: "prefix suffix" })
+    )
+  })
+
+  test.each([
+    'curl ^"https://example.com^"',
+    `curl --url ^"https://example.com^" -H 'X-Literal: ^"keep^^this^"'`,
+  ])(
+    "leaves Bash commands with an ambiguous caret-quoted URL untouched (%s)",
+    (command) => {
+      const result = extractWindowsCurlArguments(command)
+
+      expect(result.command).toBe(command)
+      expect(result.restore('^"https://example.com^"')).toBe(
+        '^"https://example.com^"'
+      )
+    }
+  )
+
+  test("recognizes a single quoted URL when the command uses curl.exe", () => {
+    const { endpoint } = parseCurlToHoppRESTReq(
+      'curl.exe ^"https://example.com/api^"'
+    )
+    expect(endpoint).toBe("https://example.com/api")
+  })
 
   test("preserves Bash caret and quote literals", () => {
     // Arrange

@@ -3,18 +3,28 @@
  * Decode only this recognizable format; carets in Bash arguments are data.
  */
 export const extractWindowsCurlArguments = (command: string) => {
-  const values = new Map<string, string>()
-  const restore = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.map(restore)
-    return typeof value === "string" ? (values.get(value) ?? value) : value
-  }
-
-  if (!/^\s*curl(?:\.exe)?\s+(?:--url\s+)?\^"/.test(command)) {
-    return { command, restore }
+  // A single caret-quoted URL is ambiguous because Bash treats carets as
+  // literal characters. Look for a Windows executable, continuation, or
+  // another caret-quoted option value before decoding.
+  const start = /^\s*curl(\.exe)?\s+(?:--url\s+)?\^"/.exec(command)
+  if (
+    !start ||
+    (!start[1] && !/\^\r?\n|\^"[^\s"]*\s+--?[\w-]+[ \t]+\^"/.test(command))
+  ) {
+    return { command, restore: (value: unknown) => value }
   }
 
   let prefix = "__HOPP_WINDOWS_CURL_"
   while (command.includes(prefix)) prefix += "_"
+
+  const values = new Map<string, string>()
+  const placeholders = new RegExp(`${prefix}\\d+__`, "g")
+  const restore = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(restore)
+    return typeof value === "string"
+      ? value.replace(placeholders, (match) => values.get(match) ?? match)
+      : value
+  }
 
   let output = ""
   let i = 0

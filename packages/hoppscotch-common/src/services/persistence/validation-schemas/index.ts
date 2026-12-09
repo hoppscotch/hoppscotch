@@ -617,6 +617,7 @@ const HoppTabSaveContextSchema = z.nullable(
 )
 
 const validRestOperations = [
+  "documentation",
   "params",
   "bodyParams",
   "headers",

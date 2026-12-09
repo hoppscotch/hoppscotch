@@ -16,18 +16,21 @@
     >
       <Splitpanes
         class="smart-splitter"
+        :class="{ 'primary-only': primaryOnly }"
         :horizontal="COLUMN_LAYOUT || forceColumnLayout"
         @resize="setPaneEvent($event, 'horizontal')"
       >
         <Pane
           :size="PANE_MAIN_TOP_SIZE"
           class="flex flex-col overflow-auto"
+          :class="{ '!h-full !w-full': primaryOnly }"
           :min-size="isEmbed ? 12 : 25"
         >
           <slot name="primary" />
         </Pane>
         <Pane
           v-if="hasSecondary"
+          v-show="!primaryOnly"
           :size="PANE_MAIN_BOTTOM_SIZE"
           class="flex flex-col overflow-auto"
           min-size="25"
@@ -86,6 +89,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  primaryOnly: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 type PaneEvent = {
@@ -108,6 +115,7 @@ async function setPaneEvent(
   event: PaneEvent[],
   type: "vertical" | "horizontal"
 ) {
+  if (props.primaryOnly && type === "horizontal") return
   if (!props.layoutId) return
   const storageKey = `${props.layoutId}-pane-config-${type}`
   await persistenceService.setLocalConfig(storageKey, JSON.stringify(event))
@@ -144,3 +152,9 @@ onMounted(async () => {
   await populatePaneEvent()
 })
 </script>
+
+<style scoped>
+.primary-only > :deep(.splitpanes__splitter) {
+  display: none;
+}
+</style>

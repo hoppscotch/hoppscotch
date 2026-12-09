@@ -68,6 +68,8 @@ declare module 'vue' {
     CollectionsDocumentationPublishDocSnapshotPreview: typeof import('./components/collections/documentation/PublishDocSnapshotPreview.vue')['default']
     CollectionsDocumentationRequestItem: typeof import('./components/collections/documentation/RequestItem.vue')['default']
     CollectionsDocumentationRequestPreview: typeof import('./components/collections/documentation/RequestPreview.vue')['default']
+    CollectionsDocumentationRichEditor: typeof import('./components/collections/documentation/RichEditor.vue')['default']
+    CollectionsDocumentationRichEditorImage: typeof import('./components/collections/documentation/RichEditorImage.vue')['default']
     CollectionsDocumentationSectionsAuth: typeof import('./components/collections/documentation/sections/Auth.vue')['default']
     CollectionsDocumentationSectionsCurlView: typeof import('./components/collections/documentation/sections/CurlView.vue')['default']
     CollectionsDocumentationSectionsGqlVariables: typeof import('./components/collections/documentation/sections/GqlVariables.vue')['default']

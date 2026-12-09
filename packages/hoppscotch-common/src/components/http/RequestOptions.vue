@@ -1,9 +1,27 @@
 <template>
   <HoppSmartTabs
     v-model="selectedOptionTab"
+    :class="{ 'min-h-0': selectedOptionTab === 'documentation' }"
+    :content-styles="
+      selectedOptionTab === 'documentation'
+        ? '!grid !h-auto min-h-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden'
+        : ''
+    "
     styles="sticky overflow-x-auto flex-shrink-0 bg-primary top-upperMobilePrimaryStickyFold sm:top-upperPrimaryStickyFold z-10"
     render-inactive-tabs
   >
+    <HoppSmartTab
+      v-if="canEditDocumentation && showTab('documentation')"
+      :id="'documentation'"
+      :label="`${t('tab.documentation')}`"
+      :indicator="Boolean(requestDescription.trim())"
+    >
+      <DocumentationEditor
+        v-if="selectedOptionTab === 'documentation'"
+        v-model="requestDescription"
+        :placeholder="t('documentation.add_request_description')"
+      />
+    </HoppSmartTab>
     <HoppSmartTab
       v-if="showTab('params')"
       :id="'params'"
@@ -108,14 +126,19 @@ import {
   HoppRESTResponseOriginalRequest,
 } from "@hoppscotch/data"
 import { useVModel } from "@vueuse/core"
-import { computed } from "vue"
+import { computed, defineAsyncComponent, isReadonly } from "vue"
 
 import { defineActionHandler } from "~/helpers/actions"
 import { hasActualScript } from "@hoppscotch/js-sandbox/scripting"
 import { HoppInheritedProperty } from "~/helpers/types/HoppInheritedProperties"
 import { AggregateEnvironment } from "~/newstore/environments"
 
+const DocumentationEditor = defineAsyncComponent(
+  () => import("~/components/collections/documentation/RichEditor.vue")
+)
+
 const _VALID_OPTION_TABS = [
+  "documentation",
   "params",
   "bodyParams",
   "headers",
@@ -134,6 +157,7 @@ const props = withDefaults(
   defineProps<{
     modelValue: HoppRESTRequest | HoppRESTResponseOriginalRequest
     optionTab: RESTOptionTabs
+    allowDocumentationEditing?: boolean
     properties?: string[]
     inheritedProperties?: HoppInheritedProperty
     envs?: AggregateEnvironment[]
@@ -152,7 +176,42 @@ const emit = defineEmits<{
 }>()
 
 const request = useVModel(props, "modelValue", emit)
-const selectedOptionTab = useVModel(props, "optionTab", emit)
+const optionTab = useVModel(props, "optionTab", emit)
+
+const canEditDocumentation = computed(
+  () =>
+    props.allowDocumentationEditing &&
+    !isReadonly(request.value) &&
+    "description" in request.value &&
+    "responses" in request.value
+)
+
+const selectedOptionTab = computed({
+  get: () => {
+    if (optionTab.value !== "documentation" || canEditDocumentation.value) {
+      return optionTab.value
+    }
+    return (
+      _VALID_OPTION_TABS.find(
+        (tab) => tab !== "documentation" && showTab(tab)
+      ) ?? "params"
+    )
+  },
+  set: (tab: RESTOptionTabs) => {
+    if (tab !== "documentation" || canEditDocumentation.value)
+      optionTab.value = tab
+  },
+})
+
+const requestDescription = computed({
+  get: () =>
+    "description" in request.value ? (request.value.description ?? "") : "",
+  set: (description: string) => {
+    if (canEditDocumentation.value && "description" in request.value) {
+      request.value.description = description || null
+    }
+  },
+})
 
 // Treat both `undefined` and `[]` as "no filter — show everything". The
 // embed customize flow can persist an empty options array when the share-er

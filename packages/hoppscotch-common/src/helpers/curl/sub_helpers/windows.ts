@@ -7,10 +7,9 @@ export const extractWindowsCurlArguments = (command: string) => {
   // literal characters. Look for a Windows executable, continuation, or
   // another caret-quoted option value before decoding.
   const start = /^\s*curl(\.exe)?\s+(?:--url\s+)?\^"/.exec(command)
-  if (
-    !start ||
-    (!start[1] && !/\^\r?\n|\^"[^\s"]*\s+--?[\w-]+[ \t]+\^"/.test(command))
-  ) {
+  const windowsMarkers =
+    /\^\r?\n|\^"[^\s"]*(?:[ \t]+--?[\w-]+)*[ \t]+--?[\w-]+[ \t]+\^"/
+  if (!start || (!start[1] && !windowsMarkers.test(command))) {
     return { command, restore: (value: unknown) => value }
   }
 

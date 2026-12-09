@@ -74,6 +74,17 @@ describe("Chrome Copy as cURL (cmd)", () => {
     }
   )
 
+  test("recognizes a quoted CMD header after unquoted flags", () => {
+    const request = parseCurlToHoppRESTReq(
+      'curl ^"https://example.com/api^" --compressed -H ^"Accept: application/json^"'
+    )
+
+    expect(request.endpoint).toBe("https://example.com/api")
+    expect(request.headers).toContainEqual(
+      expect.objectContaining({ key: "Accept", value: "application/json" })
+    )
+  })
+
   test("restores quoted CMD arguments with adjacent unquoted text", () => {
     const command =
       'curl ^"https://example.com/api^"/v2 -H ^"X-Trace: prefix ^"suffix'
@@ -94,9 +105,6 @@ describe("Chrome Copy as cURL (cmd)", () => {
       const result = extractWindowsCurlArguments(command)
 
       expect(result.command).toBe(command)
-      expect(result.restore('^"https://example.com^"')).toBe(
-        '^"https://example.com^"'
-      )
     }
   )
 

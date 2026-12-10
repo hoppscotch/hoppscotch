@@ -132,7 +132,7 @@
     "no_name": "Tanpa nama",
     "open_navigation": "Buka Navigasi",
     "read_documentation": "Baca Dokumentasi",
-    "default": "bawaan: {value}"
+    "default": "default: {value}"
   },
   "auth": {
     "account_deactivated": "Akun Anda telah dinonaktifkan. Hubungi admin untuk mendapatkan akses.",
@@ -592,7 +592,7 @@
     "gist_url": "Masukkan Gist URL",
     "from_har": "Impor dari HAR",
     "from_har_description": "Impor dari file HAR",
-    "from_har_import_summary": "Permintaan akan diimpor ke koleksi bawaan.",
+    "from_har_import_summary": "Permintaan akan diimpor ke koleksi default.",
     "gql_collections_from_gist_description": "Import GraphQL Collections From Gist",
     "hoppscotch_environment": "Hoppscotch Environment",
     "hoppscotch_environment_description": "Import Hoppscotch Environment JSON file",

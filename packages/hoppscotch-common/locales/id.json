@@ -4,10 +4,17 @@
     "autoscroll": "Gulir Otomatis",
     "cancel": "Batalkan",
     "choose_file": "Pilih file",
+    "choose_workspace": "Pilih workspace",
+    "choose_collection": "Pilih koleksi",
+    "select_workspace": "Pilih workspace",
     "clear": "Bersihkan",
     "clear_all": "Bersihkan semua",
+    "clear_cache": "Bersihkan Cache",
     "clear_history": "Clear all History",
+    "clear_unpinned": "Bersihkan yang Tidak Disematkan",
+    "clear_response": "Bersihkan Respons",
     "close": "Tutup",
+    "confirm": "Konfirmasi",
     "connect": "Sambungkan",
     "connecting": "Menyambungkan",
     "copy": "Salin",
@@ -15,8 +22,10 @@
     "delete": "Menghapus",
     "disconnect": "Memutuskan",
     "dismiss": "Tolak",
+    "done": "Selesai",
     "dont_save": "Jangan simpan",
     "download_file": "Unduh berkas",
+    "download_test_report": "Unduh laporan tes",
     "drag_to_reorder": "Seret untuk menyusun ulang",
     "duplicate": "Duplikat",
     "edit": "Edit",
@@ -32,20 +41,28 @@
     "more": "Lebih banyak",
     "new": "Baru",
     "no": "Tidak",
+    "open": "Buka",
     "open_workspace": "Ruang kerja terbuka",
     "paste": "Tempel",
     "prettify": "Prettify",
     "properties": "Properties",
+    "register": "Daftar",
     "remove": "Hapus",
+    "remove_instance": "Hapus instance",
     "rename": "Rename",
     "restore": "Pulihkan",
+    "retry": "Coba lagi",
     "save": "Simpan",
+    "save_as_example": "Simpan sebagai contoh",
+    "add_example": "Tambah contoh",
+    "invalid_request": "Data permintaan tidak valid",
     "scroll_to_bottom": "Gulir ke bawah",
     "scroll_to_top": "Gulir ke atas",
     "search": "Cari",
     "send": "Kirim",
     "share": "Share",
     "show_secret": "Show secret",
+    "sort": "Urutkan",
     "start": "Mulai",
     "starting": "Memulai",
     "stop": "Berhenti",
@@ -55,13 +72,19 @@
     "turn_off": "Matikan",
     "turn_on": "Nyalakan",
     "undo": "Mengembalikan",
-    "yes": "Ya"
+    "unpublish": "Batalkan publikasi",
+    "yes": "Ya",
+    "verify": "Verifikasi",
+    "enable": "Aktifkan",
+    "disable": "Nonaktifkan",
+    "assign": "Tetapkan"
   },
   "add": {
     "new": "Tambah baru",
     "star": "Tambahkan bintang"
   },
   "app": {
+    "downloads": "Unduhan",
     "chat_with_us": "Berbincanglah dengan kami",
     "contact_us": "Hubungi kami",
     "cookies": "Cookies",
@@ -84,6 +107,7 @@
     "new_version_found": "Versi baru ditemukan. Segarkan untuk memperbarui..",
     "open_in_hoppscotch": "Open in Hoppscotch",
     "options": "Pilihan",
+    "powered_by": "Didukung oleh Hoppscotch",
     "proxy_privacy_policy": "Kebijakan privasi proxy",
     "reload": "Muat ulang",
     "search": "Mencari",
@@ -101,9 +125,17 @@
     "updated_text": "Hoppscotch has been updated to v{version} 🎉",
     "whats_new": "Apa yang baru?",
     "see_whats_new": "See what’s new",
-    "wiki": "Wiki"
+    "wiki": "Wiki",
+    "collapse_sidebar": "Ciutkan Bilah Sisi",
+    "continue_to_dashboard": "Lanjut ke Dasbor",
+    "expand_sidebar": "Perluas Bilah Sisi",
+    "no_name": "Tanpa nama",
+    "open_navigation": "Buka Navigasi",
+    "read_documentation": "Baca Dokumentasi",
+    "default": "default: {value}"
   },
   "auth": {
+    "account_deactivated": "Akun Anda telah dinonaktifkan. Hubungi admin untuk mendapatkan akses.",
     "account_exists": "Akun ada dengan kredensial berbeda - Masuk untuk menautkan kedua akun",
     "all_sign_in_options": "Semua opsi masuk",
     "continue_with_auth_provider": "Continue with {provider}",
@@ -173,6 +205,8 @@
     "username": "Nama Pengguna"
   },
   "collection": {
+    "title": "Koleksi",
+    "run": "Jalankan Koleksi",
     "created": "Koleksi dibuat",
     "different_parent": "Tidak dapat mengubah urutan koleksi dengan induk yang berbeda",
     "edit": "Mengubah Koleksi",
@@ -194,13 +228,16 @@
     "save_to_collection": "Save to Collection",
     "select": "Pilih Koleksi",
     "select_location": "Pilih lokasi",
+    "sorted": "Koleksi diurutkan",
     "details": "Details",
+    "duplicated": "Koleksi diduplikasi",
     "select_team": "Pilih tim",
     "team_collections": "Koleksi Tim"
   },
   "confirm": {
     "close_unsaved_tab": "Are you sure you want to close this tab?",
     "close_unsaved_tabs": "Are you sure you want to close all tabs? {count} unsaved tabs will be lost.",
+    "delete_all_activity_logs": "Apakah Anda yakin ingin menghapus semua log aktivitas?",
     "exit_team": "Apakah Anda yakin ingin keluar dari tim ini?",
     "logout": "Apakah Anda yakin ingin keluar?",
     "remove_collection": "Apakah Anda yakin ingin menghapus koleksi ini secara permanen?",
@@ -208,18 +245,22 @@
     "remove_folder": "Apakah Anda yakin ingin menghapus folder ini secara permanen?",
     "remove_history": "Apakah Anda yakin ingin menghapus semua riwayat secara permanen?",
     "remove_request": "Apakah Anda yakin ingin menghapus permintaan ini secara permanen?",
+    "remove_response": "Apakah Anda yakin ingin menghapus respons ini secara permanen?",
     "remove_shared_request": "Are you sure you want to permanently delete this shared request?",
     "remove_team": "Apakah Anda yakin ingin menghapus tim ini?",
     "remove_telemetry": "Apakah Anda yakin ingin menyisih dari Telemetri?",
     "request_change": "Apakah Anda yakin ingin membuang permintaan saat ini, perubahan yang belum disimpan akan hilang.",
     "save_unsaved_tab": "Apakah Anda ingin menyimpan perubahan yang dibuat di tab ini?",
     "sync": "Apakah Anda ingin memulihkan ruang kerja Anda dari cloud? Ini akan membuang kemajuan lokal Anda.",
-    "delete_access_token": "Are you sure you want to delete the access token {tokenLabel}?"
+    "delete_access_token": "Are you sure you want to delete the access token {tokenLabel}?",
+    "delete_mock_server": "Apakah Anda yakin ingin menghapus mock server ini?"
   },
   "context_menu": {
     "add_parameters": "Add to parameters",
     "open_request_in_new_tab": "Open request in new tab",
-    "set_environment_variable": "Set as variable"
+    "set_environment_variable": "Set as variable",
+    "encode_uri_component": "Enkode komponen URL",
+    "decode_uri_component": "Dekode komponen URL"
   },
   "cookies": {
     "modal": {
@@ -230,7 +271,10 @@
       "cookie_value": "Value",
       "empty_domain": "Domain is empty",
       "empty_domains": "Domain list is empty",
+      "invalid_domain": "Domain berisi karakter yang tidak valid",
       "enter_cookie_string": "Enter cookie string",
+      "host_only_info": "Dikirim ke host yang menyetelnya. Subdomain tidak menerimanya.",
+      "http_only_info": "Tidak dapat diakses oleh skrip halaman. Tetap dikirim pada permintaan yang cocok.",
       "interceptor_no_support": "Your currently selected interceptor does not support cookies. Select a different Interceptor and try again.",
       "managed_tab": "Managed",
       "new_domain_name": "New domain name",
@@ -240,7 +284,11 @@
     }
   },
   "count": {
+    "currentValue": "Nilai saat ini {count}",
+    "description": "Deskripsi {count}",
     "header": "Header {count}",
+    "initialValue": "Nilai awal {count}",
+    "key": "Kunci {count}",
     "message": "Pesan {count}",
     "parameter": "Parameter {count}",
     "protocol": "Protocol {count}",
@@ -252,13 +300,16 @@
     "generate_message": "Impor koleksi Hoppscotch apa pun untuk menghasilkan dokumentasi API saat on-the-go."
   },
   "empty": {
+    "activity_logs": "Tidak ada log aktivitas",
     "authorization": "Permintaan ini tidak menggunakan otorisasi apa pun",
     "body": "Permintaan ini tidak memiliki body",
     "collection": "Koleksi kosong",
     "collections": "Koleksi kosong",
     "documentation": "Hubungkan ke endpoint GraphQL untuk melihat dokumentasi",
+    "empty_schema": "Skema tidak ditemukan",
     "endpoint": "Endpoint tidak boleh kosong",
     "environments": "Environments kosong",
+    "collection_variables": "Variabel koleksi kosong",
     "folder": "Folder kosong",
     "headers": "Permintaan ini tidak memiliki headers",
     "history": "Riwayat kosong",
@@ -270,6 +321,7 @@
     "protocols": "Protokol kosong",
     "request_variables": "This request does not have any request variables",
     "schema": "Hubungkan ke endpoint GraphQL untuk melihat skema",
+    "search_environment": "Tidak ada environment yang cocok untuk",
     "secret_environments": "Secrets are not synced to Hoppscotch",
     "shared_requests": "Shared requests are empty",
     "shared_requests_logout": "Login to view your shared requests or create a new one",
@@ -278,13 +330,17 @@
     "teams": "Kamu bukan di team manapun",
     "tests": "Tidak ada tes untuk permintaan ini",
     "access_tokens": "Access tokens are empty",
+    "response": "Tidak ada respons yang diterima",
+    "mock_servers": "Tidak ada mock server",
     "shortcodes": "Shortcodes kosong"
   },
   "environment": {
+    "heading": "Environment",
     "add_to_global": "Tambahkan ke Global",
     "added": "Tambahan Environment",
     "create_new": "Membuat environment baru",
     "created": "Environment dibuat",
+    "current_value": "Nilai saat ini",
     "deleted": "Environment dihapus",
     "duplicated": "Environment duplicated",
     "edit": "Sunting Environment",
@@ -292,6 +348,7 @@
     "global": "Global",
     "global_variables": "Global variables",
     "import_or_create": "Import or create a environment",
+    "initial_value": "Nilai awal",
     "invalid_name": "Tolong beri nama untuk environment",
     "list": "Environment variables",
     "my_environments": "Environment Saya",
@@ -302,6 +359,10 @@
     "no_environment": "No environment",
     "no_environment_description": "Tidak ada environment yang dipilih. Pilih apa yang harus dilakukan dengan variabel berikut.",
     "quick_peek": "Environment Quick Peek",
+    "replace_all_current_with_initial": "Ganti semua nilai saat ini dengan nilai awal",
+    "replace_all_initial_with_current": "Ganti semua nilai awal dengan nilai saat ini",
+    "replace_current_with_initial": "Ganti dengan nilai awal",
+    "replace_initial_with_current": "Ganti dengan nilai saat ini",
     "replace_with_variable": "Replace with variable",
     "scope": "Scope",
     "secrets": "Secrets",
@@ -309,6 +370,7 @@
     "select": "Pilih environment",
     "set": "Set environment",
     "set_as_environment": "Set as environment",
+    "short_name": "Nama environment minimal harus 1 karakter",
     "team_environments": "Environment Tim",
     "title": "Environment",
     "updated": "Environment diperbarui",
@@ -320,6 +382,47 @@
     "details": "Details"
   },
   "error": {
+    "network": {
+      "heading": "Kesalahan Jaringan",
+      "description": "Koneksi jaringan gagal. {message}: {cause}"
+    },
+    "timeout": {
+      "heading": "Waktu Habis",
+      "description": "Waktu permintaan habis saat {phase}. {message}"
+    },
+    "certificate": {
+      "heading": "Kesalahan Sertifikat",
+      "description": "Sertifikat tidak valid. {message}: {cause}"
+    },
+    "auth": {
+      "heading": "Kesalahan Autentikasi",
+      "description": "Akses ditolak. {message}: {cause}"
+    },
+    "proxy": {
+      "heading": "Kesalahan Proksi",
+      "description": "Koneksi proksi gagal. {message}: {cause}"
+    },
+    "parse": {
+      "heading": "Kesalahan Penguraian",
+      "description": "Gagal memproses respons. {message}: {cause}"
+    },
+    "version": {
+      "heading": "Kesalahan Versi",
+      "description": "Versi tidak kompatibel. {message}: {cause}"
+    },
+    "abort": {
+      "heading": "Permintaan Dibatalkan",
+      "description": "Operasi dibatalkan. {message}: {cause}"
+    },
+    "unknown": {
+      "heading": "Kesalahan Tidak Dikenal",
+      "description": "Terjadi kesalahan yang tidak diketahui.",
+      "cause": "Penyebab tidak diketahui"
+    },
+    "extension": {
+      "heading": "Kesalahan ekstensi",
+      "description": "Gagal menjalankan permintaan melalui ekstensi"
+    },
     "authproviders_load_error": "Unable to load auth providers",
     "browser_support_sse": "Browser ini sepertinya tidak memiliki dukungan Server Sent Events.",
     "check_console_details": "Periksa console log untuk detailnya.",
@@ -328,13 +431,18 @@
     "danger_zone": "Danger zone",
     "delete_account": "Akun Anda saat ini merupakan pemilik dalam tim-tim ini:",
     "delete_account_description": "Anda harus menghapus diri Anda dari tim-tim ini, mentransfer kepemilikan, atau menghapus tim-tim ini sebelum Anda dapat menghapus akun Anda.",
+    "delete_activity_log": "Gagal menghapus log aktivitas",
+    "delete_all_activity_logs": "Gagal menghapus semua log aktivitas",
+    "email_already_exists": "Email ini sudah digunakan oleh akun lain. Silakan gunakan alamat email yang berbeda.",
     "empty_email_address": "Email Address cannot be empty",
     "empty_profile_name": "Profile name cannot be empty",
     "empty_req_name": "Nama Permintaan Kosong",
+    "fetch_activity_logs": "Gagal memuat log aktivitas",
     "f12_details": "(F12 untuk detailnya)",
     "gql_prettify_invalid_query": "Tidak dapat prettify kueri yang tidak valid, menyelesaikan kesalahan sintaksis kueri, dan coba lagi",
     "incomplete_config_urls": "URL konfigurasi tidak lengkap",
     "incorrect_email": "Surel Salah",
+    "invalid_file_type": "Jenis file tidak valid untuk `{filename}`.",
     "invalid_link": "Tautan tidak valid",
     "invalid_link_description": "Tautan yang Anda klik tidak valid atau kedaluwarsa.",
     "invalid_embed_link": "The embed does not exist or is invalid.",
@@ -353,14 +461,26 @@
     "same_profile_name": "Updated profile name is same as the current profile name",
     "script_fail": "Tidak dapat menjalankan pre-request script",
     "something_went_wrong": "Ada yang salah",
+    "subscription_error": "Gagal berlangganan ke topik: {error}",
     "post_request_script_fail": "Tidak dapat mengeksekusi post-request script",
     "reading_files": "Error while reading one or more files.",
     "fetching_access_tokens_list": "Something went wrong while fetching the list of tokens",
     "generate_access_token": "Something went wrong while generating the access token",
-    "delete_access_token": "Something went wrong while deleting the access token"
+    "delete_access_token": "Something went wrong while deleting the access token",
+    "extension_not_found": "Ekstensi tidak ditemukan",
+    "invalid_request": "Data permintaan tidak valid"
   },
   "export": {
     "as_json": "Export sebagai JSON",
+    "as_openapi": "Ekspor sebagai OpenAPI",
+    "as_yaml": "Ekspor sebagai YAML",
+    "choose_format": "Pilih format ekspor",
+    "collection": "Ekspor koleksi",
+    "collections": "Ekspor koleksi",
+    "format_hoppscotch": "Ekspor sebagai JSON Hoppscotch",
+    "format_openapi_json": "Ekspor sebagai OpenAPI 3.1 (JSON)",
+    "format_openapi_yaml": "Ekspor sebagai OpenAPI 3.1 (YAML)",
+    "openapi_lossy_summary": "Ekspor OpenAPI tidak menyertakan skrip, kredensial autentikasi, item yang tidak aktif, path duplikat, dan kode status respons duplikat.",
     "create_secret_gist": "Buat secret Gist",
     "create_secret_gist_tooltip_text": "Export as secret Gist",
     "failed": "Something went wrong while exporting",
@@ -381,17 +501,30 @@
     "invalid_name": "Harap berikan nama untuk foldernya",
     "name_length_insufficient": "Nama folder harus minimal 3 karakter",
     "new": "Folder baru",
-    "renamed": "Folder berganti nama"
+    "run": "Jalankan Folder",
+    "renamed": "Folder berganti nama",
+    "sorted": "Folder diurutkan"
   },
   "graphql": {
+    "arguments": "Argumen",
     "connection_switch_confirm": "Do you want to connect with the latest GraphQL endpoint?",
+    "connection_error_http": "Gagal memuat Skema GraphQL karena kesalahan jaringan.",
+    "connection_error_introspection_disabled": "Introspeksi dinonaktifkan di server ini.",
+    "connection_error_invalid_json": "Respons introspeksi bukan JSON yang valid. Endpoint ini mungkin bukan server GraphQL.",
     "connection_switch_new_url": "Switching to a tab will disconnected you from the active GraphQL connection. New connection URL is",
     "connection_switch_url": "You're connected to a GraphQL endpoint the connection URL is",
+    "deprecated": "Usang",
+    "fields": "Bidang",
     "mutations": "Mutations",
+    "operation_error": "Terjadi kesalahan saat menjalankan operasi",
     "schema": "Schema",
+    "show_depricated_values": "Tampilkan nilai yang usang",
+    "subscription_log": "Log Langganan",
     "subscriptions": "Subscriptions",
+    "subscribing": "Menghubungkan ke endpoint langganan…",
     "switch_connection": "Switch connection",
-    "url_placeholder": "Enter a GraphQL endpoint URL"
+    "url_placeholder": "Enter a GraphQL endpoint URL",
+    "waiting_for_events": "Berlangganan. Menunggu peristiwa…"
   },
   "graphql_collections": {
     "title": "GraphQL Collections"
@@ -409,6 +542,7 @@
     "authorization": "Header otorisasi akan dibuat secara otomatis saat Anda mengirim permintaan.",
     "collection_properties_authorization": " This authorization will be set for every request in this collection.",
     "collection_properties_header": "This header will be set for every request in this collection.",
+    "collection_properties_scripts": "Skrip ini akan dijalankan untuk setiap permintaan di koleksi ini. Skrip pra-permintaan dijalankan sebelum permintaan, skrip tes dijalankan setelah respons diterima.",
     "generate_documentation_first": "Generate dokumentasi dulu",
     "network_fail": "Tidak dapat mencapai API endpoint. Periksa koneksi jaringan Anda atau pilih Interceptor lain dan coba lagi.",
     "offline": "Anda tampaknya sedang offline. Data di ruang kerja ini mungkin tidak terbarui.",
@@ -423,7 +557,8 @@
     "collection": "Ciutkan Panel Koleksi",
     "more": "Sembunyikan lainnya",
     "preview": "Sembunyikan preview",
-    "sidebar": "Ciutkan sidebar"
+    "sidebar": "Ciutkan sidebar",
+    "password": "Sembunyikan Kata Sandi"
   },
   "import": {
     "collections": "Impor koleksi",
@@ -434,18 +569,30 @@
     "from_file": "Import from File",
     "from_gist": "Impor dari Gist",
     "from_gist_description": "Impor dari Gist URL",
+    "from_gist_import_summary": "Semua fitur Hoppscotch akan diimpor.",
+    "from_hoppscotch_importer_summary": "Semua fitur Hoppscotch akan diimpor.",
     "from_insomnia": "Impor dari Insomnia",
     "from_insomnia_description": "Impor dari Koleksi Insomnia",
+    "from_insomnia_import_summary": "Koleksi dan permintaan akan diimpor.",
     "from_json": "Impor dari Hoppscotch",
     "from_json_description": "Impor dari Hoppscotch berkas koleksi",
     "from_my_collections": "Impor dari Koleksi Saya",
     "from_my_collections_description": "Impor dari Berkas Koleksi Saya",
+    "from_all_collections": "Impor dari Workspace Lain",
+    "from_all_collections_description": "Impor koleksi apa pun dari workspace lain ke workspace saat ini",
     "from_openapi": "Impor dari OpenAPI",
     "from_openapi_description": "Impor dari OpenAPI syarat berkas (YML/JSON)",
+    "from_openapi_import_summary": "Koleksi (dibuat dari tag), permintaan, dan contoh respons akan diimpor.",
     "from_postman": "Impor dari Postman",
     "from_postman_description": "Impor dari Koleksi Postman",
+    "from_postman_import_summary": "Koleksi, permintaan, dan contoh respons akan diimpor.",
+    "import_scripts": "Impor skrip",
+    "import_scripts_description": "Mendukung Postman Collection v2.0/v2.1.",
     "from_url": "Impor dari URL",
     "gist_url": "Masukkan Gist URL",
+    "from_har": "Impor dari HAR",
+    "from_har_description": "Impor dari file HAR",
+    "from_har_import_summary": "Permintaan akan diimpor ke koleksi default.",
     "gql_collections_from_gist_description": "Import GraphQL Collections From Gist",
     "hoppscotch_environment": "Hoppscotch Environment",
     "hoppscotch_environment_description": "Import Hoppscotch Environment JSON file",
@@ -460,7 +607,23 @@
     "title": "Impor",
     "file_size_limit_exceeded_warning_multiple_files": "Chosen files exceed the recommended limit of 10MB. Only the first {files} selected will be imported",
     "file_size_limit_exceeded_warning_single_file": "The currently chosen file exceeds the recommended limit of 10MB. Please select another file.",
-    "success": "Successfully imported"
+    "success": "Successfully imported",
+    "import_summary_collections_title": "Koleksi",
+    "import_summary_requests_title": "Permintaan",
+    "import_summary_responses_title": "Respons",
+    "import_summary_pre_request_scripts_title": "Skrip pra-permintaan",
+    "import_summary_post_request_scripts_title": "Skrip pasca-permintaan",
+    "import_summary_not_supported_by_hoppscotch_import": "Saat ini kami belum mendukung impor {featureLabel} dari sumber ini.",
+    "import_summary_script_found": "skrip ditemukan tetapi tidak diimpor",
+    "import_summary_scripts_found": "skrip ditemukan tetapi tidak diimpor",
+    "import_summary_enable_experimental_sandbox": "Untuk mengimpor skrip Postman, aktifkan 'Experimental scripting sandbox' di pengaturan. Catatan: fitur ini masih eksperimental.",
+    "cors_error_modal": {
+      "title": "Kesalahan CORS Terdeteksi",
+      "description": "Impor gagal karena batasan CORS (Cross-Origin Resource Sharing) dari server.",
+      "explanation": "Ini adalah fitur keamanan yang mencegah halaman web mengirim permintaan ke domain lain. Anda dapat mencoba lagi menggunakan layanan proksi kami untuk melewati batasan ini.",
+      "url_label": "URL yang dicoba",
+      "retry_with_proxy": "Coba lagi dengan Proksi"
+    }
   },
   "inspections": {
     "description": "Inspect possible errors",
@@ -501,7 +664,9 @@
     "confirm": "Mengonfirmasi",
     "customize_request": "Customize Request",
     "edit_request": "Edit Request",
+    "edit_response": "Edit Respons",
     "import_export": "Impor / Ekspor",
+    "response_name": "Nama Respons",
     "share_request": "Share Request"
   },
   "mqtt": {
@@ -535,12 +700,15 @@
     "url": "URL"
   },
   "navigation": {
+    "admin_dashboard": "Dasbor",
     "doc": "Docs",
     "graphql": "GraphQL",
     "profile": "Profil",
     "realtime": "Realtime",
     "rest": "REST",
-    "settings": "Pengaturan"
+    "settings": "Pengaturan",
+    "goto_app": "Buka Aplikasi",
+    "authentication": "Autentikasi"
   },
   "preRequest": {
     "javascript_code": "JavaScript Code",
@@ -561,13 +729,15 @@
     "roles_description": "Roles digunakan untuk mengontrol akses ke koleksi bersama.",
     "updated": "Profil diperbarui",
     "viewer": "Penonton",
-    "viewer_description": "Penonton hanya dapat melihat dan menggunakan requests.."
+    "viewer_description": "Penonton hanya dapat melihat dan menggunakan requests..",
+    "verified_email_sent": "Email verifikasi telah dikirim ke alamat email Anda. Muat ulang halaman setelah memverifikasi email Anda. Anda akan menerima email jika alamat ini tidak terhubung dengan akun lain."
   },
   "remove": {
     "star": "Hapus bintang"
   },
   "request": {
     "added": "Request ditambahkan",
+    "add": "Tambah Permintaan",
     "authorization": "Authorization",
     "body": "Request Body",
     "choose_language": "Pilih bahasa",
@@ -577,8 +747,10 @@
       "structured": "Structured",
       "text": "Text"
     },
+    "show_content_type": "Tampilkan Tipe Konten",
     "different_collection": "Tidak dapat mengubah urutan permintaan dari koleksi yang berbeda",
     "duplicated": "Request duplicated",
+    "rest_in_gql_collection": "Ini adalah permintaan REST. Buka dari workspace REST",
     "duration": "Durasi",
     "enter_curl": "Masukkan cURL",
     "generate_code": "Hasilkan kode",
@@ -591,6 +763,7 @@
     "moved": "Request moved",
     "name": "Request nama",
     "new": "Request baru",
+    "new_gql": "Permintaan GraphQL Baru",
     "order_changed": "Urutan Request Diperbarui",
     "override": "Membatalkan",
     "override_help": "Set <kbd>Content-Type</kbd> in Headers",
@@ -604,6 +777,7 @@
     "rename": "Rename Request",
     "renamed": "Request berganti nama",
     "request_variables": "Request variables",
+    "response_name_exists": "Nama respons sudah ada",
     "run": "Jalankan",
     "save": "Menyimpan",
     "save_as": "Simpan sebagai",
@@ -612,32 +786,51 @@
     "share_description": "Bagikan Hoppscotch dengan teman-teman Anda",
     "share_request": "Share Request",
     "stop": "Stop",
+    "switch_protocol": "Ganti protokol",
     "title": "Request",
+    "try": "Coba",
     "type": "Tipe Request",
     "url": "URL",
     "url_placeholder": "Enter a URL or paste a cURL command",
     "variables": "Variables",
     "view_my_links": "Lihat tautan saya",
+    "generate_name_error": "Gagal membuat nama permintaan.",
     "copy_link": "Salin tautan"
   },
   "response": {
     "audio": "Audio",
     "body": "Response Body",
+    "duplicated": "Respons diduplikasi",
+    "duplicate_name_error": "Respons dengan nama yang sama sudah ada",
     "filter_response_body": "Filter body respons JSON (menggunakan sintaks jq)",
     "headers": "Headers",
+    "request_headers": "Header Permintaan",
     "html": "HTML",
     "image": "Gambar",
     "json": "JSON",
     "pdf": "PDF",
+    "please_save_request": "Simpan permintaan untuk membuat contoh",
     "preview_html": "Pratinjau HTML",
     "raw": "Raw",
+    "renamed": "Nama respons diubah",
+    "same_name_inspector_warning": "Nama respons sudah ada untuk permintaan ini. Jika disimpan, respons yang ada akan ditimpa",
     "size": "Size",
     "status": "Status",
     "time": "Waktu",
     "title": "Response",
     "video": "Video",
     "waiting_for_connection": "Menunggu koneksi",
-    "xml": "XML"
+    "xml": "XML",
+    "generate_data_schema": "Buat Skema Data",
+    "saved": "Respons disimpan",
+    "save_as_example": "Simpan sebagai contoh",
+    "invalid_name": "Berikan nama untuk respons"
+  },
+  "script": {
+    "inheriting": "Mewarisi skrip dari",
+    "inheriting_from_count": "Mewarisi dari {count} koleksi | Mewarisi dari {count} koleksi",
+    "inherited_scripts": "Skrip Warisan",
+    "view_inherited": "Lihat skrip warisan"
   },
   "settings": {
     "accent_color": "Accent color",
@@ -783,7 +976,8 @@
     "code": "Tampilkan code",
     "collection": "Luaskan Panel Collection",
     "more": "Lebih banyak",
-    "sidebar": "Memperluas sidebar"
+    "sidebar": "Memperluas sidebar",
+    "password": "Tampilkan Kata Sandi"
   },
   "socketio": {
     "communication": "Komunikasi",
@@ -950,7 +1144,9 @@
     "history": "Riwayat",
     "mqtt": "MQTT",
     "parameters": "Parameters",
+    "post_request_script": "Skrip Pasca-permintaan",
     "pre_request_script": "Pre-request Script",
+    "scripts": "Skrip",
     "queries": "Queries",
     "query": "Query",
     "schema": "Schema",
@@ -963,7 +1159,10 @@
     "tests": "Tests",
     "types": "Types",
     "variables": "Variables",
-    "websocket": "WebSocket"
+    "websocket": "WebSocket",
+    "all_tests": "Semua Tes",
+    "passed": "Lulus",
+    "failed": "Gagal"
   },
   "team": {
     "already_member": "Anda sudah menjadi anggota tim ini. Hubungi pemilik tim Anda.",
@@ -1031,6 +1230,8 @@
     "not_found": "Environment tidak ditemukan."
   },
   "test": {
+    "requests": "Permintaan",
+    "selection": "Pilihan",
     "failed": "Tes gagal",
     "javascript_code": "JavaScript Code",
     "learn": "Baca dokumentasi",
@@ -1038,7 +1239,15 @@
     "report": "Laporan pengujian",
     "results": "Hasil tes",
     "script": "Script",
-    "snippets": "Snippets"
+    "snippets": "Snippets",
+    "run": "Jalankan",
+    "run_again": "Jalankan lagi",
+    "running": "Menjalankan tes...",
+    "stop": "Hentikan",
+    "new_run": "Eksekusi Baru",
+    "iterations": "Iterasi",
+    "duration": "Durasi",
+    "avg_resp": "Rata-rata Waktu Respons"
   },
   "websocket": {
     "communication": "Komunikasi",

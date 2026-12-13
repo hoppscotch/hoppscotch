@@ -449,7 +449,12 @@ const handleConnectionSuccess = async (message: string): Promise<void> => {
 
 const handleConnectionError = (message: string, serverUrl: string): void => {
   connectionError.value = message || "Connection failed"
-  toast.error(message || "Connection failed")
+  // `handleConnectionStateChange` shows an `error` state's message as a
+  // toast, so this toast is for a failure without that state
+  const state = connectionState.value
+  if (!(isErrorState(state) && state.message === message)) {
+    toast.error(message || "Connection failed")
+  }
 
   if (platform.instance?.onConnectionError) {
     platform.instance.onConnectionError(message, serverUrl)
@@ -695,6 +700,7 @@ const handleConnectionStateChange = (state: ConnectionState): void => {
 
   if (isErrorState(state)) {
     connectionError.value = state.message
+    isConnecting.value = false
     if (previousState !== "error") {
       toast.error(state.message || "Connection error occurred")
     }
@@ -707,12 +713,9 @@ const handleConnectionStateChange = (state: ConnectionState): void => {
       )
     }
   } else if (state.status === "connected") {
+    // `handleConnectionSuccess` toasts a successful connect, and a failed
+    // connect restores a `connected` state for the vendored app
     isConnecting.value = false
-    if (previousState !== "connected") {
-      toast.success(
-        t("instances.connected_state") || "Successfully connected to instance"
-      )
-    }
   } else if (state.status === "idle") {
     isConnecting.value = false
     if (previousState === "connected") {
@@ -773,10 +776,12 @@ const subscribeToCurrentInstance = (): void => {
         const previousInstance = currentInstance.value
         currentInstance.value = instance
 
+        // A pending connect clears the current instance, and a failed one
+        // restores the vendored app, so a toast needs an instance before
         if (
           instance &&
-          (!previousInstance ||
-            previousInstance.serverUrl !== instance.serverUrl)
+          previousInstance &&
+          previousInstance.serverUrl !== instance.serverUrl
         ) {
           toast.success(
             t("instances.instance_changed") ||

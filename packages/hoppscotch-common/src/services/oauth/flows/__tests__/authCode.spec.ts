@@ -23,15 +23,18 @@ vi.mock("~/services/kernel-interceptor.service", () => ({
 import authCodeFlow, { getDefaultAuthCodeOauthFlowParams } from "../authCode"
 
 describe("authCode PKCE code_verifier", () => {
+  let getRandomValuesMock: ReturnType<typeof vi.fn>
+
   beforeEach(() => {
     setLocalConfigMock.mockClear()
+    let callCount = 0
+    getRandomValuesMock = vi.fn((arr: Uint8Array) => {
+      const fillByte = callCount++ === 0 ? 0 : 1
+      arr.fill(fillByte)
+      return arr
+    })
     vi.stubGlobal("crypto", {
-      getRandomValues: (arr: Uint8Array) => {
-        for (let i = 0; i < arr.length; i++) {
-          arr[i] = i % 256
-        }
-        return arr
-      },
+      getRandomValues: getRandomValuesMock,
       subtle: {
         digest: vi.fn().mockResolvedValue(new Uint8Array(32).buffer),
       },
@@ -43,7 +46,7 @@ describe("authCode PKCE code_verifier", () => {
     vi.restoreAllMocks()
   })
 
-  it("generates a 64-char CSPRNG code_verifier without Math.random", async () => {
+  it("generates a fresh 64-char CSPRNG code_verifier without Math.random", async () => {
     const mathRandomSpy = vi.spyOn(Math, "random")
 
     const result = await authCodeFlow.init({
@@ -56,6 +59,7 @@ describe("authCode PKCE code_verifier", () => {
     })
 
     expect(mathRandomSpy).not.toHaveBeenCalled()
+    expect(getRandomValuesMock).toHaveBeenCalledTimes(2)
     expect(E.isRight(result)).toBe(true)
     expect(setLocalConfigMock).toHaveBeenCalledWith(
       "oauth_temp_config",
@@ -64,7 +68,8 @@ describe("authCode PKCE code_verifier", () => {
 
     const stored = setLocalConfigMock.mock.calls[0][1] as string
     const parsed = JSON.parse(stored)
-    expect(parsed.fields.codeVerifier).toHaveLength(64)
-    expect(parsed.fields.codeVerifier).toMatch(/^[A-Za-z0-9]+$/)
+    expect(parsed.fields.state).toBe("A".repeat(64))
+    expect(parsed.fields.codeVerifier).toBe("B".repeat(64))
+    expect(parsed.fields.codeVerifier).not.toBe(parsed.fields.state)
   })
 })

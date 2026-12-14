@@ -63,11 +63,9 @@ export const getOrgColor = (orgName: string): string => {
 export const sanitizeLogoUrl = (url: string | null | undefined): string => {
   if (!url) return ""
 
-  // Browsers ignore control characters (tabs, newlines, etc.) while parsing
-  // URLs, so a disguised scheme like `java\tscript:` collapses to
-  // `javascript:` in the DOM. Strip C0 controls (U+0000-U+001F), DEL (U+007F)
-  // and C1 controls (U+0080-U+009F) before validating so the protocol checks
-  // below can't be bypassed.
+  // Browsers strip ASCII tabs and newlines while parsing URLs. Removing
+  // the remaining C0 controls, DEL and C1 controls is extra hardening
+  // before the protocol check.
   const trimmed = Array.from(url)
     .filter((char) => {
       const code = char.charCodeAt(0)

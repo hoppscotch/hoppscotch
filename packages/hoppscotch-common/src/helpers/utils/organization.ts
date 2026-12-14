@@ -63,7 +63,18 @@ export const getOrgColor = (orgName: string): string => {
 export const sanitizeLogoUrl = (url: string | null | undefined): string => {
   if (!url) return ""
 
-  const trimmed = url.trim()
+  // Browsers strip ASCII tabs and newlines while parsing URLs. Removing
+  // the remaining C0 controls, DEL and C1 controls is extra hardening
+  // before the protocol check.
+  const trimmed = Array.from(url)
+    .filter((char) => {
+      const code = char.charCodeAt(0)
+      // Keep everything except C0 (U+0000-U+001F), DEL (U+007F),
+      // and C1 (U+0080-U+009F) control characters.
+      return code > 0x1f && code !== 0x7f && !(code >= 0x80 && code <= 0x9f)
+    })
+    .join("")
+    .trim()
   if (!trimmed) return ""
 
   // Allow data URLs for file previews

@@ -399,7 +399,12 @@
       "new_domain_name": "Nuevo nombre de dominio",
       "no_cookies_in_domain": "No hay cookies para este dominio",
       "raw_tab": "Sin procesar",
-      "set": "Establecer una cookie"
+      "set": "Establecer una cookie",
+      "invalid_domain": "El dominio contiene caracteres no válidos",
+      "host_only": "HostOnly",
+      "host_only_info": "Se envía al host que la estableció. Los subdominios no la reciben.",
+      "http_only": "HttpOnly",
+      "http_only_info": "No se expone a los scripts de la página. Se sigue enviando en las solicitudes coincidentes."
     }
   },
   "count": {
@@ -560,7 +565,10 @@
       "first_publish_hint": "Tu documentación se publicará como una versión en vivo que se sincroniza automáticamente con tu colección",
       "environment": "Entorno",
       "no_environment": "Sin entorno",
-      "environment_description": "Adjuntar un entorno para resolver variables en la documentación publicada"
+      "environment_description": "Adjuntar un entorno para resolver variables en la documentación publicada",
+      "delete_error": "No se pudo eliminar la documentación publicada",
+      "snapshot_promote_warning": "Activar la sincronización automática reemplazará esta instantánea congelada con el árbol de la colección en vivo. Esta acción no se puede deshacer.",
+      "live_freeze_notice": "La sincronización automática se desactivará y esta versión quedará congelada en el estado actual de la colección."
     },
     "request_opened_in_new_tab": "¡Solicitud abierta en una nueva pestaña!",
     "response": {
@@ -586,7 +594,12 @@
       "no_vars": "No se definieron variables",
       "title": "Variables"
     },
-    "yes": "Sí"
+    "yes": "Sí",
+    "copy_to_clipboard": "Copiar al portapapeles",
+    "no_write_access": "No tienes permisos de escritura para esta documentación",
+    "query": {
+      "title": "Consulta"
+    }
   },
   "empty": {
     "activity_logs": "No se encontraron registros de actividad",
@@ -766,7 +779,16 @@
     "secret_gist_success": "Exportado con éxito como Gist secreto",
     "require_github": "Iniciar sesión con GitHub para crear un Gist secreto",
     "title": "Exportar",
-    "success": "Exportado con éxito"
+    "success": "Exportado con éxito",
+    "as_openapi": "Exportar como OpenAPI",
+    "as_yaml": "Exportar como YAML",
+    "choose_format": "Elegir formato de exportación",
+    "collection": "Exportar colección",
+    "collections": "Exportar colecciones",
+    "format_hoppscotch": "Exportar como JSON de Hoppscotch",
+    "format_openapi_json": "Exportar como OpenAPI 3.1 (JSON)",
+    "format_openapi_yaml": "Exportar como OpenAPI 3.1 (YAML)",
+    "openapi_lossy_summary": "La exportación a OpenAPI omite scripts, credenciales de autenticación, elementos inactivos, rutas duplicadas y códigos de estado de respuesta duplicados."
   },
   "file_upload": {
     "choose_file": "Elegir archivo",
@@ -823,7 +845,13 @@
     "subscriptions": "Suscripciones",
     "switch_connection": "Cambiar conexión",
     "url_placeholder": "Introduce una URL de punto final de GraphQL",
-    "query": "Query"
+    "query": "Query",
+    "connection_error_introspection_disabled": "La introspección está deshabilitada en este servidor.",
+    "connection_error_invalid_json": "La respuesta de introspección no es un JSON válido; es posible que el punto final no sea un servidor GraphQL.",
+    "operation_error": "Algo salió mal al ejecutar la operación",
+    "subscription_log": "Registro de suscripción",
+    "subscribing": "Conectando al punto final de suscripción…",
+    "waiting_for_events": "Suscrito. Esperando eventos…"
   },
   "graphql_collections": {
     "title": "Colecciones de GraphQL"
@@ -849,7 +877,8 @@
     "pre_request_script": "Los scripts previos a la solicitud están escritos en JavaScript y se ejecutan antes de que se envíe la solicitud.",
     "script_fail": "Parece que hay un problema técnico en el script de solicitud previa. Comprueba el error a continuación y corrige el script en consecuencia.",
     "post_request_script_fail": "Parece que hay un error con el script posterior a la solicitud. Por favor, corrige los errores y vuelve a ejecutar el script.",
-    "post_request_script": "Escribir un script de prueba para automatizar la depuración."
+    "post_request_script": "Escribir un script de prueba para automatizar la depuración.",
+    "collection_properties_scripts": "Estos scripts se ejecutarán para cada solicitud de esta colección. Los scripts previos a la solicitud se ejecutan antes de la solicitud y los scripts de prueba después de la respuesta."
   },
   "hide": {
     "collection": "Colapsar el panel de colecciones",
@@ -1225,7 +1254,11 @@
     "url_placeholder": "Introduce una URL o pega un comando cURL",
     "variables": "Variables",
     "view_my_links": "Ver mis enlaces",
-    "generate_name_error": "Error al generar el nombre de la solicitud."
+    "generate_name_error": "Error al generar el nombre de la solicitud.",
+    "rest_in_gql_collection": "Esta es una solicitud REST; ábrela desde el espacio de trabajo REST",
+    "new_gql": "Nueva solicitud GraphQL",
+    "switch_protocol": "Cambiar protocolo",
+    "try": "Probar"
   },
   "response": {
     "audio": "Audio",
@@ -1254,7 +1287,14 @@
     "generate_data_schema": "Generar esquema de datos",
     "data_schema": "Esquema de datos",
     "saved": "Respuesta guardada",
-    "invalid_name": "Por favor proporciona un nombre para la respuesta"
+    "invalid_name": "Por favor proporciona un nombre para la respuesta",
+    "save_as_example": "Guardar como ejemplo"
+  },
+  "script": {
+    "inheriting": "Heredando scripts de",
+    "inheriting_from_count": "Heredando de {count} colección | Heredando de {count} colecciones",
+    "inherited_scripts": "Scripts heredados",
+    "view_inherited": "Ver scripts heredados"
   },
   "settings": {
     "accent_color": "Color de acentuación",
@@ -1369,7 +1409,44 @@
     "ca_certificates": "Certificados CA",
     "ca_certificates_support": "Hoppscotch admite archivos .crt, .cer o .pem que contengan uno o más certificados.",
     "proxy_capabilities": "El Agente de Hoppscotch y la aplicación de escritorio admiten proxies HTTP/HTTPS/SOCKS con soporte para NTLM y autenticación básica.",
-    "proxy_auth": "También puedes incluir el nombre de usuario y la contraseña en la URL."
+    "proxy_auth": "También puedes incluir el nombre de usuario y la contraseña en la URL.",
+    "desktop": "Escritorio",
+    "desktop_connection": "Conexión",
+    "desktop_description": "Actualiza el comportamiento, los tiempos de espera de conexión, el manejo del teclado y las preferencias de visualización de la aplicación de escritorio de Hoppscotch.",
+    "desktop_display": "Pantalla",
+    "desktop_keyboard": "Teclado",
+    "desktop_keyboard_strategy_label": "Coincidir atajos por letra escrita o posición física",
+    "desktop_keyboard_strategy_description": "En distribuciones que no son QWERTY, la misma letra puede provenir de teclas físicas distintas. El valor predeterminado funciona para la mayoría de las distribuciones; cambia de opción si los atajos no se activan como esperas en la tuya.",
+    "desktop_keyboard_strategy_hybrid": "Inteligente (recomendado)",
+    "desktop_keyboard_strategy_hybrid_description": "Usa la letra escrita para caracteres latinos y recurre a la posición física de la tecla para distribuciones no latinas (cirílico, CJK).",
+    "desktop_keyboard_strategy_key": "Letra escrita",
+    "desktop_keyboard_strategy_key_description": "Usa siempre la letra escrita. Elige esta opción si los atajos no funcionan como esperas en tu distribución.",
+    "desktop_keyboard_strategy_code": "Posición física de la tecla",
+    "desktop_keyboard_strategy_code_description": "Usa siempre la posición física US-QWERTY. Elige esta opción si tienes memoria muscular de QWERTY en una distribución no latina.",
+    "desktop_updates": "Actualizaciones",
+    "disable_update_checks": "Desactivar comprobaciones automáticas de actualizaciones",
+    "disable_update_checks_description": "Omite la comprobación de actualizaciones al iniciar la aplicación. Usa el botón superior para comprobar bajo demanda.",
+    "connection_timeout": "Tiempo de espera de conexión",
+    "connection_timeout_description": "Cuánto tiempo esperar a que tu instancia responda. La descarga de una instancia permite diez veces este límite. Reinicia la aplicación para que el cambio se aplique a la descarga.",
+    "connection_timeout_seconds": "{seconds} segundos",
+    "connection_timeout_seconds_default": "{seconds} segundos (predeterminado)",
+    "zoom_level": "Nivel de zoom",
+    "zoom_level_description": "Escala toda la interfaz. Los valores más altos hacen que el texto y los controles sean más grandes en pantallas de alta resolución.",
+    "zoom_level_100": "100%",
+    "zoom_level_110": "110%",
+    "zoom_level_125": "125%",
+    "zoom_level_150": "150%",
+    "proxy_url_invalid": "La URL del proxy debe comenzar con http(s):// y no contener espacios",
+    "enable_gql_in_rest_workspace": "Habilitar espacio de trabajo GraphQL unificado",
+    "update_check_description": "Comprueba manualmente si hay una nueva versión e instálala. Funciona independientemente del interruptor de abajo.",
+    "update_check_now": "Buscar actualizaciones",
+    "update_checking": "Comprobando…",
+    "update_download_version": "Descargar v{version}",
+    "update_downloading": "Descargando…",
+    "update_downloading_percent": "Descargando {percent}%",
+    "update_installing": "Instalando…",
+    "update_restart_now": "Reiniciar para aplicar la actualización",
+    "update_up_to_date": "Actualizado"
   },
   "shared_requests": {
     "button": "Botón",
@@ -1413,7 +1490,8 @@
     "request": "Solicitud",
     "show_more": "Mostrar más",
     "title": "Solicitudes compartidas",
-    "url": "URL"
+    "url": "URL",
+    "auth_warning": "Esta solicitud contiene credenciales de autenticación. Cualquier persona con el enlace compartido podrá leerlas, incluidos tokens, contraseñas y claves API."
   },
   "shortcut": {
     "general": {
@@ -1481,7 +1559,8 @@
       "first_tab": "Cambiar a la primera pestaña",
       "last_tab": "Cambiar a la última pestaña",
       "mru_switch": "Cambiar a pestaña reciente (MRU)",
-      "mru_switch_reverse": "Cambiar a pestaña reciente anterior (MRU)"
+      "mru_switch_reverse": "Cambiar a pestaña reciente anterior (MRU)",
+      "switch_protocol": "Cambiar pestaña entre REST y GraphQL"
     },
     "theme": {
       "black": "Cambiar el tema al modo negro",
@@ -1580,7 +1659,9 @@
       "switch_to_last": "Cambiar a la última pestaña",
       "mru_switch": "Cambiar a pestaña reciente",
       "mru_switch_reverse": "Cambiar a pestaña reciente anterior",
-      "title": "Pestañas"
+      "title": "Pestañas",
+      "switch_to_graphql": "Cambiar pestaña a GraphQL",
+      "switch_to_rest": "Cambiar pestaña a REST"
     },
     "workspace": {
       "delete": "Borrar el espacio de trabajo actual",
@@ -1796,7 +1877,8 @@
     "websocket": "WebSocket",
     "all_tests": "Todas las pruebas",
     "passed": "Aprobadas",
-    "failed": "Fallidas"
+    "failed": "Fallidas",
+    "scripts": "Scripts"
   },
   "team": {
     "activity_logs": "Registros de actividad",
@@ -1823,10 +1905,10 @@
     "invite": "Invitar",
     "invite_more": "Invitar a más",
     "invite_tooltip": "Invitar a personas a este espacio de trabajo",
-    "invited_to_team": "{owner} te ha invitado al espacio de trabajo {team}",
+    "invited_to_team": "{owner} te ha invitado al espacio de trabajo {workspace}",
     "join": "Invitación aceptada",
-    "join_team": "Entrar al espacio de trabajo {team}",
-    "joined_team": "Has entrado al espacio de trabajo {team}",
+    "join_team": "Entrar al espacio de trabajo {workspace}",
+    "joined_team": "Has entrado al espacio de trabajo {workspace}",
     "joined_team_description": "Ahora eres miembro de este espacio de trabajo",
     "left": "Saliste del espacio de trabajo",
     "login_to_continue": "Iniciar sesión para continuar",
@@ -1863,7 +1945,9 @@
     "copy_invite_link": "Copiar enlace de invitación",
     "search_title": "Solicitudes del espacio de trabajo",
     "user_not_found": "Usuario no encontrado en la instancia.",
-    "invite_members": "Invitar miembros"
+    "invite_members": "Invitar miembros",
+    "legacy_workspace_blocked": "Los espacios de trabajo compartidos ahora viven en organizaciones. Crea una organización para seguir trabajando en este espacio de trabajo.",
+    "migration_in_progress": "Este espacio de trabajo se está moviendo a una organización. Inténtalo de nuevo más tarde."
   },
   "team_environment": {
     "deleted": "Entorno eliminado",
@@ -1887,7 +1971,8 @@
     "new_run": "Nueva ejecución",
     "iterations": "Iteraciones",
     "duration": "Duración",
-    "avg_resp": "Tiempo de respuesta prom."
+    "avg_resp": "Tiempo de respuesta prom.",
+    "running": "Ejecutando pruebas..."
   },
   "websocket": {
     "communication": "Comunicación",
@@ -1957,7 +2042,41 @@
     "cli_command_generation_description_sh_with_server_url_placeholder": "Copia el siguiente comando y ejecútalo desde la CLI. Por favor, especifica un token de acceso personal y la URL del servidor de instancias SH.",
     "run_collection": "Ejecutar colección",
     "no_passed_tests": "Ninguna prueba aprobada",
-    "no_failed_tests": "Ninguna prueba fallida"
+    "no_failed_tests": "Ninguna prueba fallida",
+    "iterations": "Iteraciones",
+    "time": "vez",
+    "times": "veces",
+    "invalid_iterations": "Las iteraciones deben ser al menos 1",
+    "data_feed": "Fuente de datos",
+    "data_feed_help": "Importa un archivo CSV o JSON para ejecutar una iteración por fila.",
+    "select_data_file": "Seleccionar archivo CSV / JSON",
+    "data_preview": "Vista previa de datos",
+    "dataset_row": "{count} fila",
+    "dataset_rows": "{count} filas",
+    "dataset_preview_truncated": "Mostrando las primeras {count} filas del conjunto de datos.",
+    "dataset_iterations_info": "El conjunto de datos contiene {rows} filas; ejecutando {total} iteraciones según tu configuración.",
+    "iterations_locked_to_dataset": "Las iteraciones coinciden con el número de filas del conjunto de datos. Elimina el archivo de datos para configurarlo manualmente.",
+    "jump_to_iteration": "Ir a la iteración",
+    "previous_iteration": "Iteración anterior",
+    "next_iteration": "Siguiente iteración",
+    "invalid_data_file": "Archivo de datos no válido",
+    "empty_data_file": "El archivo de datos está vacío",
+    "data_file_size_limit_exceeded": "El archivo de datos supera el límite de {sizeLimit} MB",
+    "collection_load_failed": "No se pudo cargar esta colección.",
+    "filter_requests": "Filtrar solicitudes",
+    "no_requests_match_filter": "Ninguna solicitud coincide con el filtro",
+    "selection_reset": "La colección ha cambiado, por lo que se ejecutarán todas las solicitudes.",
+    "selection_partially_reset": "Algunas solicitudes seleccionadas ya no existen y se eliminaron de la selección.",
+    "remove_file": "Eliminar archivo",
+    "run_sequence": "Secuencia de ejecución",
+    "reset_run_order": "Restablecer",
+    "export_results": "Exportar resultados",
+    "select_all": "Seleccionar todo",
+    "deselect_all": "Deseleccionar todo",
+    "selected_requests_count": "{selected} de {total} seleccionadas",
+    "no_requests_selected": "Selecciona al menos una solicitud para ejecutar",
+    "iteration": "Iteración {count}",
+    "results_not_restored": "Los resultados de ejecución no se conservan tras recargar. Ejecuta la colección de nuevo para verlos."
   },
   "ai_experiments": {
     "generate_request_name": "Generar nombre de solicitud con AI",
@@ -1975,7 +2094,66 @@
     "generate_or_modify_prerequest_input_placeholder": "Ingresa un prompt para generar o modificar el script de pre-solicitud",
     "generate_or_modify_post_request_script_input_placeholder": "Ingresa un prompt para generar o modificar el script de post-solicitud",
     "modify_post_request_script_error": "No se pudo modificar el script de post-solicitud",
-    "modify_prerequest_error": "No se pudo modificar el script de pre-solicitud"
+    "modify_prerequest_error": "No se pudo modificar el script de pre-solicitud",
+    "confirm_delete_collection": "¿Eliminar \"{name}\" y todo su contenido de {workspace}?",
+    "confirm_delete_mock_server": "¿Eliminar el servidor mock \"{name}\" de {workspace}?",
+    "confirm_run": "¿Ejecutar \"{name}\"? El asistente la dirigió a {hosts}.",
+    "confirm_publish_docs": "¿Publicar la documentación de \"{name}\" ({version}) públicamente?",
+    "confirm_publish_docs_env": "¿Publicar la documentación de \"{name}\" ({version}) con \"{environment}\"? Sus valores serán públicos.",
+    "confirm_unpublish_docs": "¿Despublicar la documentación de \"{name}\" ({version})? Su enlace dejará de funcionar.",
+    "confirm_public_mock_server": "¿Hacer público el servidor mock \"{name}\"? Cualquier persona con su URL podrá llamarlo.",
+    "confirm_save": "¿Guardar en \"{name}\" en {workspace}? El asistente la dirigió a {hosts}.",
+    "script_unknown_host": "una dirección que su script construye en tiempo de ejecución",
+    "team_workspace": "un espacio de trabajo de equipo",
+    "chat": {
+      "title": "Asistente de IA",
+      "placeholder": "Pregunta lo que quieras o escribe / para habilidades",
+      "context": "Contexto",
+      "no_context": "Abre una solicitud para agregar contexto",
+      "empty_title": "¿En qué puedo ayudarte?",
+      "empty_subtitle": "Puedo leer y editar tu solicitud actual, ejecutarla y responder preguntas usando tu respuesta y tu entorno.",
+      "clear": "Limpiar chat",
+      "collapse": "Contraer panel",
+      "thinking": "Pensando…",
+      "thought_for": "Pensó durante {duration}",
+      "send": "Enviar",
+      "stop": "Detener",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "suggestions": "Sugerencias",
+      "suggestion_add_header": "Agregar un encabezado Authorization",
+      "suggestion_write_tests": "Escribir pruebas para la respuesta",
+      "suggestion_explain": "Explicar esta solicitud",
+      "suggestion_run": "Ejecutar la solicitud",
+      "suggestion_explain_response": "Explicar la respuesta",
+      "suggestion_save": "Guardar la solicitud",
+      "suggestion_use_env": "Usar las variables de entorno en esta solicitud",
+      "step_done": "Listo",
+      "step_warning": "Advertencia",
+      "step_error": "Error",
+      "step_running": "En progreso",
+      "model": "Modelo",
+      "model_picker": "Elegir el modelo",
+      "no_models_title": "No hay ningún modelo de IA configurado",
+      "no_models_subtitle": "Un administrador debe agregar un proveedor en el panel de administración antes de que el asistente pueda responder.",
+      "skills": "Habilidades",
+      "skill_custom": "Personalizada",
+      "skills_empty": "Ninguna habilidad coincide con eso",
+      "errors": {
+        "unauthorized": "Tu sesión ha expirado. Inicia sesión y vuelve a enviar.",
+        "rate_limited": "Demasiadas solicitudes. Espera un momento y vuelve a intentarlo.",
+        "input_too_large": "Este chat es demasiado largo. Límpialo y vuelve a intentarlo.",
+        "invalid_input": "El servicio de IA rechazó este chat. Límpialo y vuelve a intentarlo.",
+        "model_unavailable": "Ese modelo ya no está disponible. Elige otro y vuelve a enviar.",
+        "chat_disabled": "El asistente está desactivado en este servidor. Consulta a tu administrador.",
+        "provider_misconfigured": "El proveedor de IA rechazó la configuración de este servidor. Consulta a tu administrador.",
+        "provider_timeout": "El servicio de IA tardó demasiado en responder. Inténtalo de nuevo.",
+        "network": "No se pudo contactar con el servidor. Comprueba tu conexión.",
+        "unable_to_parse_response": "El servicio de IA envió una respuesta inesperada. Inténtalo de nuevo.",
+        "cannot_run_chat": "El servicio de IA no pudo responder. Inténtalo de nuevo.",
+        "aborted": "Detenido."
+      }
+    }
   },
   "configs": {
     "auth_providers": {

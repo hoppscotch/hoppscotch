@@ -33,6 +33,7 @@ import { toFormData } from "../functional/formData"
 import { tupleWithSameKeysToRecord } from "../functional/record"
 import { getDefaultRESTRequest } from "../rest/default"
 import { isJSONContentType } from "./contenttypes"
+import { normalizeMultipartFraming } from "./multipart"
 
 export interface EffectiveHoppRESTRequest extends HoppRESTRequest {
   /**
@@ -475,12 +476,24 @@ export async function getEffectiveRESTRequest(
     }))
   )
 
-  const effectiveFinalBody = getFinalBodyFromRequest(
+  let effectiveFinalBody = getFinalBodyFromRequest(
     request,
     environment.variables,
     showKeyIfSecret,
     keepMissingBodyVars
   )
+
+  if (typeof effectiveFinalBody === "string") {
+    const contentType = effectiveFinalHeaders.find(
+      (header) => header.key.toLowerCase() === "content-type"
+    )?.value
+    if (contentType) {
+      effectiveFinalBody = normalizeMultipartFraming(
+        effectiveFinalBody,
+        contentType
+      )
+    }
+  }
 
   return {
     ...request,

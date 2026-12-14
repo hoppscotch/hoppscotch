@@ -73,6 +73,31 @@ describe("stripComments", () => {
     });
   });
 
+  describe("keeps number literals as written", () => {
+    test("keeps trailing zeros in decimal numbers", () => {
+      const input =
+        '{"latitude": 31.117385000000, "longitude": 121.380577000000}';
+      expect(stripComments(input)).toBe(
+        '{"latitude":31.117385000000,"longitude":121.380577000000}'
+      );
+    });
+
+    test("keeps integers larger than Number.MAX_SAFE_INTEGER", () => {
+      const input = '{"id": 12345678901234567890}';
+      expect(stripComments(input)).toBe('{"id":12345678901234567890}');
+    });
+
+    test("keeps exponent and negative number literals as written", () => {
+      const input = "[1.0E+2, -0.50, 1e-7]";
+      expect(stripComments(input)).toBe("[1.0E+2,-0.50,1e-7]");
+    });
+
+    test("sends malformed number literals as written instead of repairing them", () => {
+      expect(stripComments('{"a": 1.}')).toBe('{"a":1.}');
+      expect(stripComments('{"a": 1e}')).toBe('{"a":1e}');
+    });
+  });
+
   describe("handles edge cases", () => {
     test("returns empty string unchanged", () => {
       const input = "";

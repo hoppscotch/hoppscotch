@@ -1,11 +1,17 @@
 import { Cookie, HoppRESTRequest } from "@hoppscotch/data"
 import { CageModuleCtx, defineSandboxFn } from "faraday-cage/modules"
 
-import { TestResult, BaseInputs, SandboxValue } from "~/types"
+import {
+  TestResult,
+  BaseInputs,
+  SandboxValue,
+  EnvironmentVariable,
+} from "~/types"
 import {
   getSharedCookieMethods,
   getSharedEnvMethods,
   getSharedRequestProps,
+  requestVariablesToEnvVariables,
 } from "~/utils/shared"
 import { UNDEFINED_MARKER, NULL_MARKER } from "~/constants/sandbox-markers"
 import { createHoppNamespaceMethods } from "../namespaces/hopp-namespace"
@@ -23,6 +29,10 @@ type BaseInputsConfig = {
   request: HoppRESTRequest
   cookies: Cookie[] | null
   getUpdatedRequest?: () => HoppRESTRequest
+  /**
+   * Request/collection variables used only for `<<var>>` template resolution.
+   */
+  scopedVariables?: EnvironmentVariable[]
 }
 
 /**
@@ -32,12 +42,43 @@ export const createBaseInputs = (
   ctx: CageModuleCtx,
   config: BaseInputsConfig
 ): BaseInputs => {
+  // Pre-request scripts resolve templates the way the outgoing request does, so
+  // request variables are read from the live request: a script that sets one
+  // sees its own value, and a key the script clears stops masking the collection
+  // or environment entry behind it. The snapshot list holds one entry per
+  // request variable ahead of the collection entries, so exactly those request
+  // entries are dropped here; a collection variable that shares a key stays and
+  // becomes the fallback. Post-request scripts keep the caller's list untouched.
+  const getScopedVariables = () => {
+    if (!config.getUpdatedRequest) return config.scopedVariables ?? []
+
+    const liveRequest = config.getUpdatedRequest()
+    const staleRequestKeys = new Map<string, number>()
+    for (const { key } of requestVariablesToEnvVariables(
+      config.request.requestVariables
+    )) {
+      staleRequestKeys.set(key, (staleRequestKeys.get(key) ?? 0) + 1)
+    }
+
+    const inherited = (config.scopedVariables ?? []).filter(({ key }) => {
+      const left = staleRequestKeys.get(key) ?? 0
+      if (left === 0) return true
+      staleRequestKeys.set(key, left - 1)
+      return false
+    })
+
+    return [
+      ...requestVariablesToEnvVariables(liveRequest.requestVariables),
+      ...inherited,
+    ]
+  }
+
   // Get environment methods - Applicable to both hopp and pw namespaces
   const {
     methods: envMethods,
     pmSetAny,
     updatedEnvs,
-  } = getSharedEnvMethods(config.envs, true)
+  } = getSharedEnvMethods(config.envs, true, getScopedVariables)
 
   const { methods: cookieMethods, getUpdatedCookies } = getSharedCookieMethods(
     config.cookies

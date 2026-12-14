@@ -73,16 +73,24 @@ export const preRequestScriptRunner = (
   );
 
   // Request and collection variables outrank environments when a script
-  // resolves `<<var>>` templates. getResolvedVariables applies the same
-  // precedence the request itself uses: an empty request variable is dropped,
-  // while a collection variable keeps masking the environment entry even when
-  // its value is empty. Used for resolution only, so nothing is persisted into
-  // the environment.
-  const scopedVariables: EnvironmentVariable[] = getResolvedVariables(
-    request.requestVariables,
-    [],
-    collectionVariables ?? []
-  );
+  // resolves `<<var>>` templates. Request entries come first, and a collection
+  // entry keeps its own slot even when a request variable shares the key: the
+  // sandbox reads the live request variables and drops the snapshot request
+  // entry once a script clears it, so the collection value has to still sit
+  // behind it for the fallback to match the request. Used for resolution only,
+  // so nothing is persisted into the environment.
+  const scopedVariables: EnvironmentVariable[] = [
+    ...getResolvedVariables(request.requestVariables, []),
+    ...(collectionVariables ?? []).map(
+      ({ key, initialValue, currentValue, secret }) => ({
+        key,
+        initialValue,
+        currentValue:
+          currentValue && currentValue !== "" ? currentValue : initialValue,
+        secret,
+      })
+    ),
+  ];
 
   return pipe(
     TE.of(request),

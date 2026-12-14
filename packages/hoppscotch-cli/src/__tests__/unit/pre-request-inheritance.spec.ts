@@ -173,6 +173,7 @@ describe("preRequestScriptRunner - inheritance", () => {
   test("Script template resolution uses the same request and collection variables as the request", async () => {
     const request = makeRESTRequest({
       ...SAMPLE_REQUEST,
+      endpoint: "<<REQUEST_BASE>>/after-clear",
       preRequestScript: `
         pw.env.set("REQUEST_SCOPED", pw.env.resolve("<<REQUEST_BASE>>/users"));
         pw.env.set(
@@ -270,6 +271,12 @@ describe("preRequestScriptRunner - inheritance", () => {
           secret: false,
         },
         {
+          key: "REQUEST_BASE",
+          initialValue: "https://collection-base.example.com",
+          currentValue: "https://collection-base.example.com",
+          secret: false,
+        },
+        {
           key: "EMPTY_COLLECTION_KEY",
           initialValue: "",
           currentValue: "",
@@ -319,9 +326,14 @@ describe("preRequestScriptRunner - inheritance", () => {
       );
       // A request variable set by the script is visible to later resolutions.
       expect(envValue("LATE_SCOPED")).toBe("https://late.example.com/late");
-      // Clearing it removes the mask, so the environment entry applies again.
+      // Clearing it drops the request value, so resolution falls back to the
+      // collection entry before the environment, which is what the request
+      // sent with these variables resolves to.
       expect(envValue("CLEARED_REQUEST_FALLS_THROUGH")).toBe(
-        "https://environment-base.example.com/after-clear"
+        "https://collection-base.example.com/after-clear"
+      );
+      expect(result.right.effectiveRequest.effectiveFinalURL).toBe(
+        "https://collection-base.example.com/after-clear"
       );
     }
   });

@@ -44,26 +44,32 @@ export const createBaseInputs = (
 ): BaseInputs => {
   // Pre-request scripts resolve templates the way the outgoing request does, so
   // request variables are read from the live request: a script that sets one
-  // sees its own value, and a key the script clears stops masking the
-  // environment entry. Only entries that came from the original request
-  // variables are replaced, so a collection variable that shares a key with an
-  // inactive request variable is kept. Post-request scripts keep the caller's
-  // list untouched.
+  // sees its own value, and a key the script clears stops masking the collection
+  // or environment entry behind it. The snapshot list holds one entry per
+  // request variable ahead of the collection entries, so exactly those request
+  // entries are dropped here; a collection variable that shares a key stays and
+  // becomes the fallback. Post-request scripts keep the caller's list untouched.
   const getScopedVariables = () => {
     if (!config.getUpdatedRequest) return config.scopedVariables ?? []
 
     const liveRequest = config.getUpdatedRequest()
-    const snapshotKeys = new Set(
-      requestVariablesToEnvVariables(config.request.requestVariables).map(
-        ({ key }) => key
-      )
-    )
+    const staleRequestKeys = new Map<string, number>()
+    for (const { key } of requestVariablesToEnvVariables(
+      config.request.requestVariables
+    )) {
+      staleRequestKeys.set(key, (staleRequestKeys.get(key) ?? 0) + 1)
+    }
+
+    const inherited = (config.scopedVariables ?? []).filter(({ key }) => {
+      const left = staleRequestKeys.get(key) ?? 0
+      if (left === 0) return true
+      staleRequestKeys.set(key, left - 1)
+      return false
+    })
 
     return [
       ...requestVariablesToEnvVariables(liveRequest.requestVariables),
-      ...(config.scopedVariables ?? []).filter(
-        ({ key }) => !snapshotKeys.has(key)
-      ),
+      ...inherited,
     ]
   }
 

@@ -30,6 +30,11 @@ describe("stripComments", () => {
     expect(stripComments(`[1.0E+2, -0.50, 1e-7]`)).toBe(`[1.0E+2,-0.50,1e-7]`)
   })
 
+  test("sends malformed number literals as written instead of repairing them", () => {
+    expect(stripComments(`{"a": 1.}`)).toBe(`{"a":1.}`)
+    expect(stripComments(`{"a": 1e}`)).toBe(`{"a":1e}`)
+  })
+
   test("returns the input unchanged when it can't be parsed", () => {
     expect(stripComments(`not json`)).toBe(`not json`)
   })

@@ -219,20 +219,33 @@ describe("hopp.cookies", () => {
   test("hopp.cookies.set should keep a same-named cookie on another domain", () => {
     const otherDomain = { ...baseCookies[0], domain: "other.example.org" }
     const updated = { ...baseCookies[0], value: "updated123" }
-    return expect(
-      runPreRequestScript(
-        `hopp.cookies.set("example.com", ${JSON.stringify(updated)})`,
-        {
-          envs: { global: [], selected: [] },
-          request: defaultRequest,
-          cookies: [...baseCookies, otherDomain],
-        }
+
+    return runPreRequestScript(
+      `hopp.cookies.set("example.com", ${JSON.stringify(updated)})`,
+      {
+        envs: { global: [], selected: [] },
+        request: defaultRequest,
+        cookies: [...baseCookies, otherDomain],
+      }
+    ).then((result) => {
+      expect(result).toEqualRight(
+        expect.objectContaining({
+          updatedCookies: expect.arrayContaining([baseCookies[1], otherDomain, updated]),
+        })
       )
-    ).resolves.toEqualRight(
-      expect.objectContaining({
-        updatedCookies: [baseCookies[1], otherDomain, updated],
-      })
-    )
+
+      const right = (result as any).right
+      expect(right.updatedCookies).toHaveLength(3)
+      expect(right.updatedCookies).toEqual(
+        expect.not.arrayContaining([
+          expect.objectContaining({
+            domain: baseCookies[0].domain,
+            name: baseCookies[0].name,
+            value: baseCookies[0].value,
+          }),
+        ])
+      )
+    })
   })
 
   test("hopp.cookies.delete should remove a specific cookie", () => {

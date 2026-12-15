@@ -792,6 +792,161 @@ describe.each(["REST", "GQL"] as const)(
       }
     )
 
+    it.each(["save", "move"] as const)(
+      "retries a failed move on the next %s",
+      async (retry) => {
+        store.value.state.push(
+          { id: "second", folders: [], requests: [], name: "Second" } as any,
+          { id: "third", folders: [], requests: [], name: "Third" } as any
+        )
+        let respond!: (value: any) => void
+        vi.mocked(create).mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              respond = resolve
+            }) as any
+        )
+        const update =
+          type === "REST" ? api.editUserRequest : api.editGQLUserRequest
+        vi.mocked(update).mockResolvedValue(E.right({}) as any)
+        vi.mocked(api.moveUserRequest)
+          .mockResolvedValue(E.right({}) as any)
+          .mockResolvedValueOnce(E.left({ error: "move failed" }) as any)
+        const edit = type === "REST" ? editRESTRequest : editGraphqlRequest
+        const move = type === "REST" ? moveRESTRequest : moveGraphqlRequest
+        const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+        syncEnabled = true
+        save("0", makeRequest() as any)
+        await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+        move("0", 0, "1")
+        edit("1", 0, {
+          ...store.value.state[1].requests[0],
+          name: "Queued edit",
+        } as any)
+        await flush()
+        respond(
+          E.right({
+            [type === "REST"
+              ? "createRESTUserRequest"
+              : "createGQLUserRequest"]: { id: "server" },
+          })
+        )
+        await flush()
+
+        expect(api.moveUserRequest).toHaveBeenCalledTimes(1)
+        expect(vi.mocked(update).mock.calls.map((call) => call[1])).toEqual([
+          "Queued edit",
+        ])
+
+        if (retry === "save") {
+          edit("1", 0, {
+            ...store.value.state[1].requests[0],
+            name: "Saved again",
+          } as any)
+        } else {
+          move("1", 0, "2")
+        }
+        await flush()
+
+        expect(create).toHaveBeenCalledTimes(1)
+        expect(vi.mocked(api.moveUserRequest).mock.calls).toEqual([
+          ["collection", "second", "server"],
+          ["collection", retry === "save" ? "second" : "third", "server"],
+        ])
+        if (retry === "save") {
+          expect(vi.mocked(update).mock.calls.at(-1)![1]).toBe("Saved again")
+        }
+      }
+    )
+
+    it.each([true, false])(
+      "keeps a moved request separate from one sharing its reference, subscription first=%s",
+      async (subscriptionFirst) => {
+        store.value.state.push({
+          id: "destination",
+          folders: [],
+          requests: [],
+          name: "Destination",
+        } as any)
+        const responses: Array<(value: any) => void> = []
+        vi.mocked(create).mockImplementation(
+          () => new Promise((resolve) => responses.push(resolve)) as any
+        )
+        const update =
+          type === "REST" ? api.editUserRequest : api.editGQLUserRequest
+        vi.mocked(update).mockResolvedValue(E.right({}) as any)
+        vi.mocked(api.moveUserRequest).mockResolvedValue(E.right({}) as any)
+        const edit = type === "REST" ? editRESTRequest : editGraphqlRequest
+        const move = type === "REST" ? moveRESTRequest : moveGraphqlRequest
+        const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+        syncEnabled = true
+        save("0", { ...makeRequest(), _ref_id: "shared", name: "Moved" } as any)
+        save("1", { ...makeRequest(), _ref_id: "shared", name: "Other" } as any)
+        await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(2))
+        const wires = vi.mocked(create).mock.calls.map((call) => call[1])
+
+        move("0", 0, "1")
+        await flush()
+        edit("1", 0, {
+          ...store.value.state[1].requests[0],
+          name: "Other edited",
+        } as any)
+        edit("1", 1, {
+          ...store.value.state[1].requests[1],
+          name: "Moved edited",
+        } as any)
+        await flush()
+
+        const emit = () =>
+          wires.forEach((request, index) =>
+            events.next(
+              E.right({
+                userRequestCreated: {
+                  id: `server-${index}`,
+                  collectionID: index === 0 ? "collection" : "destination",
+                  type,
+                  request,
+                },
+              })
+            )
+          )
+        if (subscriptionFirst) emit()
+        responses.forEach((resolve, index) =>
+          resolve(
+            E.right({
+              [type === "REST"
+                ? "createRESTUserRequest"
+                : "createGQLUserRequest"]: { id: `server-${index}` },
+            })
+          )
+        )
+        await flush()
+        if (!subscriptionFirst) emit()
+        await flush()
+
+        expect(create).toHaveBeenCalledTimes(2)
+        expect(vi.mocked(api.moveUserRequest).mock.calls).toEqual([
+          ["collection", "destination", "server-0"],
+        ])
+        expect(
+          vi
+            .mocked(update)
+            .mock.calls.map(([id, name]) => [id, name])
+            .sort()
+        ).toEqual([
+          ["server-0", "Moved edited"],
+          ["server-1", "Other edited"],
+        ])
+        expect(store.value.state[0].requests).toEqual([])
+        expect(
+          store.value.state[1].requests.map(({ id, name }) => [id, name])
+        ).toEqual([
+          ["server-1", "Other edited"],
+          ["server-0", "Moved edited"],
+        ])
+      }
+    )
+
     it.each([
       { ref: "different", id: undefined },
       { ref: undefined, id: undefined },

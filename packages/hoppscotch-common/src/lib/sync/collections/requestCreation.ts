@@ -3,6 +3,9 @@ import { generateUniqueRefId } from "@hoppscotch/data"
 type Request = { id?: string; _ref_id?: string; name: string }
 type Payload = { name: string; wire: string }
 type PendingRequest = {
+  id?: string
+  request: Request
+  createdRefID?: string
   latest: Payload
   sent: Payload
   collectionID: string
@@ -29,35 +32,42 @@ export function createRequestSynchronizer(
     sourceCollectionID: string,
     destinationCollectionID: string,
     id: string
-  ) => Promise<unknown>
+  ) => Promise<boolean>
 ) {
   const pending = new Map<string, PendingRequest>()
 
   const run = (request: Request, entry: PendingRequest) => {
+    entry.request = request
     entry.operation = (async () => {
       let id = request.id
+      let failedDestinationID: string | undefined
+      const shouldMove = () =>
+        entry.collectionID !== entry.serverCollectionID &&
+        entry.collectionID !== failedDestinationID
       try {
         if (!id) {
           const payload = entry.latest
+          entry.createdRefID = request._ref_id
           const createdID = await create(
             payload.name,
             payload.wire,
             entry.serverCollectionID
           )
-          id = reconcile(entry.collectionID, request, createdID)
+          id = reconcile(entry.collectionID, entry.request, createdID)
           if (!id) return
           if (createdID) entry.sent = payload
         }
+        entry.id = id
 
         // Save only dispatched edits, not unsaved changes to the tab object.
-        while (
-          entry.collectionID !== entry.serverCollectionID ||
-          entry.latest.wire !== entry.sent.wire
-        ) {
-          if (entry.collectionID !== entry.serverCollectionID) {
+        while (shouldMove() || entry.latest.wire !== entry.sent.wire) {
+          if (shouldMove()) {
             const destinationID = entry.collectionID
-            await move(entry.serverCollectionID, destinationID, id)
-            entry.serverCollectionID = destinationID
+            if (await move(entry.serverCollectionID, destinationID, id)) {
+              entry.serverCollectionID = destinationID
+            } else {
+              failedDestinationID = destinationID
+            }
             continue
           }
           const payload = entry.latest
@@ -69,11 +79,10 @@ export function createRequestSynchronizer(
         entry.operation = undefined
         // A late creation event can still supply the missing server ID.
         if (
-          id ||
-          (entry.collectionID === entry.serverCollectionID &&
-            entry.latest.wire === entry.sent.wire)
+          entry.collectionID === entry.serverCollectionID &&
+          (id || entry.latest.wire === entry.sent.wire)
         ) {
-          pending.delete(getKey(entry.collectionID, request._ref_id))
+          pending.delete(getKey(entry.collectionID, entry.request._ref_id))
         }
       }
     })()
@@ -97,6 +106,7 @@ export function createRequestSynchronizer(
     }
 
     const entry: PendingRequest = {
+      request,
       latest: payload,
       sent: payload,
       collectionID,
@@ -116,29 +126,45 @@ export function createRequestSynchronizer(
   const onMoved = (
     sourceCollectionID: string,
     destinationCollectionID: string,
-    request: Request
+    destinationRequests: Request[]
   ) => {
+    const request = destinationRequests.at(-1)
+    if (!request) return false
+
     const key = getKey(sourceCollectionID, request._ref_id)
     const entry = pending.get(key)
     if (!entry) return false
 
     pending.delete(key)
+    if (
+      pending.has(getKey(destinationCollectionID, request._ref_id)) ||
+      destinationRequests.some(
+        (other) => other !== request && other._ref_id === request._ref_id
+      )
+    ) {
+      request._ref_id = generateUniqueRefId("req")
+      entry.latest = {
+        ...entry.latest,
+        wire: JSON.stringify({
+          ...JSON.parse(entry.latest.wire),
+          _ref_id: request._ref_id,
+        }),
+      }
+    }
+    entry.request = request
     entry.collectionID = destinationCollectionID
     pending.set(getKey(destinationCollectionID, request._ref_id), entry)
+    if (entry.id && !entry.operation) void run(request, entry)
     return true
   }
 
-  const getCurrentCollectionID = (collectionID: string, refID?: string) => {
-    for (const [key, entry] of pending) {
-      if (
+  const findCreating = (collectionID: string, refID?: string) =>
+    [...pending.values()].find(
+      (entry) =>
+        !entry.id &&
         entry.serverCollectionID === collectionID &&
-        key === getKey(entry.collectionID, refID)
-      ) {
-        return entry.collectionID
-      }
-    }
-    return collectionID
-  }
+        entry.createdRefID === refID
+    )
 
-  return Object.assign(sync, { onCreated, onMoved, getCurrentCollectionID })
+  return Object.assign(sync, { onCreated, onMoved, findCreating })
 }

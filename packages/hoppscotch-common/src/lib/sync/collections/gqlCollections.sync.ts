@@ -62,7 +62,8 @@ export const syncRequest = createRequestSynchronizer(
   editGQLUserRequest,
   (collectionID, request, id) =>
     reconcileRequestID("GQL", collectionID, request, id),
-  moveUserRequest
+  async (sourceID, destinationID, id) =>
+    E.isRight(await moveUserRequest(sourceID, destinationID, id))
 )
 
 export const gqlCollectionsMapper = createMapper<string, string>()
@@ -437,12 +438,14 @@ export const storeSyncDefinition: StoreSyncDefinitionOf<
       destinationPath.split("/").map((index) => parseInt(index))
     )
 
-    const movedRequest = destCollection?.requests.at(-1)
     if (
       sourceCollection?.id &&
       destCollection?.id &&
-      movedRequest &&
-      syncRequest.onMoved(sourceCollection.id, destCollection.id, movedRequest)
+      syncRequest.onMoved(
+        sourceCollection.id,
+        destCollection.id,
+        destCollection.requests
+      )
     ) {
       return
     }

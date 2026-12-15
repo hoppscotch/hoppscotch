@@ -33,6 +33,7 @@ import { toFormData } from "../functional/formData"
 import { tupleWithSameKeysToRecord } from "../functional/record"
 import { getDefaultRESTRequest } from "../rest/default"
 import { isJSONContentType } from "./contenttypes"
+import { normalizeMultipartFraming } from "./multipart"
 
 export interface EffectiveHoppRESTRequest extends HoppRESTRequest {
   /**
@@ -393,8 +394,30 @@ export function getFinalBodyFromRequest(
   if (isJSONContentType(request.body.contentType))
     bodyContent = stripComments(request.body.body ?? "")
 
-  // body can be null if the content-type is not set
-  return parseBodyEnvVariables(bodyContent, envVariables, keepMissingBodyVars)
+  const resolved = parseBodyEnvVariables(
+    bodyContent,
+    envVariables,
+    keepMissingBodyVars
+  )
+
+  // Signers and the transport must consume the same bytes. Explicit active
+  // headers follow computed headers, with the last matching value winning.
+  for (let i = request.headers.length - 1; i >= 0; i--) {
+    const { active, key, value } = request.headers[i]
+    if (!active || !key) continue
+    const name = parseTemplateString(key, envVariables, false, showKeyIfSecret)
+    if (name.toLowerCase() === "content-type") {
+      return normalizeMultipartFraming(
+        resolved,
+        parseTemplateString(value, envVariables, false, showKeyIfSecret)
+      )
+    }
+  }
+
+  return normalizeMultipartFraming(
+    resolved,
+    parseTemplateString(request.body.contentType, envVariables, false, showKeyIfSecret)
+  )
 }
 
 /**

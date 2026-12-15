@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 
+import { getDefaultRESTRequest } from "../../rest/default"
+import { getFinalBodyFromRequest } from "../EffectiveURL"
 import { normalizeMultipartFraming } from "../multipart"
 
 describe("normalizeMultipartFraming", () => {
@@ -42,5 +44,42 @@ describe("normalizeMultipartFraming", () => {
   it("leaves non-multipart bodies and missing boundaries alone", () => {
     expect(normalizeMultipartFraming(body, "text/plain")).toBe(body)
     expect(normalizeMultipartFraming(body, "multipart/related")).toBe(body)
+  })
+})
+
+describe("getFinalBodyFromRequest multipart header precedence", () => {
+  const raw = "--b\n\none\ntwo\n--b--"
+  const normalized = "--b\r\n\r\none\ntwo\r\n--b--"
+  const multipart = "multipart/mixed; boundary=b"
+  const header = (value: string, active = true) => ({
+    key: "Content-Type",
+    value,
+    active,
+    description: "",
+  })
+
+  const resolve = (headers: ReturnType<typeof header>[]) =>
+    getFinalBodyFromRequest(
+      {
+        ...getDefaultRESTRequest(),
+        method: "POST",
+        body: { contentType: "text/plain", body: raw },
+        headers,
+      },
+      []
+    )
+
+  it("allows an explicit multipart header to override the body type", () => {
+    expect(resolve([header(multipart)])).toBe(normalized)
+  })
+
+  it("ignores inactive multipart headers", () => {
+    expect(resolve([header(multipart, false)])).toBe(raw)
+  })
+
+  it("uses the last active Content-Type in either order", () => {
+    const plain = header("text/plain")
+    expect(resolve([header(multipart), plain])).toBe(raw)
+    expect(resolve([plain, header(multipart)])).toBe(normalized)
   })
 })

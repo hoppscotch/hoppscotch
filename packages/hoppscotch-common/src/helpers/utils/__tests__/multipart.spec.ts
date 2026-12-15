@@ -27,6 +27,18 @@ describe("normalizeMultipartFraming", () => {
     )
   })
 
+  it("ignores boundary parameters inside quoted text", () => {
+    const quoted = 'multipart/mixed; note="a\\"; boundary=wrong"; boundary="uuid:a+b"'
+    expect(normalizeMultipartFraming(body, quoted)).toBe(expected)
+  })
+
+  it("preserves payload lines ending in non-ASCII whitespace", () => {
+    const input = "--b\n\none\n--b\u00a0\ntwo\n--b--"
+    expect(normalizeMultipartFraming(input, "multipart/mixed; boundary=b")).toBe(
+      "--b\r\n\r\none\n--b\u00a0\ntwo\r\n--b--"
+    )
+  })
+
   it("leaves non-multipart bodies and missing boundaries alone", () => {
     expect(normalizeMultipartFraming(body, "text/plain")).toBe(body)
     expect(normalizeMultipartFraming(body, "multipart/related")).toBe(body)

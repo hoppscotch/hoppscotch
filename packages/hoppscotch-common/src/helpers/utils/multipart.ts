@@ -6,15 +6,20 @@ export function normalizeMultipartFraming(
 ): string {
   if (!/^\s*multipart\//i.test(contentType)) return body
 
-  const match = /;\s*boundary\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(contentType)
-  if (!match) return body
+  // Skip quoted strings as a unit, including any escaped quotes or semicolons.
+  const parameters = contentType.match(/(?:[^;"]|"(?:\\.|[^"\\])*")+/g)
+  const boundary = parameters
+    ?.slice(1)
+    .map((part) => /^\s*boundary\s*=\s*(?:"((?:\\.|[^"\\])+)"|([^\s";]+))\s*$/i.exec(part))
+    .find((part) => part !== null)
+  if (!boundary) return body
 
-  const delimiter = "--" + (match[1] ?? match[2])
+  const delimiter = "--" + (boundary[1]?.replace(/\\(.)/g, "$1") ?? boundary[2])
   const lines = body.split("\n")
   let inHeaders = false
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trimEnd()
+    const line = lines[i].replace(/[ \t]*\r?$/, "")
     const closing = line === delimiter + "--"
     if (line === delimiter || closing) {
       // The line break preceding a boundary belongs to the boundary.

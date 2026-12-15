@@ -1013,11 +1013,16 @@ export function setupUserRequestCreatedSubscription() {
 
   userRequestCreated$.subscribe((res) => {
     if (E.isRight(res)) {
-      const collectionID = res.right.userRequestCreated.collectionID
       const requestType = res.right.userRequestCreated.type
       const request = normalizeCollectionRequest(
         JSON.parse(res.right.userRequestCreated.request),
         requestType
+      )
+      const syncRequest =
+        requestType === "REST" ? syncRESTRequest : syncGQLRequest
+      const collectionID = syncRequest.getCurrentCollectionID(
+        res.right.userRequestCreated.collectionID,
+        request._ref_id
       )
       const requestID = res.right.userRequestCreated.id
 
@@ -1053,8 +1058,6 @@ export function setupUserRequestCreatedSubscription() {
             existingRequest,
             requestID
           )
-          const syncRequest =
-            requestType === "REST" ? syncRESTRequest : syncGQLRequest
           void syncRequest.onCreated(collectionID, existingRequest)
           return
         }

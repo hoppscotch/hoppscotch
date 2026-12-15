@@ -10,9 +10,12 @@ vi.mock("~/services/tab/rest", () => ({
     static ID = "REST_TAB_SERVICE"
   },
 }))
-vi.mock("~/services/tab/workspace-tabs", () => ({
-  WorkspaceTabsService: class {
+vi.mock("~/services/tab/workspace-tabs", async () => ({
+  WorkspaceTabsService: class extends (await import("dioc")).Service {
     static ID = "WORKSPACE_TABS_SERVICE"
+    getTabRefWithSaveContext() {
+      return null
+    }
   },
 }))
 vi.mock("~/modules/i18n", () => ({ getI18n: () => (key: string) => key }))
@@ -25,6 +28,8 @@ import {
   saveGraphqlRequestAs,
   editRESTRequest,
   editGraphqlRequest,
+  moveRESTRequest,
+  moveGraphqlRequest,
   setRESTCollections,
   setGraphqlCollections,
 } from "~/newstore/collections"
@@ -693,6 +698,97 @@ describe.each(["REST", "GQL"] as const)(
         })
         expect(request.id).toBe("server")
         expect(store.value.state[0].requests[0]).toBe(request)
+      }
+    )
+
+    it.each([
+      { subscriptionFirst: true, createFails: false },
+      { subscriptionFirst: false, createFails: false },
+      { subscriptionFirst: false, createFails: true },
+    ])(
+      "keeps a request moved during creation in sync: subscription first=$subscriptionFirst, response fails=$createFails",
+      async ({ subscriptionFirst, createFails }) => {
+        store.value.state.push({
+          id: "destination",
+          folders: [],
+          requests: [],
+          name: "Destination",
+        } as any)
+        let respond!: (value: any) => void
+        vi.mocked(create).mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              respond = resolve
+            }) as any
+        )
+        const update =
+          type === "REST" ? api.editUserRequest : api.editGQLUserRequest
+        vi.mocked(update).mockResolvedValue(E.right({}) as any)
+        vi.mocked(api.moveUserRequest).mockResolvedValue(E.right({}) as any)
+        const edit = type === "REST" ? editRESTRequest : editGraphqlRequest
+        const move = type === "REST" ? moveRESTRequest : moveGraphqlRequest
+        const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+        const request = makeRequest()
+        syncEnabled = true
+        save("0", request as any)
+        await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+        const wire = vi.mocked(create).mock.calls[0][1]
+        edit("0", 0, { ...request, name: "Before move" } as any)
+        await flush()
+        move("0", 0, "1")
+        await flush()
+        edit("1", 0, {
+          ...store.value.state[1].requests[0],
+          name: "After move",
+        } as any)
+        await flush()
+        expect(api.moveUserRequest).not.toHaveBeenCalled()
+
+        const emit = () =>
+          events.next(
+            E.right({
+              userRequestCreated: {
+                id: "server",
+                collectionID: "collection",
+                type,
+                request: wire,
+              },
+            })
+          )
+        if (subscriptionFirst) emit()
+        respond(
+          createFails
+            ? E.left({ error: "response failed" })
+            : E.right({
+                [type === "REST"
+                  ? "createRESTUserRequest"
+                  : "createGQLUserRequest"]: { id: "server" },
+              })
+        )
+        await flush()
+        if (!subscriptionFirst) emit()
+        await flush()
+
+        edit("1", 0, {
+          ...store.value.state[1].requests[0],
+          name: "Saved again",
+        } as any)
+        await flush()
+
+        expect(create).toHaveBeenCalledTimes(1)
+        expect(vi.mocked(api.moveUserRequest).mock.calls).toEqual([
+          ["collection", "destination", "server"],
+        ])
+        expect(
+          vi.mocked(update).mock.calls.map(([id, name]) => [id, name])
+        ).toEqual([
+          ["server", "After move"],
+          ["server", "Saved again"],
+        ])
+        expect(store.value.state[0].requests).toEqual([])
+        expect(store.value.state[1].requests).toEqual([
+          expect.objectContaining({ id: "server", name: "Saved again" }),
+        ])
       }
     )
 

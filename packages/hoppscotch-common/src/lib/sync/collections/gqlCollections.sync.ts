@@ -11,6 +11,7 @@ import {
   duplicateUserCollection,
   editGQLUserRequest,
   importUserCollectionsFromJSON,
+  moveUserRequest,
   updateUserCollection,
 } from "./api"
 
@@ -60,7 +61,8 @@ export const syncRequest = createRequestSynchronizer(
   },
   editGQLUserRequest,
   (collectionID, request, id) =>
-    reconcileRequestID("GQL", collectionID, request, id)
+    reconcileRequestID("GQL", collectionID, request, id),
+  moveUserRequest
 )
 
 export const gqlCollectionsMapper = createMapper<string, string>()
@@ -434,6 +436,16 @@ export const storeSyncDefinition: StoreSyncDefinitionOf<
       collections,
       destinationPath.split("/").map((index) => parseInt(index))
     )
+
+    const movedRequest = destCollection?.requests.at(-1)
+    if (
+      sourceCollection?.id &&
+      destCollection?.id &&
+      movedRequest &&
+      syncRequest.onMoved(sourceCollection.id, destCollection.id, movedRequest)
+    ) {
+      return
+    }
 
     const wasSourceSynced = !!sourceCollection?.id
     const wasDestSynced = !!destCollection?.id

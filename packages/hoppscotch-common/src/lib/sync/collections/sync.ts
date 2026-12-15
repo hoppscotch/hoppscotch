@@ -70,7 +70,8 @@ export const syncRequest = createRequestSynchronizer(
   },
   editUserRequest,
   (collectionID, request, id) =>
-    reconcileRequestID("REST", collectionID, request, id)
+    reconcileRequestID("REST", collectionID, request, id),
+  moveUserRequest
 )
 
 export const restCollectionsMapper = createMapper<string, string>()
@@ -790,6 +791,16 @@ export const storeSyncDefinition: StoreSyncDefinitionOf<
       collections,
       destinationPath.split("/").map((index) => parseInt(index))
     )
+
+    const movedRequest = destCollection?.requests.at(-1)
+    if (
+      sourceCollection?.id &&
+      destCollection?.id &&
+      movedRequest &&
+      syncRequest.onMoved(sourceCollection.id, destCollection.id, movedRequest)
+    ) {
+      return
+    }
 
     const wasSourceSynced = !!sourceCollection?.id
     const wasDestSynced = !!destCollection?.id

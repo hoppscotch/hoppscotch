@@ -12,6 +12,21 @@ import { stripClientLocalValuesForWire } from "../clientLocalVariables"
 import { CollectionDataProps } from "../backend/helpers"
 import { CollectionFolder } from "../backend/queries/PublishedDocs"
 
+const isSameOrDescendantPath = (path: string, target: string) =>
+  path === target || path.startsWith(`${target}/`)
+
+const remapAffectedPath = (
+  folderPath: string,
+  affectedPaths: Map<string, string>
+): string | null => {
+  for (const [oldPath, newPath] of affectedPaths) {
+    if (isSameOrDescendantPath(folderPath, oldPath)) {
+      return `${newPath}${folderPath.slice(oldPath.length)}`
+    }
+  }
+  return null
+}
+
 /**
  * Resolve save context on reorder
  */
@@ -22,7 +37,8 @@ export function resolveSaveContextOnCollectionReorder(
     folderPath: string
     length?: number // better way to do this? now it could be undefined
   },
-  type: "remove" | "drop" = "remove"
+  type: "remove" | "drop" = "remove",
+  collectionType: "rest" | "graphql" = "rest"
 ) {
   const { lastIndex, folderPath, length } = payload
   let { newIndex } = payload
@@ -41,7 +57,8 @@ export function resolveSaveContextOnCollectionReorder(
     // when collection deleted opened requests from that collection be affected
     if (type === "remove") {
       resetSaveContextForAffectedRequests(
-        folderPath ? `${folderPath}/${lastIndex}` : lastIndex.toString()
+        folderPath ? `${folderPath}/${lastIndex}` : lastIndex.toString(),
+        collectionType
       )
     }
   }
@@ -56,25 +73,36 @@ export function resolveSaveContextOnCollectionReorder(
     }
   }
 
-  const tabService = getService(WorkspaceTabsService)
+  const tabService =
+    collectionType === "rest"
+      ? getService(WorkspaceTabsService)
+      : getService(GQLTabService)
 
   const tabs = tabService.getTabsRefTo((tab) => {
-    if (tab.document.type === "test-runner") return false
+    if ("type" in tab.document && tab.document.type === "test-runner")
+      return false
     return (
       tab.document.saveContext?.originLocation === "user-collection" &&
-      affectedPaths.has(tab.document.saveContext.folderPath)
+      remapAffectedPath(tab.document.saveContext.folderPath, affectedPaths) !==
+        null
     )
   })
 
   for (const tab of tabs) {
     if (
-      tab.value.document.type !== "test-runner" &&
+      !(
+        "type" in tab.value.document &&
+        tab.value.document.type === "test-runner"
+      ) &&
       tab.value.document.saveContext?.originLocation === "user-collection"
     ) {
-      const newPath = affectedPaths.get(
-        tab.value.document.saveContext.folderPath
-      )!
-      tab.value.document.saveContext.folderPath = newPath
+      const newPath = remapAffectedPath(
+        tab.value.document.saveContext.folderPath,
+        affectedPaths
+      )
+      if (newPath !== null) {
+        tab.value.document.saveContext.folderPath = newPath
+      }
     }
   }
 }
@@ -121,7 +149,10 @@ export function updateSaveContextForAffectedRequests(
     if (tab.document.type === "test-runner") return false
 
     return tab.document.saveContext?.originLocation === "user-collection"
-      ? tab.document.saveContext.folderPath.startsWith(oldFolderPath)
+      ? isSameOrDescendantPath(
+          tab.document.saveContext.folderPath,
+          oldFolderPath
+        )
       : tab.document.saveContext?.originLocation === "team-collection"
         ? tab.document.saveContext.collectionID!.startsWith(oldFolderPath) ||
           tab.document.saveContext.collectionID === oldFolderPath
@@ -216,29 +247,44 @@ export function updateInheritedPropertiesForAffectedRequests(
   })
 }
 
-function resetSaveContextForAffectedRequests(folderPath: string) {
-  const tabService = getService(WorkspaceTabsService)
+function resetSaveContextForAffectedRequests(
+  folderPath: string,
+  type: "rest" | "graphql" = "rest"
+) {
+  const tabService =
+    type === "rest"
+      ? getService(WorkspaceTabsService)
+      : getService(GQLTabService)
   const tabs = tabService.getTabsRefTo((tab) => {
-    if (tab.document.type === "test-runner") return false
+    if ("type" in tab.document && tab.document.type === "test-runner")
+      return false
     return (
       tab.document.saveContext?.originLocation === "user-collection" &&
-      tab.document.saveContext.folderPath.startsWith(folderPath)
+      isSameOrDescendantPath(tab.document.saveContext.folderPath, folderPath)
     )
   })
 
   for (const tab of tabs) {
-    if (tab.value.document.type === "test-runner") return
+    if (
+      "type" in tab.value.document &&
+      tab.value.document.type === "test-runner"
+    )
+      continue
     tab.value.document.saveContext = null
     tab.value.document.isDirty = true
 
-    if (tab.value.document.type === "request") {
-      // since the request is deleted, we need to remove the saved responses as well
-      tab.value.document.request.responses = {}
+    if ("type" in tab.value.document) {
+      if (tab.value.document.type === "request") {
+        // since the request is deleted, we need to remove the saved responses as well
+        tab.value.document.request.responses = {}
 
-      // remove inherited properties
-      tab.value.document.inheritedProperties = undefined
-    } else if (tab.value.document.type === "gql-request") {
-      // GQL requests have no saved responses; just drop inherited properties
+        // remove inherited properties
+        tab.value.document.inheritedProperties = undefined
+      } else if (tab.value.document.type === "gql-request") {
+        // GQL requests have no saved responses; just drop inherited properties
+        tab.value.document.inheritedProperties = undefined
+      }
+    } else if ("inheritedProperties" in tab.value.document) {
       tab.value.document.inheritedProperties = undefined
     }
   }

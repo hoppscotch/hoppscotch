@@ -3495,12 +3495,16 @@ const updateCollectionOrder = async (payload: {
         dragedCollectionIndex,
         destinationCollectionIndex
       )
+      const parentFolder = dragedCollectionIndex
+        .split("/")
+        .slice(0, -1)
+        .join("/")
       resolveSaveContextOnCollectionReorder({
         lastIndex: pathToLastIndex(dragedCollectionIndex),
-        newIndex: pathToLastIndex(
-          destinationCollectionIndex ? destinationCollectionIndex : ""
-        ),
-        folderPath: dragedCollectionIndex.split("/").slice(0, -1).join("/"),
+        newIndex: destinationCollectionIndex
+          ? pathToLastIndex(destinationCollectionIndex)
+          : getFoldersByPath(myCollections.value, parentFolder).length,
+        folderPath: parentFolder,
       })
       toast.success(`${t("collection.order_changed")}`)
     }

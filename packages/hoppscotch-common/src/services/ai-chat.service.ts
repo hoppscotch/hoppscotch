@@ -5869,35 +5869,7 @@ export class AIChatService extends Service {
       folderPath: parentPath,
       length: (parentPath ? getFoldersByPath(tree, parentPath) : tree).length,
     })
-    this.shiftNestedSaveContexts(parentPath, lastIndex)
     flushLocalStoresForCollectionTree(node)
-  }
-
-  /**
-   * The sidebar's re-index covers the removed node's siblings only; tabs bound
-   * deeper inside a later sibling shift too, or a save writes elsewhere.
-   */
-  private shiftNestedSaveContexts(parentPath: string, removedIndex: number) {
-    const depth = parentPath ? parentPath.split("/").length : 0
-    const tabs = this.tabService.getTabsRefTo(
-      (tab) =>
-        tab.document.type !== "test-runner" &&
-        tab.document.saveContext?.originLocation === "user-collection"
-    )
-    for (const tab of tabs) {
-      const doc = tab.value.document
-      if (doc.type === "test-runner") continue
-      const ctx = doc.saveContext
-      if (ctx?.originLocation !== "user-collection") continue
-      const parts = ctx.folderPath.split("/")
-      if (parts.length <= depth + 1) continue
-      if (parts.slice(0, depth).join("/") !== parentPath) continue
-      const index = parseInt(parts[depth])
-      if (index > removedIndex) {
-        parts[depth] = String(index - 1)
-        ctx.folderPath = parts.join("/")
-      }
-    }
   }
 
   /**

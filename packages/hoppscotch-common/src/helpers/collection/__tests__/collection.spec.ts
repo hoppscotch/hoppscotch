@@ -7,6 +7,7 @@ import { HoppGQLSaveContext } from "~/helpers/graphql/document"
 import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import { GQLTabService } from "~/services/tab/graphql"
 import {
+  resolvePostMoveDestinationPath,
   resolveSaveContextOnCollectionReorder,
   resolveSaveContextOnFolderDrop,
   updateSaveContextForAffectedRequests,
@@ -767,6 +768,69 @@ describe("resolveSaveContextOnCollectionReorder", () => {
           .saveContext
       ).toMatchObject({
         collectionID: "9/0/1",
+      })
+    })
+
+    it("resolves post-move destination path when dropping into a later sibling or its descendant", () => {
+      // Later sibling under same parent: 0/1 -> 0/2 shifts destination to 0/1
+      expect(resolvePostMoveDestinationPath("0/1", "0/2")).toBe("0/1")
+      // Nested folder inside a later sibling: 0/0 -> 0/2/3 shifts segment at depth 1
+      expect(resolvePostMoveDestinationPath("0/0", "0/2/3")).toBe("0/1/3")
+      // Multi-level nested destination inside a later sibling: only affected segment shifts
+      expect(resolvePostMoveDestinationPath("0/1", "0/3/2/4")).toBe("0/2/2/4")
+      // Root collection moved into later root collection: 0 -> 2 shifts to 1
+      expect(resolvePostMoveDestinationPath("0", "2")).toBe("1")
+      // Earlier sibling, unrelated branch, or parent stay unchanged
+      expect(resolvePostMoveDestinationPath("0/2", "0/0")).toBe("0/0")
+      expect(resolvePostMoveDestinationPath("0/1", "1/0")).toBe("1/0")
+      expect(resolvePostMoveDestinationPath("0/1", "0")).toBe("0")
+    })
+
+    it("maps moved folder tabs to the post-move destination index when dropped into a later sibling", () => {
+      // Collection 0 has folders: 0/0, 0/1 (moved), 0/2 (destination, which already has 1 folder 0/2/0)
+      const movedRoot = openRESTTab(restTabs, {
+        originLocation: "user-collection",
+        folderPath: "0/1",
+        requestIndex: 0,
+      })
+      const movedNested = openRESTTab(restTabs, {
+        originLocation: "user-collection",
+        folderPath: "0/1/0",
+        requestIndex: 0,
+      })
+      const destExistingChild = openRESTTab(restTabs, {
+        originLocation: "user-collection",
+        folderPath: "0/2/0",
+        requestIndex: 0,
+      })
+
+      // After moveRESTFolder("0/1", "0/2"), old 0/2 is now at 0/1, its existing child is 0/1/0,
+      // and the moved folder is appended at index 1 inside it -> 0/1/1
+      const postMoveDest = resolvePostMoveDestinationPath("0/1", "0/2")
+      const newFolderPath = `${postMoveDest}/1`
+
+      resolveSaveContextOnFolderDrop({
+        lastIndex: 1,
+        folderPath: "0",
+        length: 2,
+        oldFolderPath: "0/1",
+        newFolderPath,
+      })
+
+      expect(
+        restTabs.getTabRef(movedRoot.id).value.document.saveContext
+      ).toMatchObject({
+        folderPath: "0/1/1",
+      })
+      expect(
+        restTabs.getTabRef(movedNested.id).value.document.saveContext
+      ).toMatchObject({
+        folderPath: "0/1/1/0",
+      })
+      expect(
+        restTabs.getTabRef(destExistingChild.id).value.document.saveContext
+      ).toMatchObject({
+        folderPath: "0/1/0",
       })
     })
   })

@@ -123,6 +123,41 @@ export function resolveSaveContextOnCollectionReorder(
   }
 }
 
+const isValidIndexPath = (parts: string[]) =>
+  parts.length > 0 && parts.every((part) => /^\d+$/.test(part))
+
+/**
+ * Compute a destination folder's post-move path after removing `draggedPath`
+ * from its parent. Only shifts when `destinationPath` is (or lies inside) a
+ * later sibling under the same parent as `draggedPath`.
+ */
+export function resolvePostMoveDestinationPath(
+  draggedPath: string,
+  destinationPath: string
+): string {
+  const draggedParts = draggedPath.split("/")
+  const destParts = destinationPath.split("/")
+
+  if (!isValidIndexPath(draggedParts) || !isValidIndexPath(destParts)) {
+    return destinationPath
+  }
+
+  const depth = draggedParts.length - 1
+  const draggedIndex = Number(draggedParts[depth])
+  const parentPath = draggedParts.slice(0, depth).join("/")
+
+  if (
+    destParts.length > depth &&
+    destParts.slice(0, depth).join("/") === parentPath &&
+    Number(destParts[depth]) > draggedIndex
+  ) {
+    destParts[depth] = String(Number(destParts[depth]) - 1)
+    return destParts.join("/")
+  }
+
+  return destinationPath
+}
+
 /**
  * Resolve save context in a single pass when a folder is dropped into another
  * collection/folder, preventing sibling shifts from colliding with the moved

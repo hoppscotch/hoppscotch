@@ -69,7 +69,7 @@ describe("Postman importer", () => {
 
     const result = await hoppPostmanImporter([openApiDocument])()
 
-    expect(E.isLeft(result)).toBe(true)
+    expect(result).toEqual(E.left("importer_invalid_file_format"))
   })
 
   it("rejects JSON that is not a Postman collection", async () => {
@@ -77,7 +77,7 @@ describe("Postman importer", () => {
       JSON.stringify({ hello: "world" }),
     ])()
 
-    expect(E.isLeft(result)).toBe(true)
+    expect(result).toEqual(E.left("importer_invalid_file_format"))
   })
 
   it("still imports a valid Postman collection with no requests", async () => {
@@ -99,6 +99,27 @@ describe("Postman importer", () => {
     }
 
     expect(result.right[0].name).toBe("Empty Collection")
+    expect(result.right[0].requests).toEqual([])
+  })
+
+  it("imports a collection identified only by its schema URL", async () => {
+    const schemaOnlyCollection = JSON.stringify({
+      info: {
+        name: "Schema Only Collection",
+        schema:
+          "https://schema.postman.com/collection/json/v2.1.0/draft-04/collection.json",
+      },
+    })
+
+    const result = await hoppPostmanImporter([schemaOnlyCollection])()
+
+    expect(E.isRight(result)).toBe(true)
+
+    if (E.isLeft(result)) {
+      throw new Error("Expected Postman import to succeed")
+    }
+
+    expect(result.right[0].name).toBe("Schema Only Collection")
     expect(result.right[0].requests).toEqual([])
   })
 })

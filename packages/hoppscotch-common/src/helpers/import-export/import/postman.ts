@@ -84,9 +84,8 @@ const isPMItemGroup = (x: unknown): x is ItemGroup<Item> =>
 
 /**
  * Checks whether parsed JSON actually looks like a Postman collection
- * (v2.0/v2.1) before handing it to the SDK, which otherwise happily
- * turns any JSON object (e.g. an OpenAPI document) into an empty
- * "Untitled" collection.
+ * before handing it to the SDK, which otherwise happily turns any JSON
+ * object (e.g. an OpenAPI document) into an empty "Untitled" collection.
  */
 const isPMCollectionDefinition = (data: unknown): boolean => {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
@@ -109,7 +108,8 @@ const isPMCollectionDefinition = (data: unknown): boolean => {
   return (
     typeof schema === "string" &&
     (schema.includes("schema.getpostman.com/json/collection/") ||
-      schema.includes("schema.postman.com/json/collection/"))
+      schema.includes("schema.postman.com/json/collection/") ||
+      schema.includes("schema.postman.com/collection/json/"))
   )
 }
 

@@ -82,10 +82,42 @@ const PMRawLanguageOptionsToContentTypeMap: Record<
 const isPMItemGroup = (x: unknown): x is ItemGroup<Item> =>
   ItemGroup.isItemGroup(x)
 
+/**
+ * Checks whether parsed JSON actually looks like a Postman collection
+ * before handing it to the SDK, which otherwise happily turns any JSON
+ * object (e.g. an OpenAPI document) into an empty "Untitled" collection.
+ */
+const isPMCollectionDefinition = (data: unknown): boolean => {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    return false
+  }
+
+  const { info, item } = data as { info?: unknown; item?: unknown }
+
+  if (typeof info !== "object" || info === null || Array.isArray(info)) {
+    return false
+  }
+
+  if (Array.isArray(item)) {
+    return true
+  }
+
+  // Tolerate collections that omit `item` when the schema identifies
+  // them as a Postman collection.
+  const { schema } = info as { schema?: unknown }
+  return (
+    typeof schema === "string" &&
+    (schema.includes("schema.getpostman.com/json/collection/") ||
+      schema.includes("schema.postman.com/json/collection/") ||
+      schema.includes("schema.postman.com/collection/json/"))
+  )
+}
+
 const readPMCollection = (def: string) =>
   pipe(
     def,
     safeParseJSON,
+    O.filter(isPMCollectionDefinition),
     O.chain((data) =>
       O.tryCatch(() => {
         return new PMCollection(data)

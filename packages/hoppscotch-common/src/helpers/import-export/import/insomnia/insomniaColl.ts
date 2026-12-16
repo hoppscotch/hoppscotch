@@ -49,7 +49,8 @@ export const replacePathVarTemplating = (expression: unknown) => {
   const safe = String(expression ?? "")
   // The colon must start a path segment: a bare ":([^/]+)" pattern also
   // swallows port numbers in absolute URLs (http://localhost:3000 -> <<3000>>).
-  return safe.replaceAll(/(?<=\/):([^/]+)/g, "<<$1>>")
+  // The name ends at the next "/", "?", "#" or ":", the same as in Insomnia.
+  return safe.replaceAll(/(?<=\/):([^/?#:]+)/g, "<<$1>>")
 }
 
 const replaceVarTemplating = (expression: unknown, pathVar = false) => {
@@ -113,7 +114,7 @@ const getHoppReqAuth = (req: InsomniaRequestResource): HoppRESTAuth => {
   if (auth.type === "basic")
     return {
       authType: "basic",
-      authActive: true,
+      authActive: !(auth.disabled ?? false),
       username: replaceVarTemplating(auth.username ?? ""),
       password: replaceVarTemplating(auth.password ?? ""),
     }
@@ -139,7 +140,7 @@ const getHoppReqAuth = (req: InsomniaRequestResource): HoppRESTAuth => {
   else if (auth.type === "bearer")
     return {
       authType: "bearer",
-      authActive: true,
+      authActive: !(auth.disabled ?? false),
       token: replaceVarTemplating(auth.token ?? ""),
     }
 

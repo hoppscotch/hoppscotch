@@ -145,6 +145,22 @@ export const defaultGraphqlHistoryState = {
 
 export const HISTORY_LIMIT = 50
 
+// Adds the entry on top and drops the oldest unstarred entries past the limit.
+// Starred entries and the new entry are never dropped.
+function addToHistory<T extends { star: boolean }>(entry: T, entries: T[]) {
+  const history = [entry, ...entries]
+  let excess = history.length - HISTORY_LIMIT
+
+  for (let i = history.length - 1; i > 0 && excess > 0; i--) {
+    if (!history[i].star) {
+      history.splice(i, 1)
+      excess--
+    }
+  }
+
+  return history
+}
+
 type RESTHistoryType = typeof defaultRESTHistoryState
 type GraphqlHistoryType = typeof defaultGraphqlHistoryState
 
@@ -159,7 +175,7 @@ const RESTHistoryDispatchers = defineDispatchers({
     { entry }: { entry: RESTHistoryEntry }
   ) {
     return {
-      state: [entry, ...currentVal.state].slice(0, HISTORY_LIMIT),
+      state: addToHistory(entry, currentVal.state),
     }
   },
   deleteEntry(
@@ -222,7 +238,7 @@ const GQLHistoryDispatchers = defineDispatchers({
     { entry }: { entry: GQLHistoryEntry }
   ) {
     return {
-      state: [entry, ...currentVal.state].slice(0, HISTORY_LIMIT),
+      state: addToHistory(entry, currentVal.state),
     }
   },
   deleteEntry(

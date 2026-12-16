@@ -27,24 +27,21 @@ const remapAffectedPath = (
   return null
 }
 
-/**
- * Resolve save context on reorder
- */
-export function resolveSaveContextOnCollectionReorder(
+function buildAffectedPaths(
   payload: {
     lastIndex: number
     newIndex: number
     folderPath: string
-    length?: number // better way to do this? now it could be undefined
+    length?: number
   },
-  type: "remove" | "drop" = "remove",
-  collectionType: "rest" | "graphql" = "rest"
-) {
+  type: "remove" | "drop",
+  collectionType: "rest" | "graphql"
+): Map<string, string> | null {
   const { lastIndex, folderPath, length } = payload
   let { newIndex } = payload
 
   if (newIndex > lastIndex) newIndex-- // there is a issue when going down? better way to resolve this?
-  if (lastIndex === newIndex) return
+  if (lastIndex === newIndex) return null
 
   const affectedIndexes = getAffectedIndexes(
     lastIndex,
@@ -72,6 +69,25 @@ export function resolveSaveContextOnCollectionReorder(
       affectedPaths.set(key.toString(), value.toString())
     }
   }
+
+  return affectedPaths
+}
+
+/**
+ * Resolve save context on reorder
+ */
+export function resolveSaveContextOnCollectionReorder(
+  payload: {
+    lastIndex: number
+    newIndex: number
+    folderPath: string
+    length?: number // better way to do this? now it could be undefined
+  },
+  type: "remove" | "drop" = "remove",
+  collectionType: "rest" | "graphql" = "rest"
+) {
+  const affectedPaths = buildAffectedPaths(payload, type, collectionType)
+  if (!affectedPaths) return
 
   const tabService =
     collectionType === "rest"
@@ -108,6 +124,65 @@ export function resolveSaveContextOnCollectionReorder(
 }
 
 /**
+ * Resolve save context in a single pass when a folder is dropped into another
+ * collection/folder, preventing sibling shifts from colliding with the moved
+ * folder's original path.
+ */
+export function resolveSaveContextOnFolderDrop(payload: {
+  lastIndex: number
+  folderPath: string
+  length: number
+  oldFolderPath: string
+  newFolderPath: string
+}) {
+  const { lastIndex, folderPath, length, oldFolderPath, newFolderPath } =
+    payload
+  const affectedPaths = buildAffectedPaths(
+    { lastIndex, newIndex: -1, folderPath, length },
+    "drop",
+    "rest"
+  )
+
+  const tabService = getService(WorkspaceTabsService)
+  const tabs = tabService.getTabsRefTo((tab) => {
+    if (tab.document.type === "test-runner") return false
+    if (tab.document.saveContext?.originLocation !== "user-collection")
+      return false
+    const path = tab.document.saveContext.folderPath
+    return (
+      isSameOrDescendantPath(path, oldFolderPath) ||
+      (affectedPaths !== null &&
+        remapAffectedPath(path, affectedPaths) !== null)
+    )
+  })
+
+  for (const tab of tabs) {
+    if (
+      tab.value.document.type === "test-runner" ||
+      tab.value.document.saveContext?.originLocation !== "user-collection"
+    ) {
+      continue
+    }
+
+    const originalPath = tab.value.document.saveContext.folderPath
+    if (isSameOrDescendantPath(originalPath, oldFolderPath)) {
+      tab.value.document.saveContext = {
+        ...tab.value.document.saveContext,
+        folderPath: `${newFolderPath}${originalPath.slice(oldFolderPath.length)}`,
+      }
+    } else if (affectedPaths !== null) {
+      const shiftedPath = remapAffectedPath(originalPath, affectedPaths)
+      if (shiftedPath !== null) {
+        tab.value.document.saveContext = {
+          ...tab.value.document.saveContext,
+          folderPath: shiftedPath,
+        }
+      }
+    }
+  }
+}
+
+/**
  * Helper to transform team collection IDs when folders move and trim leading slashes.
  * @param currentID Current collection ID
  * @param oldPath Old collection path
@@ -119,8 +194,9 @@ const updateCollectionIDPath = (
   oldPath: string,
   newPath: string | null
 ): string | undefined => {
-  if (!currentID) return currentID
-  const replaced = currentID.replace(oldPath, newPath ?? "")
+  if (!currentID || !isSameOrDescendantPath(currentID, oldPath))
+    return currentID
+  const replaced = `${newPath ?? ""}${currentID.slice(oldPath.length)}`
   return replaced.replace(/^\/+/, "")
 }
 
@@ -154,24 +230,27 @@ export function updateSaveContextForAffectedRequests(
           oldFolderPath
         )
       : tab.document.saveContext?.originLocation === "team-collection"
-        ? tab.document.saveContext.collectionID!.startsWith(oldFolderPath) ||
-          tab.document.saveContext.collectionID === oldFolderPath
+        ? Boolean(
+            tab.document.saveContext.collectionID &&
+            isSameOrDescendantPath(
+              tab.document.saveContext.collectionID,
+              oldFolderPath
+            )
+          )
         : false
   })
 
   for (const tab of tabs) {
-    if (tab.value.document.type === "test-runner") return
+    if (tab.value.document.type === "test-runner") continue
 
     if (
       tab.value.document.saveContext?.originLocation === "user-collection" &&
       newFolderPath
     ) {
+      const originalPath = tab.value.document.saveContext.folderPath
       tab.value.document.saveContext = {
         ...tab.value.document.saveContext,
-        folderPath: tab.value.document.saveContext.folderPath.replace(
-          oldFolderPath,
-          newFolderPath
-        ),
+        folderPath: `${newFolderPath}${originalPath.slice(oldFolderPath.length)}`,
       }
     } else if (
       tab.value.document.saveContext?.originLocation === "team-collection"

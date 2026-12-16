@@ -8,6 +8,7 @@ import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import { GQLTabService } from "~/services/tab/graphql"
 import {
   resolveSaveContextOnCollectionReorder,
+  resolveSaveContextOnFolderDrop,
   updateSaveContextForAffectedRequests,
 } from "../collection"
 
@@ -646,6 +647,126 @@ describe("resolveSaveContextOnCollectionReorder", () => {
         restTabs.getTabRef(sibling10DescendantTab.id).value.document.saveContext
       ).toMatchObject({
         folderPath: "0/10/0",
+      })
+    })
+
+    it("moves a folder with multiple nested tabs in one pass without double-remapping sibling tabs", () => {
+      const movedRoot = openRESTTab(restTabs, {
+        originLocation: "user-collection",
+        folderPath: "0/1",
+        requestIndex: 0,
+      })
+      const movedNested = openRESTTab(restTabs, {
+        originLocation: "user-collection",
+        folderPath: "0/1/0",
+        requestIndex: 0,
+      })
+      const movedDeep = openRESTTab(restTabs, {
+        originLocation: "user-collection",
+        folderPath: "0/1/2/3",
+        requestIndex: 1,
+      })
+      const sibling = openRESTTab(restTabs, {
+        originLocation: "user-collection",
+        folderPath: "0/2",
+        requestIndex: 0,
+      })
+      const siblingNested = openRESTTab(restTabs, {
+        originLocation: "user-collection",
+        folderPath: "0/2/0",
+        requestIndex: 0,
+      })
+      const destExisting = openRESTTab(restTabs, {
+        originLocation: "user-collection",
+        folderPath: "0/0/0",
+        requestIndex: 0,
+      })
+
+      // Move 0/1 into 0/0 (becoming 0/0/1), while 0/2 shifts to 0/1 (post-move length = 2)
+      resolveSaveContextOnFolderDrop({
+        lastIndex: 1,
+        folderPath: "0",
+        length: 2,
+        oldFolderPath: "0/1",
+        newFolderPath: "0/0/1",
+      })
+
+      expect(
+        restTabs.getTabRef(movedRoot.id).value.document.saveContext
+      ).toMatchObject({
+        folderPath: "0/0/1",
+      })
+      expect(
+        restTabs.getTabRef(movedNested.id).value.document.saveContext
+      ).toMatchObject({
+        folderPath: "0/0/1/0",
+      })
+      expect(
+        restTabs.getTabRef(movedDeep.id).value.document.saveContext
+      ).toMatchObject({
+        folderPath: "0/0/1/2/3",
+      })
+      expect(
+        restTabs.getTabRef(sibling.id).value.document.saveContext
+      ).toMatchObject({
+        folderPath: "0/1",
+      })
+      expect(
+        restTabs.getTabRef(siblingNested.id).value.document.saveContext
+      ).toMatchObject({
+        folderPath: "0/1/0",
+      })
+      expect(
+        restTabs.getTabRef(destExisting.id).value.document.saveContext
+      ).toMatchObject({
+        folderPath: "0/0/0",
+      })
+    })
+
+    it("updates exact and descendant team-collection paths without matching 0/10 or middle occurrences", () => {
+      const exactTeamTab = openRESTTab(restTabs, {
+        originLocation: "team-collection",
+        requestID: "req-1",
+        collectionID: "0/1",
+      })
+      const descendantTeamTab = openRESTTab(restTabs, {
+        originLocation: "team-collection",
+        requestID: "req-2",
+        collectionID: "0/1/2",
+      })
+      const prefixCollisionTeamTab = openRESTTab(restTabs, {
+        originLocation: "team-collection",
+        requestID: "req-3",
+        collectionID: "0/10",
+      })
+      const middleOccurrenceTeamTab = openRESTTab(restTabs, {
+        originLocation: "team-collection",
+        requestID: "req-4",
+        collectionID: "9/0/1",
+      })
+
+      updateSaveContextForAffectedRequests("0/1", "2/0")
+
+      expect(
+        restTabs.getTabRef(exactTeamTab.id).value.document.saveContext
+      ).toMatchObject({
+        collectionID: "2/0",
+      })
+      expect(
+        restTabs.getTabRef(descendantTeamTab.id).value.document.saveContext
+      ).toMatchObject({
+        collectionID: "2/0/2",
+      })
+      expect(
+        restTabs.getTabRef(prefixCollisionTeamTab.id).value.document.saveContext
+      ).toMatchObject({
+        collectionID: "0/10",
+      })
+      expect(
+        restTabs.getTabRef(middleOccurrenceTeamTab.id).value.document
+          .saveContext
+      ).toMatchObject({
+        collectionID: "9/0/1",
       })
     })
   })

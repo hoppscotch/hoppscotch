@@ -364,6 +364,7 @@ import {
   getFoldersByPath,
   resetTeamRequestsContext,
   resolveSaveContextOnCollectionReorder,
+  resolveSaveContextOnFolderDrop,
   updateInheritedPropertiesForAffectedRequests,
   updateSaveContextForAffectedRequests,
 } from "~/helpers/collection/collection"
@@ -3189,22 +3190,15 @@ const dropCollection = async (payload: {
 
     moveRESTFolder(collectionIndexDragged, destinationCollectionIndex)
 
-    resolveSaveContextOnCollectionReorder(
-      {
-        lastIndex: pathToLastIndex(collectionIndexDragged),
-        newIndex: -1,
-        folderPath: parentFolder,
-        length: getFoldersByPath(myCollections.value, parentFolder).length,
-      },
-      "drop"
-    )
-
     const newCollectionPath = `${destinationCollectionIndex}/${totalFoldersOfDestinationCollection}`
 
-    updateSaveContextForAffectedRequests(
-      collectionIndexDragged,
-      newCollectionPath
-    )
+    resolveSaveContextOnFolderDrop({
+      lastIndex: pathToLastIndex(collectionIndexDragged),
+      folderPath: parentFolder,
+      length: getFoldersByPath(myCollections.value, parentFolder).length,
+      oldFolderPath: collectionIndexDragged,
+      newFolderPath: newCollectionPath,
+    })
 
     updateInheritedPropertiesForAffectedRequests(newCollectionPath, "rest")
 

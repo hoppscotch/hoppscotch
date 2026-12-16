@@ -174,6 +174,7 @@ import IconTrash2 from "~icons/lucide/trash-2"
 import IconPlus from "~icons/lucide/plus"
 import IconCopy from "~icons/lucide/copy"
 import { cloneDeep, isEqual } from "lodash-es"
+import { parseCookieInput } from "~/helpers/cookies/parseCookieInput"
 import { ref, watch, computed } from "vue"
 import { EditCookieConfig } from "./EditCookie.vue"
 import { useColorMode } from "@composables/theming"
@@ -373,6 +374,19 @@ function saveCookie(value: string) {
     const { domain } = showEditModalFor.value
     const entry = workingCookieJar.value.get(domain)!
 
+    const parsedCookie = parseCookieInput(value, domain)
+    if (parsedCookie) {
+      // Same (name, path) as an existing row: replace it rather than
+      // add a duplicate that `cookieKey` would collapse on save.
+      const existingIndex = entry.findIndex(
+        (c) => c.name === parsedCookie.name && c.path === parsedCookie.path
+      )
+      if (existingIndex >= 0) entry[existingIndex] = parsedCookie
+      else entry.push(parsedCookie)
+      showEditModalFor.value = null
+      return
+    }
+
     // Auto-name uses one past the highest existing `Cookie-N` so
     // a delete-then-create flow does not produce two rows with
     // the same name (which `cookieKey`'s `(domain, name, path)`
@@ -394,7 +408,14 @@ function saveCookie(value: string) {
   if (showEditModalFor.value?.type === "edit") {
     const { domain, entryIndex } = showEditModalFor.value
     const entry = workingCookieJar.value.get(domain)
-    if (entry) entry[entryIndex].value = value
+    if (entry) {
+      // The editor is prefilled with `name=value`, so it is parsed
+      // back; assigning it whole to `.value` would turn `sid=abc`
+      // into `sid=sid=abc` after an unchanged save.
+      const parsedCookie = parseCookieInput(value, domain, entry[entryIndex])
+      if (parsedCookie) entry[entryIndex] = parsedCookie
+      else entry[entryIndex].value = value.trim()
+    }
     showEditModalFor.value = null
   }
 }

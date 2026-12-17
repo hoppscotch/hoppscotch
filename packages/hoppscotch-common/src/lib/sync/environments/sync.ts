@@ -138,9 +138,14 @@ export const storeSyncDefinition: StoreSyncDefinitionOf<
 
       if (E.isRight(res)) {
         const id = res.right.createUserEnvironment.id
-        environmentsStore.value.environments[lastCreatedEnvIndex].id = id
 
-        // Duplicates start fresh on secrets per the per-entity model.
+        // The duplicate's secret / current values were seeded under `tempId`
+        // by `duplicateEnvironment` in newstore; move them onto the id the
+        // backend just assigned so the copy keeps the original's values (#6907).
+        secretEnvironmentService.updateSecretEnvironmentID(tempId, id)
+        currentEnvironmentValueService.updateEnvironmentID(tempId, id)
+
+        environmentsStore.value.environments[lastCreatedEnvIndex].id = id
         removeDuplicateEntry(id)
       }
     } finally {

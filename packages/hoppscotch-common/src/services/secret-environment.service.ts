@@ -1,4 +1,5 @@
 import { Container, Service } from "dioc"
+import { cloneDeep } from "lodash-es"
 import { reactive, computed, watch, nextTick } from "vue"
 
 /**
@@ -91,6 +92,19 @@ export class SecretEnvironmentService extends Service {
         this.addSecretEnvironment(id, secretVars)
       })
     }
+  }
+
+  /**
+   * Copy the secret variables of an environment onto another id.
+   * Duplicating an environment has to carry the secret values over (#6907);
+   * the variables are cloned so editing one copy leaves the other untouched.
+   * @param sourceID ID of the environment to copy from
+   * @param targetID ID of the environment to copy to
+   */
+  public copySecretEnvironment(sourceID: string, targetID: string) {
+    const secretVars = this.getSecretEnvironment(sourceID)
+    if (secretVars === undefined) return
+    this.addSecretEnvironment(targetID, cloneDeep(secretVars))
   }
 
   /**

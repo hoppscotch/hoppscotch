@@ -120,7 +120,7 @@ const dispatchers = defineDispatchers({
   },
   duplicateEnvironment(
     { environments }: EnvironmentStore,
-    { envIndex }: { envIndex: number }
+    { envIndex, envID }: { envIndex: number; envID?: string }
   ) {
     const newEnvironment = environments.find((_, index) => index === envIndex)
     if (!newEnvironment) {
@@ -134,7 +134,10 @@ const dispatchers = defineDispatchers({
         ...environments,
         {
           ...cloneDeep(newEnvironment),
-          id: uniqueID(),
+          // The caller seeds the secret / current value stores under the new id
+          // before dispatching, so it passes the id in; the fallback keeps the
+          // store usable on its own.
+          id: envID ?? uniqueID(),
           name: `${newEnvironment.name} - Duplicate`,
         },
       ],
@@ -864,10 +867,25 @@ export function createEnvironment(
 }
 
 export function duplicateEnvironment(envIndex: number) {
+  const sourceEnv = environmentsStore.value.environments[envIndex]
+  if (!sourceEnv) return
+
+  // Secret values and current values live in their own services, keyed by
+  // environment id (#6907). The copy needs its own entries under the id it is
+  // about to get, so pick that id up front instead of inside the dispatcher.
+  const duplicateID = uniqueID()
+
+  getService(SecretEnvironmentService).copySecretEnvironment(
+    sourceEnv.id,
+    duplicateID
+  )
+  getService(CurrentValueService).copyEnvironment(sourceEnv.id, duplicateID)
+
   environmentsStore.dispatch({
     dispatcher: "duplicateEnvironment",
     payload: {
       envIndex,
+      envID: duplicateID,
     },
   })
 }

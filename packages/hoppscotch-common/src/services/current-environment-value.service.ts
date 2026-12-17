@@ -105,6 +105,19 @@ export class CurrentValueService extends Service {
   }
 
   /**
+   * Copy the current values of an environment onto another id.
+   * Duplicating an environment has to carry the current values over (#6907);
+   * the variables are cloned so editing one copy leaves the other untouched.
+   * @param sourceID ID of the environment to copy from
+   * @param targetID ID of the environment to copy to
+   */
+  public copyEnvironment(sourceID: string, targetID: string) {
+    const vars = this.getEnvironment(sourceID)
+    if (vars === undefined) return
+    this.addEnvironment(targetID, cloneDeep(vars))
+  }
+
+  /**
    * Delete a environment.
    * @param id ID of the environment
    */

@@ -4,6 +4,7 @@
 import { describe, expect, test } from "vitest"
 import { makeRESTRequest, rawKeyValueEntriesToString } from "@hoppscotch/data"
 import { parseCurlToHoppRESTReq } from ".."
+import { preProcessCurlCommand } from "../sub_helpers/preproc"
 
 const samples = [
   {
@@ -1074,6 +1075,7 @@ data2: {"type":"test2","typeId":"123"}`,
       testScript: "",
       requestVariables: [],
       responses: {},
+      description: null,
     }),
   },
   {
@@ -1093,6 +1095,7 @@ data2: {"type":"test2","typeId":"123"}`,
       testScript: "",
       requestVariables: [],
       responses: {},
+      description: null,
     }),
   },
   {
@@ -1119,6 +1122,7 @@ data2: {"type":"test2","typeId":"123"}`,
       testScript: "",
       requestVariables: [],
       responses: {},
+      description: null,
     }),
   },
   {
@@ -1140,6 +1144,7 @@ data2: {"type":"test2","typeId":"123"}`,
       testScript: "",
       requestVariables: [],
       responses: {},
+      description: null,
     }),
   },
 ]
@@ -1242,6 +1247,27 @@ describe("Parse curl command to Hopp REST Request", () => {
     const customHeader = actual.headers.find((h) => h.key === "X-Custom")
     expect(customHeader).toBeDefined()
     expect(customHeader.value).toBe(`-d {"fake":1}`)
+  })
+
+  test("treats backslashes literally inside single quotes when stripping output-only flags", () => {
+    const command = String.raw`curl https://example.com -H 'X-Path: C:\' -d 'a -s b' -sS`
+
+    expect(preProcessCurlCommand(command)).toBe(
+      String.raw`curl https://example.com -H 'X-Path: C:\' -d 'a -s b'`
+    )
+
+    const actual = parseCurlToHoppRESTReq(command)
+    expect(actual.endpoint).toBe("https://example.com/")
+    expect(actual.method).toBe("POST")
+    expect(actual.body.body).toBe("a -s b")
+  })
+
+  test("handles escaped backslashes and quotes inside double quotes when stripping output-only flags", () => {
+    const command = String.raw`curl https://example.com -H "X-Path: C:\\" -H "X-Quote: \"-s\"" -d "a -s b" -sS`
+
+    expect(preProcessCurlCommand(command)).toBe(
+      String.raw`curl https://example.com -H "X-Path: C:\\" -H "X-Quote: \"-s\"" -d "a -s b"`
+    )
   })
 
   for (const [i, { command, response }] of samples.entries()) {

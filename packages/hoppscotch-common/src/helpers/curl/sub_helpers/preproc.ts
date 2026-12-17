@@ -78,6 +78,16 @@ const tokenizeCurlCommand = (curlCmd: string) => {
       continue
     }
 
+    if (quote === "'") {
+      token += char
+
+      if (char === "'") {
+        quote = null
+      }
+
+      continue
+    }
+
     if (char === "\\") {
       token += char
       escaped = true

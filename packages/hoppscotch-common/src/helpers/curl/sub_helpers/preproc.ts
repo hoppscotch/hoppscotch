@@ -132,7 +132,7 @@ const tokenizeCurlCommand = (curlCmd: string) => {
 // Drop cURL flags that only change terminal output and should not affect request import.
 // Only strips standalone tokens composed entirely of output-only flags.
 // Mixed short options such as `-sH` remain untouched because they may affect the request.
-const stripOutputOnlyFlags = (curlCmd: string) =>
+export const stripOutputOnlyFlags = (curlCmd: string) =>
   pipe(
     curlCmd,
     tokenizeCurlCommand,
@@ -154,9 +154,7 @@ export const preProcessCurlCommand = (curlCommand: string) =>
   pipe(
     curlCommand,
     O.fromPredicate((curlCmd) => curlCmd.length > 0),
-    O.map(
-      flow(paperCuts, replaceLongOptions, stripOutputOnlyFlags, prescreenXArgs)
-    ),
+    O.map(flow(paperCuts, replaceLongOptions, prescreenXArgs)),
     O.getOrElse(() => "")
   )
 

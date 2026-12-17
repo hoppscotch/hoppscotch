@@ -4,7 +4,7 @@
 import { describe, expect, test } from "vitest"
 import { makeRESTRequest, rawKeyValueEntriesToString } from "@hoppscotch/data"
 import { parseCurlToHoppRESTReq } from ".."
-import { preProcessCurlCommand } from "../sub_helpers/preproc"
+import { stripOutputOnlyFlags } from "../sub_helpers/preproc"
 
 const samples = [
   {
@@ -1252,7 +1252,7 @@ describe("Parse curl command to Hopp REST Request", () => {
   test("treats backslashes literally inside single quotes when stripping output-only flags", () => {
     const command = String.raw`curl https://example.com -H 'X-Path: C:\' -d 'a -s b' -sS`
 
-    expect(preProcessCurlCommand(command)).toBe(
+    expect(stripOutputOnlyFlags(command)).toBe(
       String.raw`curl https://example.com -H 'X-Path: C:\' -d 'a -s b'`
     )
 
@@ -1265,9 +1265,19 @@ describe("Parse curl command to Hopp REST Request", () => {
   test("handles escaped backslashes and quotes inside double quotes when stripping output-only flags", () => {
     const command = String.raw`curl https://example.com -H "X-Path: C:\\" -H "X-Quote: \"-s\"" -d "a -s b" -sS`
 
-    expect(preProcessCurlCommand(command)).toBe(
+    expect(stripOutputOnlyFlags(command)).toBe(
       String.raw`curl https://example.com -H "X-Path: C:\\" -H "X-Quote: \"-s\"" -d "a -s b"`
     )
+  })
+
+  test("preserves output-only flags inside JSON bodies containing unescaped apostrophes", () => {
+    const command = `curl https://example.com -d '{"text":"it's -s fine"}' -sS`
+
+    const actual = parseCurlToHoppRESTReq(command)
+    expect(actual.endpoint).toBe("https://example.com/")
+    expect(actual.method).toBe("POST")
+    expect(actual.body.contentType).toBe("application/json")
+    expect(JSON.parse(actual.body.body)).toEqual({ text: "it's -s fine" })
   })
 
   for (const [i, { command, response }] of samples.entries()) {

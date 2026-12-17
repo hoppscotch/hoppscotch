@@ -26,6 +26,7 @@ import {
   preProcessCurlCommand,
   replaceJSONDataArgsWithPlaceholders,
   restoreJSONDataArgsFromPlaceholders,
+  stripOutputOnlyFlags,
 } from "./sub_helpers/preproc"
 import { getQueries } from "./sub_helpers/queries"
 import { concatParams, getURLObject } from "./sub_helpers/url"
@@ -50,7 +51,7 @@ export const parseCurlCommand = (curlCommand: string) => {
     replaceJSONDataArgsWithPlaceholders(curlCommand)
 
   const args: parser.Arguments = restoreJSONDataArgsFromPlaceholders(
-    parser(sanitizedCurlCommand),
+    parser(stripOutputOnlyFlags(sanitizedCurlCommand)),
     extractedJSONData
   )
 

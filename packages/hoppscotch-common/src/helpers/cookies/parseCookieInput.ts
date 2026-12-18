@@ -1,74 +1,165 @@
 import { Cookie } from "@hoppscotch/data"
 import { parseString as setCookieParse } from "set-cookie-parser-es"
+import {
+  isCookieNameValid,
+  isCookieValueValid,
+  maxAgeToExpiry,
+  normalizeSameSite,
+} from "./rules"
 
-const SAME_SITE: Record<string, Cookie["sameSite"]> = {
-  strict: "Strict",
-  lax: "Lax",
-  none: "None",
-}
+export type CookieInputError =
+  // Nothing typed.
+  | "empty"
+  // A name the send path drops (RFC 6265 4.1.1 token).
+  | "invalid_name"
+  // A value the send path drops (whitespace, `,`, `;`, `"`, `\`, CTL).
+  | "invalid_value"
+  // `a=1; b=2; Path=/`: several pairs plus attributes, ambiguous.
+  | "mixed_pairs"
+  // Several pairs typed while editing one cookie.
+  | "multiple_cookies"
+
+export type CookieInput =
+  | { kind: "cookies"; cookies: Cookie[] }
+  // A value with no `name=` part, the caller names it.
+  | { kind: "bare"; value: string }
+  | { kind: "error"; error: CookieInputError }
+
+// Set-Cookie attribute names (RFC 6265 5.2, plus the `Partitioned` and
+// `Priority` extensions browsers send). Any other `key=value` segment
+// after the first pair is another cookie, as in a pasted Cookie header.
+const SET_COOKIE_ATTRIBUTES = new Set([
+  "expires",
+  "max-age",
+  "domain",
+  "path",
+  "secure",
+  "httponly",
+  "samesite",
+  "partitioned",
+  "priority",
+])
+
+const isAttribute = (segment: string) =>
+  SET_COOKIE_ATTRIBUTES.has(segment.split("=", 1)[0].trim().toLowerCase())
 
 /**
- * Parses the text typed in the Cookie Manager editor into a cookie.
+ * Parses the text typed in the Cookie Manager editor.
  *
- * The editor takes a `name=value` pair, optionally followed by
- * Set-Cookie attributes (`; Path=/; Secure; HttpOnly; ...`). Storing the
- * string whole as the value of an auto-named cookie would send
- * `Cookie-0=name=value` on the wire, so the name, value and attributes
- * are split into their own fields.
+ * Accepted forms:
+ * - `name=value`, optionally followed by Set-Cookie attributes
+ *   (`; Path=/; Secure; HttpOnly; ...`), gives one cookie.
+ * - `a=1; b=2`, as copied from a Cookie request header, gives one cookie
+ *   per pair. Not accepted with `base` (editing a single cookie), nor
+ *   mixed with attributes, where it is ambiguous.
+ * - A bare value with no `=` gives `kind: "bare"`, for the caller to name.
  *
- * - The Domain attribute is ignored: the cookie stays under the domain
- *   row it was typed into.
- * - With `base` (editing an existing cookie), attributes absent from the
- *   string are kept from `base`, since the editor shows only
- *   `name=value` and an unchanged save must not drop Secure, HttpOnly
- *   or the expiry.
- * - A manual entry gets no `hostOnly`, as before (RFC 6265 5.3 derives
- *   it from a server Set-Cookie with no Domain attribute).
+ * Names and values are checked against the rules the send path applies,
+ * so a cookie that would never be sent is reported instead of stored.
+ * The Domain attribute is ignored: the cookie stays under the domain row
+ * it was typed into. A Path that does not start with `/` falls back to
+ * the existing path or `/`, as response capture does (RFC 6265 5.2.4).
  *
- * Returns null when the string has no `name=` part, so the caller can
- * fall back to an auto-named cookie for a bare value.
+ * With `base` (editing an existing cookie), attributes absent from the
+ * input are kept from `base`, since the editor shows only `name=value`
+ * and an unchanged save must not drop Secure, HttpOnly or the expiry.
+ * A manual entry gets no `hostOnly`, as before.
  */
 export function parseCookieInput(
   raw: string,
   domain: string,
   base?: Cookie,
   now: number = Date.now()
-): Cookie | null {
-  const trimmed = raw.trim()
-  const firstPair = trimmed.split(";", 1)[0]
-  if (!firstPair.includes("=")) return null
+): CookieInput {
+  const segments = raw
+    .split(";")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+  if (segments.length === 0) {
+    return { kind: "error", error: "empty" }
+  }
+
+  if (!segments[0].includes("=")) {
+    if (segments.length > 1 || !isCookieValueValid(segments[0])) {
+      return { kind: "error", error: "invalid_value" }
+    }
+    return { kind: "bare", value: segments[0] }
+  }
+
+  const extraPairs = segments.slice(1).filter((s) => !isAttribute(s))
+
+  // Cookie request header form: every segment is a `name=value` pair.
+  if (extraPairs.length > 0) {
+    if (extraPairs.length !== segments.length - 1) {
+      return { kind: "error", error: "mixed_pairs" }
+    }
+    if (base) {
+      return { kind: "error", error: "multiple_cookies" }
+    }
+    const cookies: Cookie[] = []
+    for (const segment of segments) {
+      const eq = segment.indexOf("=")
+      const name = eq < 0 ? segment : segment.slice(0, eq).trim()
+      const value = eq < 0 ? "" : segment.slice(eq + 1).trim()
+      const error = validate(name, value)
+      if (error) {
+        return { kind: "error", error }
+      }
+      cookies.push(makeCookie(name, value, domain))
+    }
+    return { kind: "cookies", cookies }
+  }
 
   // `decodeValues: false` matches the response capture path: a
   // percent-encoded value is stored and re-emitted as written.
-  const parsed = setCookieParse(trimmed, { decodeValues: false })
-  if (!parsed.name) return null
+  const parsed = setCookieParse(segments.join("; "), { decodeValues: false })
+  const name = parsed.name ?? ""
+  const error = validate(name, parsed.value)
+  if (error) {
+    return { kind: "error", error }
+  }
 
   let expires = base?.expires
   if (parsed.maxAge !== undefined && Number.isFinite(parsed.maxAge)) {
-    expires = new Date(
-      now + (parsed.maxAge > 0 ? parsed.maxAge * 1000 : -1)
-    ).toISOString()
-  } else if (parsed.expires && !Number.isNaN(parsed.expires.getTime())) {
+    expires = maxAgeToExpiry(parsed.maxAge, now).toISOString()
+  } else if (parsed.expires && Number.isFinite(parsed.expires.getTime())) {
     expires = parsed.expires.toISOString()
   }
 
-  const sameSite =
-    typeof parsed.sameSite === "string"
-      ? SAME_SITE[parsed.sameSite.toLowerCase()]
-      : undefined
-
   const cookie: Cookie = {
+    ...makeCookie(name, parsed.value, domain),
     ...base,
-    name: parsed.name,
+    name,
     value: parsed.value,
     domain,
-    path: parsed.path ?? base?.path ?? "/",
+    path:
+      parsed.path && parsed.path.startsWith("/")
+        ? parsed.path
+        : (base?.path ?? "/"),
     httpOnly: parsed.httpOnly ?? base?.httpOnly ?? false,
     secure: parsed.secure ?? base?.secure ?? false,
-    sameSite: sameSite ?? base?.sameSite ?? "Lax",
+    sameSite: normalizeSameSite(parsed.sameSite) ?? base?.sameSite ?? "Lax",
   }
   delete cookie.maxAge
   if (expires !== undefined) cookie.expires = expires
   else delete cookie.expires
-  return cookie
+  return { kind: "cookies", cookies: [cookie] }
+}
+
+function validate(name: string, value: string): CookieInputError | null {
+  if (!isCookieNameValid(name)) return "invalid_name"
+  if (!isCookieValueValid(value)) return "invalid_value"
+  return null
+}
+
+function makeCookie(name: string, value: string, domain: string): Cookie {
+  return {
+    name,
+    value,
+    domain,
+    path: "/",
+    httpOnly: false,
+    secure: false,
+    sameSite: "Lax",
+  }
 }

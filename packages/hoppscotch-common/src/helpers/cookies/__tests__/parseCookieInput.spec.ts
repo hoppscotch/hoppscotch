@@ -7,9 +7,22 @@ import { CookieJarService } from "~/services/cookie-jar.service"
 
 const NOW = Date.UTC(2026, 0, 1)
 
+const single = (
+  raw: string,
+  domain = "x.com",
+  base?: Cookie,
+  now?: number
+): Cookie => {
+  const result = parseCookieInput(raw, domain, base, now)
+  if (result.kind !== "cookies" || result.cookies.length !== 1) {
+    throw new Error(`expected one cookie, got ${JSON.stringify(result)}`)
+  }
+  return result.cookies[0]
+}
+
 describe("parseCookieInput", () => {
   it("splits a bare `name=value` pair into name and value", () => {
-    expect(parseCookieInput("PHPSESSID=test123", "httpbin.org")).toEqual({
+    expect(single("PHPSESSID=test123", "httpbin.org")).toEqual({
       name: "PHPSESSID",
       value: "test123",
       domain: "httpbin.org",
@@ -21,7 +34,7 @@ describe("parseCookieInput", () => {
   })
 
   it("reads Set-Cookie attributes and ignores Domain", () => {
-    const c = parseCookieInput(
+    const c = single(
       "PHPSESSID=test123; Path=/api; Domain=other.org; Secure; HttpOnly; SameSite=Strict",
       "httpbin.org"
     )
@@ -34,39 +47,85 @@ describe("parseCookieInput", () => {
       httpOnly: true,
       sameSite: "Strict",
     })
-    expect(c?.hostOnly).toBeUndefined()
+    expect(c.hostOnly).toBeUndefined()
   })
 
   it("keeps `=` inside the value and does not decode it", () => {
-    expect(parseCookieInput("token=a=b%3D", "x.com")).toMatchObject({
+    expect(single("token=a=b%3D")).toMatchObject({
       name: "token",
       value: "a=b%3D",
     })
   })
 
-  it("turns Max-Age into an absolute expiry, preferred over Expires", () => {
-    const c = parseCookieInput(
-      "a=1; Expires=Wed, 01 Jan 2030 00:00:00 GMT; Max-Age=60",
-      "x.com",
-      undefined,
-      NOW
-    )
-    expect(c?.expires).toBe(new Date(NOW + 60_000).toISOString())
-    expect(c?.maxAge).toBeUndefined()
+  it("falls back to `/` for a Path that does not start with `/`", () => {
+    expect(single("a=1; Path=api").path).toBe("/")
   })
 
-  it("reads Expires when there is no Max-Age", () => {
-    const c = parseCookieInput(
-      "a=1; Expires=Wed, 01 Jan 2030 00:00:00 GMT",
-      "x.com"
-    )
-    expect(c?.expires).toBe("2030-01-01T00:00:00.000Z")
+  describe("expiry", () => {
+    it("turns Max-Age into an absolute expiry, preferred over Expires", () => {
+      const c = single(
+        "a=1; Expires=Wed, 01 Jan 2030 00:00:00 GMT; Max-Age=60",
+        "x.com",
+        undefined,
+        NOW
+      )
+      expect(c.expires).toBe(new Date(NOW + 60_000).toISOString())
+      expect(c.maxAge).toBeUndefined()
+    })
+
+    it("clamps a Max-Age past the largest Date instead of throwing", () => {
+      const c = single("a=1; Max-Age=9000000000000", "x.com", undefined, NOW)
+      expect(c.expires).toBe(new Date(8.64e15).toISOString())
+    })
+
+    it("reads Expires when there is no Max-Age", () => {
+      expect(single("a=1; Expires=Wed, 01 Jan 2030 00:00:00 GMT").expires).toBe(
+        "2030-01-01T00:00:00.000Z"
+      )
+    })
   })
 
-  it("returns null without a `name=` part", () => {
-    expect(parseCookieInput("justavalue", "x.com")).toBeNull()
-    expect(parseCookieInput("=value", "x.com")).toBeNull()
-    expect(parseCookieInput("   ", "x.com")).toBeNull()
+  describe("a pasted Cookie request header", () => {
+    it("gives one cookie per pair", () => {
+      const result = parseCookieInput("a=1; b=2", "x.com")
+      expect(result.kind).toBe("cookies")
+      expect(
+        result.kind === "cookies" &&
+          result.cookies.map((c) => [c.name, c.value, c.path])
+      ).toEqual([
+        ["a", "1", "/"],
+        ["b", "2", "/"],
+      ])
+    })
+
+    it("is rejected mixed with attributes", () => {
+      expect(parseCookieInput("a=1; b=2; Path=/", "x.com")).toEqual({
+        kind: "error",
+        error: "mixed_pairs",
+      })
+    })
+  })
+
+  describe("rejects what the send path would drop", () => {
+    it.each([
+      ['token="abc"', "invalid_value"],
+      ["a=has space", "invalid_value"],
+      ["a=x,y", "invalid_value"],
+      ["my name=1", "invalid_name"],
+      ["=value", "invalid_name"],
+      ["a=1; my b=2", "invalid_name"],
+      ["two words", "invalid_value"],
+      ["   ", "empty"],
+    ])("%s", (raw, error) => {
+      expect(parseCookieInput(raw, "x.com")).toEqual({ kind: "error", error })
+    })
+  })
+
+  it("returns a bare value for the caller to name", () => {
+    expect(parseCookieInput("justavalue", "x.com")).toEqual({
+      kind: "bare",
+      value: "justavalue",
+    })
   })
 
   describe("editing an existing cookie", () => {
@@ -83,11 +142,11 @@ describe("parseCookieInput", () => {
     }
 
     it("an unchanged save of the prefilled `name=value` keeps the cookie as is", () => {
-      expect(parseCookieInput("sid=abc", "example.com", base)).toEqual(base)
+      expect(single("sid=abc", "example.com", base)).toEqual(base)
     })
 
     it("a new value keeps the attributes the editor does not show", () => {
-      expect(parseCookieInput("sid=xyz", "example.com", base)).toEqual({
+      expect(single("sid=xyz", "example.com", base)).toEqual({
         ...base,
         value: "xyz",
       })
@@ -95,8 +154,19 @@ describe("parseCookieInput", () => {
 
     it("attributes typed in the editor override the existing ones", () => {
       expect(
-        parseCookieInput("sid=abc; Path=/; SameSite=Lax", "example.com", base)
+        single("sid=abc; Path=/; SameSite=Lax", "example.com", base)
       ).toMatchObject({ path: "/", sameSite: "Lax", secure: true })
+    })
+
+    it("an invalid Path keeps the existing one", () => {
+      expect(single("sid=abc; Path=api", "example.com", base).path).toBe("/app")
+    })
+
+    it("several pairs are rejected", () => {
+      expect(parseCookieInput("sid=abc; b=2", "example.com", base)).toEqual({
+        kind: "error",
+        error: "multiple_cookies",
+      })
     })
   })
 
@@ -105,11 +175,12 @@ describe("parseCookieInput", () => {
     const service = container.bind(CookieJarService)
     await service.whenReady()
 
-    const c = parseCookieInput(
-      "PHPSESSID=test123; Path=/; Domain=httpbin.org; Secure; HttpOnly",
-      "httpbin.org"
-    )!
-    await service.upsertCookies([c])
+    await service.upsertCookies([
+      single(
+        "PHPSESSID=test123; Path=/; Domain=httpbin.org; Secure; HttpOnly",
+        "httpbin.org"
+      ),
+    ])
 
     const req: { url: string; headers?: Record<string, string> } = {
       url: "https://httpbin.org/headers",

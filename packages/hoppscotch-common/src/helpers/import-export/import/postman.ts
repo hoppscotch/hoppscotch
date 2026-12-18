@@ -27,6 +27,7 @@ import {
   Collection as PMCollection,
   QueryParam,
   RequestAuthDefinition,
+  Url,
   Variable,
   VariableDefinition,
   VariableList,
@@ -505,8 +506,25 @@ const getHoppReqBody = ({
 
 const getHoppReqURL = (url: Item["request"]["url"] | null): string => {
   if (!url) return ""
+
+  // `Url.toString` substitutes path variables (`:userId`) with their values,
+  // which would bake the sample values into the endpoint. Point the segments at
+  // the request variables imported alongside (`<<userId>>`) instead.
+  const pathVariableKeys = new Set(
+    url.variables.map((variable) => variable.key)
+  )
+  const unresolvedURL = new Url(url.toJSON())
+  unresolvedURL.variables.clear()
+  unresolvedURL.path = (unresolvedURL.path ?? []).map((segment) =>
+    typeof segment === "string" &&
+    segment.startsWith(":") &&
+    pathVariableKeys.has(segment.slice(1))
+      ? `<<${segment.slice(1)}>>`
+      : segment
+  )
+
   return pipe(
-    url.toString(false),
+    unresolvedURL.toString(false),
     S.replace(/\?.+/g, ""),
     replacePMVarTemplating
   )

@@ -3,15 +3,16 @@
  * Decode only this recognizable format; carets in Bash arguments are data.
  */
 export const extractWindowsCurlArguments = (command: string) => {
-  // A single caret-quoted URL is ambiguous because Bash treats carets as
-  // literal characters. Look for a Windows executable, continuation, or
-  // another caret-quoted option value before decoding.
+  const unchanged = { command, restore: (value: unknown) => value }
   const start = /^\s*curl(\.exe)?\s+(?:--url\s+)?\^"/.exec(command)
+  if (!start) return unchanged
+
+  // A single caret-quoted URL is ambiguous because Bash treats carets as
+  // literal characters. Check for CMD markers after parsing the first
+  // argument, so marker-like text inside a Bash header cannot select CMD.
+  let isWindows = Boolean(start[1])
   const windowsMarkers =
-    /\^\r?\n|\^"[^\s"]*(?:[ \t]+--?[\w-]+)*[ \t]+--?[\w-]+[ \t]+\^"/
-  if (!start || (!start[1] && !windowsMarkers.test(command))) {
-    return { command, restore: (value: unknown) => value }
-  }
+    /^[^\s"']*(?:[ \t]+--?[\w-]+)*(?:[ \t]*\^\r?\n|[ \t]+--?[\w-]+[ \t]+\^")/
 
   let prefix = "__HOPP_WINDOWS_CURL_"
   while (command.includes(prefix)) prefix += "_"
@@ -25,8 +26,8 @@ export const extractWindowsCurlArguments = (command: string) => {
       : value
   }
 
-  let output = ""
-  let i = 0
+  let output = command.slice(0, start[0].length - 2)
+  let i = output.length
   while (i < command.length) {
     if (command.startsWith("^\r\n", i) || command.startsWith("^\n", i)) {
       i += command[i + 1] === "\r" ? 3 : 2
@@ -75,6 +76,10 @@ export const extractWindowsCurlArguments = (command: string) => {
       } else {
         value += command[i++]
       }
+    }
+    if (!isWindows) {
+      if (!closed || !windowsMarkers.test(command.slice(i))) return unchanged
+      isWindows = true
     }
     if (!closed) throw new Error("Unterminated Windows cURL argument")
 

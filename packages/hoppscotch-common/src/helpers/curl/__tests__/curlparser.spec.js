@@ -108,6 +108,16 @@ describe("Chrome Copy as cURL (cmd)", () => {
     }
   )
 
+  test("does not interpret CMD-like text inside a Bash header as shell syntax", () => {
+    const value = '^"keep --compressed -H ^"'
+    const command = `curl ^"https://example.com^" -H 'X-Literal: ${value}'`
+
+    expect(extractWindowsCurlArguments(command).command).toBe(command)
+    expect(parseCurlToHoppRESTReq(command).headers).toContainEqual(
+      expect.objectContaining({ key: "X-Literal", value })
+    )
+  })
+
   test("recognizes a single quoted URL when the command uses curl.exe", () => {
     const { endpoint } = parseCurlToHoppRESTReq(
       'curl.exe ^"https://example.com/api^"'

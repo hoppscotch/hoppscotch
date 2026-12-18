@@ -116,6 +116,13 @@ describe("parseCookieInput", () => {
       ])
     })
 
+    it("includes an unknown `key=value`, which has the same shape", () => {
+      const result = parseCookieInput("sid=abc; Foo=bar", "x.com")
+      expect(
+        result.kind === "cookies" && result.cookies.map((c) => c.name)
+      ).toEqual(["sid", "Foo"])
+    })
+
     it("is rejected mixed with an unknown flag", () => {
       expect(parseCookieInput("a=1; b=2; SameParty", "x.com")).toEqual({
         kind: "error",

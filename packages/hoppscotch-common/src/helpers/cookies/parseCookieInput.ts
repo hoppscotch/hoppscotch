@@ -51,11 +51,15 @@ const isAttribute = (segment: string) =>
  *
  * Accepted forms:
  * - `name=value`, optionally followed by Set-Cookie attributes
- *   (`; Path=/; Secure; HttpOnly; ...`), gives one cookie. Unknown
- *   attributes are ignored.
+ *   (`; Path=/; Secure; HttpOnly; ...`), gives one cookie. An unknown
+ *   flag with no value (`SameParty`) is ignored. An unknown `key=value`
+ *   attribute cannot be told apart from another cookie, see below.
  * - `a=1; b=2`, as copied from a Cookie request header, gives one cookie
- *   per pair. Not accepted when editing a single cookie, nor
- *   mixed with attributes, where it is ambiguous.
+ *   per pair. So does `sid=abc; Foo=bar`, which has the same shape. Not
+ *   accepted when editing a single cookie, nor next to a known attribute
+ *   or a valueless flag (`sid=abc; Secure; Foo=bar`), where `Foo=bar`
+ *   could be either a cookie or an unknown attribute: that input is
+ *   rejected rather than guessed.
  * - A bare value with no `=` gives `kind: "bare"`, for the caller to name.
  *
  * Names and values are checked against the rules the send path applies,
@@ -103,9 +107,11 @@ export function parseCookieInput(
   // - Set-Cookie: every one is an attribute, known or not. A segment
   //   with no `=` (`Secure`, or an unknown flag such as `SameParty`) can
   //   only be an attribute, since a Cookie header pair always has one.
-  // Both kinds together are ambiguous and rejected. Unknown attributes
-  // are ignored in the Set-Cookie form, as RFC 6265 5.2 prescribes,
-  // rather than turned into an extra cookie.
+  // An unknown `key=value` segment has the same shape as a Cookie
+  // header pair, so it is classed as one. Pairs together with any
+  // attribute or flag are ambiguous and rejected. In the Set-Cookie
+  // form, an unknown valueless flag is ignored, as RFC 6265 5.2
+  // prescribes, rather than turned into an extra cookie.
   const rest = segments.slice(1)
   const extraPairs = rest.filter((s) => s.includes("=") && !isAttribute(s))
 

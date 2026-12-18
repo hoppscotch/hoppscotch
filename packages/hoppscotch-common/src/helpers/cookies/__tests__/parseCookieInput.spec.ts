@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { TestContainer } from "dioc/testing"
 import { Cookie } from "@hoppscotch/data"
 
-import { parseCookieInput } from "../parseCookieInput"
+import { CookieLookup, parseCookieInput } from "../parseCookieInput"
 import { CookieJarService } from "~/services/cookie-jar.service"
 
 const NOW = Date.UTC(2026, 0, 1)
@@ -10,7 +10,7 @@ const NOW = Date.UTC(2026, 0, 1)
 const single = (
   raw: string,
   domain = "x.com",
-  base?: Cookie,
+  base?: Cookie | CookieLookup,
   now?: number
 ): Cookie => {
   const result = parseCookieInput(raw, domain, base, now)
@@ -191,6 +191,61 @@ describe("parseCookieInput", () => {
       expect(parseCookieInput("sid=abc; b=2", "example.com", base)).toEqual({
         kind: "error",
         error: "multiple_cookies",
+      })
+    })
+  })
+
+  describe("creating over an existing row", () => {
+    const captured: Cookie = {
+      name: "sid",
+      value: "abc",
+      domain: "example.com",
+      path: "/",
+      httpOnly: true,
+      secure: true,
+      sameSite: "Strict",
+      expires: "2030-01-01T00:00:00.000Z",
+      hostOnly: true,
+    }
+    const lookup = (name: string, path: string) =>
+      name === captured.name && path === captured.path ? captured : undefined
+
+    it("keeps the attributes and host-only flag the input does not set", () => {
+      expect(single("sid=xyz", "example.com", lookup)).toEqual({
+        ...captured,
+        value: "xyz",
+      })
+    })
+
+    it("attributes typed in the input override the existing ones", () => {
+      expect(
+        single("sid=xyz; SameSite=Lax", "example.com", lookup)
+      ).toMatchObject({ sameSite: "Lax", secure: true, hostOnly: true })
+    })
+
+    it("a cookie under another path is a new row with default attributes", () => {
+      const c = single("sid=xyz; Path=/api", "example.com", lookup)
+      expect(c).toMatchObject({ path: "/api", secure: false, httpOnly: false })
+      expect(c.hostOnly).toBeUndefined()
+      expect(c.expires).toBeUndefined()
+    })
+
+    it("applies to each pair of a pasted Cookie header", () => {
+      const result = parseCookieInput("sid=xyz; other=1", "example.com", lookup)
+      expect(result).toEqual({
+        kind: "cookies",
+        cookies: [
+          { ...captured, value: "xyz" },
+          {
+            name: "other",
+            value: "1",
+            domain: "example.com",
+            path: "/",
+            httpOnly: false,
+            secure: false,
+            sameSite: "Lax",
+          },
+        ],
       })
     })
   })

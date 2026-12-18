@@ -19,6 +19,9 @@ export type CookieInputError =
   // Several pairs typed while editing one cookie.
   | "multiple_cookies"
 
+// Finds the cookie a new `(name, path)` would replace in the domain row.
+export type CookieLookup = (name: string, path: string) => Cookie | undefined
+
 export type CookieInput =
   | { kind: "cookies"; cookies: Cookie[] }
   // A value with no `name=` part, the caller names it.
@@ -51,7 +54,7 @@ const isAttribute = (segment: string) =>
  *   (`; Path=/; Secure; HttpOnly; ...`), gives one cookie. Unknown
  *   attributes are ignored.
  * - `a=1; b=2`, as copied from a Cookie request header, gives one cookie
- *   per pair. Not accepted with `base` (editing a single cookie), nor
+ *   per pair. Not accepted when editing a single cookie, nor
  *   mixed with attributes, where it is ambiguous.
  * - A bare value with no `=` gives `kind: "bare"`, for the caller to name.
  *
@@ -61,17 +64,24 @@ const isAttribute = (segment: string) =>
  * it was typed into. A Path that does not start with `/` falls back to
  * the existing path or `/`, as response capture does (RFC 6265 5.2.4).
  *
- * With `base` (editing an existing cookie), attributes absent from the
- * input are kept from `base`, since the editor shows only `name=value`
- * and an unchanged save must not drop Secure, HttpOnly or the expiry.
- * A manual entry gets no `hostOnly`, as before.
+ * `base` is either the cookie being edited, or, when creating, a lookup
+ * of the row in the same domain that a new `(name, path)` would replace.
+ * Either way, attributes absent from the input (Secure, HttpOnly,
+ * SameSite, the expiry and `hostOnly`) are kept from that cookie: the
+ * editor shows only `name=value`, and a plain `name=value` save must not
+ * reset them, which for `hostOnly` would widen a captured host-only
+ * cookie to subdomains. A new manual entry gets no `hostOnly`, as before.
  */
 export function parseCookieInput(
   raw: string,
   domain: string,
-  base?: Cookie,
+  base?: Cookie | CookieLookup,
   now: number = Date.now()
 ): CookieInput {
+  const editing = typeof base === "object"
+  const lookup: CookieLookup = (name, path) =>
+    typeof base === "function" ? base(name, path) : base
+
   const segments = raw
     .split(";")
     .map((s) => s.trim())
@@ -103,7 +113,7 @@ export function parseCookieInput(
     if (extraPairs.length !== rest.length) {
       return { kind: "error", error: "mixed_pairs" }
     }
-    if (base) {
+    if (editing) {
       return { kind: "error", error: "multiple_cookies" }
     }
     const cookies: Cookie[] = []
@@ -115,7 +125,12 @@ export function parseCookieInput(
       if (error) {
         return { kind: "error", error }
       }
-      cookies.push(makeCookie(name, value, domain))
+      const existing = lookup(name, "/")
+      cookies.push(
+        existing
+          ? { ...existing, name, value, domain }
+          : makeCookie(name, value, domain)
+      )
     }
     return { kind: "cookies", cookies }
   }
@@ -129,7 +144,14 @@ export function parseCookieInput(
     return { kind: "error", error }
   }
 
-  let expires = base?.expires
+  const explicitPath =
+    parsed.path && parsed.path.startsWith("/") ? parsed.path : undefined
+  // Editing keeps the edited cookie's path unless one is typed. Creating
+  // looks up the row the new cookie replaces under its final path.
+  const prior = lookup(name, explicitPath ?? "/")
+  const path = explicitPath ?? (editing ? prior?.path : undefined) ?? "/"
+
+  let expires = prior?.expires
   if (parsed.maxAge !== undefined && Number.isFinite(parsed.maxAge)) {
     expires = maxAgeToExpiry(parsed.maxAge, now).toISOString()
   } else if (parsed.expires && Number.isFinite(parsed.expires.getTime())) {
@@ -138,17 +160,14 @@ export function parseCookieInput(
 
   const cookie: Cookie = {
     ...makeCookie(name, parsed.value, domain),
-    ...base,
+    ...prior,
     name,
     value: parsed.value,
     domain,
-    path:
-      parsed.path && parsed.path.startsWith("/")
-        ? parsed.path
-        : (base?.path ?? "/"),
-    httpOnly: parsed.httpOnly ?? base?.httpOnly ?? false,
-    secure: parsed.secure ?? base?.secure ?? false,
-    sameSite: normalizeSameSite(parsed.sameSite) ?? base?.sameSite ?? "Lax",
+    path,
+    httpOnly: parsed.httpOnly ?? prior?.httpOnly ?? false,
+    secure: parsed.secure ?? prior?.secure ?? false,
+    sameSite: normalizeSameSite(parsed.sameSite) ?? prior?.sameSite ?? "Lax",
   }
   delete cookie.maxAge
   if (expires !== undefined) cookie.expires = expires

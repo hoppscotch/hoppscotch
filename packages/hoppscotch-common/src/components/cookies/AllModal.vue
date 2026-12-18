@@ -400,7 +400,17 @@ function saveCookie(value: string) {
   // The editor is prefilled with `name=value` on edit, so the input
   // is parsed on both paths; storing it whole as the value would
   // send `Cookie-0=name=value`, or turn `sid=abc` into `sid=sid=abc`.
-  const input = parseCookieInput(value, config.domain, base)
+  // On create, a cookie typed over an existing `(name, path)` keeps
+  // that row's attributes the input does not set, as an edit does.
+  const input = parseCookieInput(
+    value,
+    config.domain,
+    base ??
+      ((name, path) => {
+        const k = cookieKey(makeUICookie(config.domain, "", name, path))
+        return entry.find((c) => cookieKey(c) === k)
+      })
+  )
   if (input.kind === "error") {
     // The editor stays open so the user can correct the input.
     toast.error(t(`cookies.modal.input_error.${input.error}`))
@@ -427,12 +437,17 @@ function saveCookie(value: string) {
 // from a Set-Cookie with no Domain attribute, and a cookie typed
 // into a domain row was never sent by a server, so it keeps the
 // subdomain matching manual entries had before the flag existed.
-function makeUICookie(domain: string, value: string, name: string): Cookie {
+function makeUICookie(
+  domain: string,
+  value: string,
+  name: string,
+  path = "/"
+): Cookie {
   return {
     name,
     value,
     domain,
-    path: "/",
+    path,
     httpOnly: false,
     secure: false,
     sameSite: "Lax",

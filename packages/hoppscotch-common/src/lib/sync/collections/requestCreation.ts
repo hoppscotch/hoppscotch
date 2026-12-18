@@ -126,7 +126,8 @@ export function createRequestSynchronizer(
   const onMoved = (
     sourceCollectionID: string,
     destinationCollectionID: string,
-    destinationRequests: Request[]
+    destinationRequests: Request[],
+    onRefChanged: (refID: string) => void
   ) => {
     const request = destinationRequests.at(-1)
     if (!request) return false
@@ -142,14 +143,16 @@ export function createRequestSynchronizer(
         (other) => other !== request && other._ref_id === request._ref_id
       )
     ) {
-      request._ref_id = generateUniqueRefId("req")
+      const refID = generateUniqueRefId("req")
+      request._ref_id = refID
       entry.latest = {
         ...entry.latest,
         wire: JSON.stringify({
           ...JSON.parse(entry.latest.wire),
-          _ref_id: request._ref_id,
+          _ref_id: refID,
         }),
       }
+      onRefChanged(refID)
     }
     entry.request = request
     entry.collectionID = destinationCollectionID
@@ -159,7 +162,7 @@ export function createRequestSynchronizer(
   }
 
   const findCreating = (collectionID: string, refID?: string) =>
-    [...pending.values()].find(
+    [...pending.values()].filter(
       (entry) =>
         !entry.id &&
         entry.serverCollectionID === collectionID &&

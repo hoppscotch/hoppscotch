@@ -16,6 +16,8 @@ import {
 } from "./api"
 
 import * as E from "fp-ts/Either"
+import { getService } from "~/modules/dioc"
+import { GQLTabService } from "~/services/tab/graphql"
 import {
   graphqlCollectionStore,
   navigateToFolderWithIndexPath,
@@ -29,6 +31,7 @@ import {
   moveOrReorderRequests,
   ensurePathSynced,
   reconcileRequestID,
+  updateTabRequestRefID,
 } from "./sync"
 import { ReqType } from "~/helpers/backend/graphql"
 import { stripClientLocalValuesForWire } from "~/helpers/clientLocalVariables"
@@ -444,7 +447,15 @@ export const storeSyncDefinition: StoreSyncDefinitionOf<
       syncRequest.onMoved(
         sourceCollection.id,
         destCollection.id,
-        destCollection.requests
+        destCollection.requests,
+        (refID) => {
+          const tab = getService(GQLTabService).getTabRefWithSaveContext({
+            originLocation: "user-collection",
+            folderPath: destinationPath,
+            requestIndex: destCollection.requests.length - 1,
+          })
+          if (tab) updateTabRequestRefID(tab.value.document, refID)
+        }
       )
     ) {
       return

@@ -19,6 +19,9 @@ import {
 } from "./api"
 
 import * as E from "fp-ts/Either"
+import { nextTick } from "vue"
+import { getService } from "~/modules/dioc"
+import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import { ReqType, SortOptions } from "~/helpers/backend/graphql"
 import { stripClientLocalValuesForWire } from "~/helpers/clientLocalVariables"
 import {
@@ -146,6 +149,17 @@ export function reconcileRequestID(
     })
   })
   return requestID
+}
+
+export function updateTabRequestRefID(
+  document: { request: { _ref_id?: string }; isDirty: boolean },
+  refID: string
+) {
+  const { isDirty } = document
+  document.request._ref_id = refID
+  nextTick(() => {
+    document.isDirty = isDirty
+  })
 }
 
 // Suffix stamped onto the optimistically-inserted duplicate in the
@@ -799,7 +813,27 @@ export const storeSyncDefinition: StoreSyncDefinitionOf<
       syncRequest.onMoved(
         sourceCollection.id,
         destCollection.id,
-        destCollection.requests
+        destCollection.requests,
+        (refID) => {
+          const tabs = getService(
+            WorkspaceTabsService
+          ).getTabsRefWithSaveContext({
+            originLocation: "user-collection",
+            folderPath: destinationPath,
+            requestIndex: destCollection.requests.length - 1,
+          })
+          for (const { value: tab } of tabs) {
+            if (
+              tab.document.type !== "request" &&
+              tab.document.type !== "gql-request"
+            )
+              continue
+
+            updateTabRequestRefID(tab.document, refID)
+            if (tab.document.saveContext?.originLocation === "user-collection")
+              tab.document.saveContext.requestRefID = refID
+          }
+        }
       )
     ) {
       return

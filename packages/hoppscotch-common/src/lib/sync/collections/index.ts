@@ -1020,10 +1020,13 @@ export function setupUserRequestCreatedSubscription() {
       )
       const syncRequest =
         requestType === "REST" ? syncRESTRequest : syncGQLRequest
-      const creating = syncRequest.findCreating(
+      const matches = syncRequest.findCreating(
         res.right.userRequestCreated.collectionID,
         request._ref_id
       )
+      if (matches.length > 1) return
+
+      const creating = matches.at(0)
       const collectionID =
         creating?.collectionID ?? res.right.userRequestCreated.collectionID
       if (creating) request._ref_id = creating.request._ref_id

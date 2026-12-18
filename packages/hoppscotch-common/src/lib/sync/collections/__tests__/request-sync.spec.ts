@@ -3,6 +3,15 @@ import { Subject, Subscription } from "rxjs"
 import * as E from "fp-ts/Either"
 import { getDefaultGQLRequest, getDefaultRESTRequest } from "@hoppscotch/data"
 
+const tabs = vi.hoisted(() => ({
+  open: undefined as any,
+  find: (ctx: any) =>
+    tabs.open?.document.saveContext.folderPath === ctx.folderPath &&
+    tabs.open.document.saveContext.requestIndex === ctx.requestIndex
+      ? { value: tabs.open }
+      : null,
+}))
+
 vi.mock("../api")
 vi.mock("~/platform", () => ({ platform: {} }))
 vi.mock("~/services/tab/rest", () => ({
@@ -16,6 +25,15 @@ vi.mock("~/services/tab/workspace-tabs", async () => ({
     getTabRefWithSaveContext() {
       return null
     }
+    getTabsRefWithSaveContext(ctx: any) {
+      return [tabs.find(ctx)].filter(Boolean)
+    }
+  },
+}))
+vi.mock("~/services/tab/graphql", async () => ({
+  GQLTabService: class extends (await import("dioc")).Service {
+    static ID = "GQL_TAB_SERVICE"
+    getTabRefWithSaveContext = tabs.find
   },
 }))
 vi.mock("~/modules/i18n", () => ({ getI18n: () => (key: string) => key }))
@@ -70,6 +88,7 @@ describe.each(["REST", "GQL"] as const)(
     let persistence: Subscription | undefined
     afterEach(() => {
       syncEnabled = false
+      tabs.open = undefined
       persistence?.unsubscribe()
       events.complete()
       updates.complete()
@@ -946,6 +965,118 @@ describe.each(["REST", "GQL"] as const)(
         ])
       }
     )
+
+    it("joins the pending creation when a moved request is saved from its open tab", async () => {
+      store.value.state.push({
+        id: "destination",
+        folders: [],
+        requests: [{ ...makeRequest(), id: "other", _ref_id: "shared" }],
+        name: "Destination",
+      } as any)
+      let respond!: (value: any) => void
+      vi.mocked(create).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            respond = resolve
+          }) as any
+      )
+      const update =
+        type === "REST" ? api.editUserRequest : api.editGQLUserRequest
+      vi.mocked(update).mockResolvedValue(E.right({}) as any)
+      vi.mocked(api.moveUserRequest).mockResolvedValue(E.right({}) as any)
+      const edit = type === "REST" ? editRESTRequest : editGraphqlRequest
+      const move = type === "REST" ? moveRESTRequest : moveGraphqlRequest
+      const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+      const request = { ...makeRequest(), _ref_id: "shared" }
+      syncEnabled = true
+      save("0", request as any)
+      await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+      tabs.open = {
+        document: {
+          type: "request",
+          request: { ...request },
+          isDirty: false,
+          saveContext: {
+            originLocation: "user-collection",
+            folderPath: "1",
+            requestIndex: 1,
+          },
+        },
+      }
+
+      move("0", 0, "1")
+      await flush()
+      expect(tabs.open.document.isDirty).toBe(false)
+      tabs.open.document.request.name = "Saved from tab"
+      edit("1", 1, tabs.open.document.request)
+      await flush()
+      respond(
+        E.right({
+          [type === "REST" ? "createRESTUserRequest" : "createGQLUserRequest"]:
+            { id: "server" },
+        })
+      )
+      await flush()
+
+      expect(create).toHaveBeenCalledTimes(1)
+      expect(
+        vi.mocked(update).mock.calls.map(([id, name]) => [id, name])
+      ).toEqual([["server", "Saved from tab"]])
+      expect(
+        store.value.state[1].requests.map((request) => request.id)
+      ).toEqual(["other", "server"])
+    })
+
+    it("waits for the response when a creation event matches two pending requests", async () => {
+      store.value.state.push({
+        id: "destination",
+        folders: [],
+        requests: [],
+        name: "Destination",
+      } as any)
+      const responses: Array<(value: any) => void> = []
+      vi.mocked(create).mockImplementation(
+        () => new Promise((resolve) => responses.push(resolve)) as any
+      )
+      vi.mocked(api.moveUserRequest).mockResolvedValue(E.right({}) as any)
+      const move = type === "REST" ? moveRESTRequest : moveGraphqlRequest
+      syncEnabled = true
+      save("0", { ...makeRequest(), _ref_id: "shared", name: "Moved" } as any)
+      await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+      move("0", 0, "1")
+      save("0", { ...makeRequest(), _ref_id: "shared", name: "Later" } as any)
+      await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(2))
+
+      events.next(
+        E.right({
+          userRequestCreated: {
+            id: "server-1",
+            collectionID: "collection",
+            type,
+            request: vi.mocked(create).mock.calls[1][1],
+          },
+        })
+      )
+      responses.forEach((resolve, index) =>
+        resolve(
+          E.right({
+            [type === "REST"
+              ? "createRESTUserRequest"
+              : "createGQLUserRequest"]: { id: `server-${index}` },
+          })
+        )
+      )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      expect(
+        store.value.state.map((folder) =>
+          folder.requests.map(({ id, name }) => [id, name])
+        )
+      ).toEqual([[["server-1", "Later"]], [["server-0", "Moved"]]])
+      expect(vi.mocked(api.moveUserRequest).mock.calls).toEqual([
+        ["collection", "destination", "server-0"],
+      ])
+    })
 
     it.each([
       { ref: "different", id: undefined },

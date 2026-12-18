@@ -57,6 +57,24 @@ describe("parseCookieInput", () => {
     })
   })
 
+  it("ignores an unknown flag instead of making it a cookie", () => {
+    expect(parseCookieInput("sid=abc; SameParty", "x.com")).toEqual(
+      parseCookieInput("sid=abc", "x.com")
+    )
+    expect(single("sid=abc; SameParty; Secure")).toMatchObject({
+      name: "sid",
+      value: "abc",
+      secure: true,
+    })
+  })
+
+  it("rejects an unknown `key=value` next to an attribute, as it reads as another cookie", () => {
+    expect(parseCookieInput("sid=abc; Secure; Foo=bar", "x.com")).toEqual({
+      kind: "error",
+      error: "mixed_pairs",
+    })
+  })
+
   it("falls back to `/` for a Path that does not start with `/`", () => {
     expect(single("a=1; Path=api").path).toBe("/")
   })
@@ -96,6 +114,13 @@ describe("parseCookieInput", () => {
         ["a", "1", "/"],
         ["b", "2", "/"],
       ])
+    })
+
+    it("is rejected mixed with an unknown flag", () => {
+      expect(parseCookieInput("a=1; b=2; SameParty", "x.com")).toEqual({
+        kind: "error",
+        error: "mixed_pairs",
+      })
     })
 
     it("is rejected mixed with attributes", () => {

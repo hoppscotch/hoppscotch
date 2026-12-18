@@ -48,7 +48,8 @@ const isAttribute = (segment: string) =>
  *
  * Accepted forms:
  * - `name=value`, optionally followed by Set-Cookie attributes
- *   (`; Path=/; Secure; HttpOnly; ...`), gives one cookie.
+ *   (`; Path=/; Secure; HttpOnly; ...`), gives one cookie. Unknown
+ *   attributes are ignored.
  * - `a=1; b=2`, as copied from a Cookie request header, gives one cookie
  *   per pair. Not accepted with `base` (editing a single cookie), nor
  *   mixed with attributes, where it is ambiguous.
@@ -86,11 +87,20 @@ export function parseCookieInput(
     return { kind: "bare", value: segments[0] }
   }
 
-  const extraPairs = segments.slice(1).filter((s) => !isAttribute(s))
+  // The two forms are told apart by their segments after the first:
+  // - Cookie request header: every one is a `name=value` pair that is
+  //   not a Set-Cookie attribute (`a=1; b=2`).
+  // - Set-Cookie: every one is an attribute, known or not. A segment
+  //   with no `=` (`Secure`, or an unknown flag such as `SameParty`) can
+  //   only be an attribute, since a Cookie header pair always has one.
+  // Both kinds together are ambiguous and rejected. Unknown attributes
+  // are ignored in the Set-Cookie form, as RFC 6265 5.2 prescribes,
+  // rather than turned into an extra cookie.
+  const rest = segments.slice(1)
+  const extraPairs = rest.filter((s) => s.includes("=") && !isAttribute(s))
 
-  // Cookie request header form: every segment is a `name=value` pair.
   if (extraPairs.length > 0) {
-    if (extraPairs.length !== segments.length - 1) {
+    if (extraPairs.length !== rest.length) {
       return { kind: "error", error: "mixed_pairs" }
     }
     if (base) {
@@ -99,8 +109,8 @@ export function parseCookieInput(
     const cookies: Cookie[] = []
     for (const segment of segments) {
       const eq = segment.indexOf("=")
-      const name = eq < 0 ? segment : segment.slice(0, eq).trim()
-      const value = eq < 0 ? "" : segment.slice(eq + 1).trim()
+      const name = segment.slice(0, eq).trim()
+      const value = segment.slice(eq + 1).trim()
       const error = validate(name, value)
       if (error) {
         return { kind: "error", error }

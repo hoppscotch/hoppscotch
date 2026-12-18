@@ -402,7 +402,7 @@
       "input_error": {
         "empty": "Enter a cookie as name=value",
         "invalid_name": "Cookie name has invalid characters",
-        "invalid_value": "Cookie value has invalid characters (spaces, commas, semicolons, quotes or backslashes)",
+        "invalid_value": "Cookie value has invalid characters (spaces, commas, semicolons, quotes, backslashes or control characters)",
         "mixed_pairs": "Enter either one cookie with its attributes or several name=value pairs, not both",
         "multiple_cookies": "Enter a single name=value pair to edit this cookie"
       },

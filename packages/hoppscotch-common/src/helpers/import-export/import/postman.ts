@@ -274,6 +274,15 @@ type PMRequestAuthDef<
 const getVariableValue = (defs: VariableDefinition[], key: string) =>
   defs.find((param) => param.key === key)?.value as string | undefined
 
+// Postman sends client credentials as a Basic Auth header unless
+// `client_authentication` is set to `body`
+const getPMClientAuthentication = (
+  defs: VariableDefinition[]
+): "AS_BASIC_AUTH_HEADERS" | "IN_BODY" =>
+  getVariableValue(defs, "client_authentication") === "body"
+    ? "IN_BODY"
+    : "AS_BASIC_AUTH_HEADERS"
+
 const getHoppReqAuth = (
   hoppAuth: Item["request"]["auth"] | null
 ): HoppRESTAuth => {
@@ -337,9 +346,76 @@ const getHoppReqAuth = (
       getVariableValue(auth.oauth2, "clientSecret") ?? ""
     )
 
-    // Check for PKCE settings
+    // Postman stores the grant type as `client_credentials`,
+    // `password_credentials`, `implicit`, `authorization_code` or
+    // `authorization_code_with_pkce`. A missing value means Authorization Code.
+    const grantType = getVariableValue(auth.oauth2, "grant_type")
+
+    if (grantType === "client_credentials") {
+      return {
+        authType: "oauth-2",
+        authActive: true,
+        grantTypeInfo: {
+          grantType: "CLIENT_CREDENTIALS",
+          authEndpoint: accessTokenURL,
+          clientID: clientId,
+          clientSecret: clientSecret,
+          scopes: scope,
+          token: token,
+          clientAuthentication: getPMClientAuthentication(auth.oauth2),
+          tokenRequestParams: [],
+          refreshRequestParams: [],
+        },
+        addTo: "HEADERS",
+      }
+    }
+
+    if (grantType === "password_credentials") {
+      return {
+        authType: "oauth-2",
+        authActive: true,
+        grantTypeInfo: {
+          grantType: "PASSWORD",
+          authEndpoint: accessTokenURL,
+          clientID: clientId,
+          clientSecret: clientSecret,
+          scopes: scope,
+          username: replacePMVarTemplating(
+            getVariableValue(auth.oauth2, "username") ?? ""
+          ),
+          password: replacePMVarTemplating(
+            getVariableValue(auth.oauth2, "password") ?? ""
+          ),
+          token: token,
+          tokenRequestParams: [],
+          refreshRequestParams: [],
+        },
+        addTo: "HEADERS",
+      }
+    }
+
+    if (grantType === "implicit") {
+      return {
+        authType: "oauth-2",
+        authActive: true,
+        grantTypeInfo: {
+          grantType: "IMPLICIT",
+          authEndpoint: authURL,
+          clientID: clientId,
+          scopes: scope,
+          token: token,
+          authRequestParams: [],
+          refreshRequestParams: [],
+        },
+        addTo: "HEADERS",
+      }
+    }
+
+    // Check for PKCE settings. Postman marks PKCE through the grant type,
+    // older exports may carry a `usePkce` flag instead.
     const usePkce = getVariableValue(auth.oauth2, "usePkce")
-    const isPKCE = usePkce === "true"
+    const isPKCE =
+      grantType === "authorization_code_with_pkce" || String(usePkce) === "true"
 
     // Get challenge algorithm, default to S256 if PKCE is enabled but no algorithm specified
     const challengeAlgorithm = getVariableValue(

@@ -85,6 +85,21 @@ describe("Chrome Copy as cURL (cmd)", () => {
     )
   })
 
+  test.each([" ", " ^\n", " ^\r\n"])(
+    "recognizes CMD after an unquoted option value and separator %j",
+    (separator) => {
+      const request = parseCurlToHoppRESTReq(
+        `curl ^"https://example.com/api^" -X POST${separator}-H ^"Accept: application/json^"`
+      )
+
+      expect(request.method).toBe("POST")
+      expect(request.endpoint).toBe("https://example.com/api")
+      expect(request.headers).toContainEqual(
+        expect.objectContaining({ key: "Accept", value: "application/json" })
+      )
+    }
+  )
+
   test("restores quoted CMD arguments with adjacent unquoted text", () => {
     const command =
       'curl ^"https://example.com/api^"/v2 -H ^"X-Trace: prefix ^"suffix'
@@ -108,15 +123,18 @@ describe("Chrome Copy as cURL (cmd)", () => {
     }
   )
 
-  test("does not interpret CMD-like text inside a Bash header as shell syntax", () => {
-    const value = '^"keep --compressed -H ^"'
-    const command = `curl ^"https://example.com^" -H 'X-Literal: ${value}'`
+  test.each(["", " -X POST"])(
+    "does not interpret CMD-like text inside a Bash header as shell syntax (%s)",
+    (options) => {
+      const value = '^"keep --compressed -H ^"'
+      const command = `curl ^"https://example.com^"${options} -H 'X-Literal: ${value}'`
 
-    expect(extractWindowsCurlArguments(command).command).toBe(command)
-    expect(parseCurlToHoppRESTReq(command).headers).toContainEqual(
-      expect.objectContaining({ key: "X-Literal", value })
-    )
-  })
+      expect(extractWindowsCurlArguments(command).command).toBe(command)
+      expect(parseCurlToHoppRESTReq(command).headers).toContainEqual(
+        expect.objectContaining({ key: "X-Literal", value })
+      )
+    }
+  )
 
   test("recognizes a single quoted URL when the command uses curl.exe", () => {
     const { endpoint } = parseCurlToHoppRESTReq(

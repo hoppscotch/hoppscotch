@@ -11,8 +11,10 @@ export const extractWindowsCurlArguments = (command: string) => {
   // literal characters. Check for CMD markers after parsing the first
   // argument, so marker-like text inside a Bash header cannot select CMD.
   let isWindows = Boolean(start[1])
+  // Plain option names and values may precede a marker. Stop at shell quotes
+  // or escapes, which can make apparent markers part of a Bash argument.
   const windowsMarkers =
-    /^[^\s"']*(?:[ \t]+--?[\w-]+)*(?:[ \t]*\^\r?\n|[ \t]+--?[\w-]+[ \t]+\^")/
+    /^[^\s"'\\^]*(?:[ \t]+[^\s"'\\^]+)*(?:[ \t]*\^\r?\n|[ \t]+--?[\w-]+[ \t]+\^")/
 
   let prefix = "__HOPP_WINDOWS_CURL_"
   while (command.includes(prefix)) prefix += "_"

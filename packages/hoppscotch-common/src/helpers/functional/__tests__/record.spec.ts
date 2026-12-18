@@ -25,9 +25,7 @@ describe("tupleToRecord", () => {
   test("stores a __proto__ key as data", () => {
     const result = tupleToRecord([["__proto__", "a"]])
 
-    expect(Object.prototype.hasOwnProperty.call(result, "__proto__")).toBe(
-      true
-    )
+    expect(Object.prototype.hasOwnProperty.call(result, "__proto__")).toBe(true)
     expect(result["__proto__"]).toBe("a")
     expect(Object.keys(result)).toEqual(["__proto__"])
   })
@@ -62,9 +60,7 @@ describe("tupleWithSameKeysToRecord", () => {
       ["__proto__", "b"],
     ])
 
-    expect(Object.prototype.hasOwnProperty.call(result, "__proto__")).toBe(
-      true
-    )
+    expect(Object.prototype.hasOwnProperty.call(result, "__proto__")).toBe(true)
     expect(result["__proto__"]).toEqual(["a", "b"])
     expect(Object.keys(result)).toEqual(["__proto__"])
   })

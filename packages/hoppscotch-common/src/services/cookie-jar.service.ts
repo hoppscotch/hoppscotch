@@ -4,7 +4,12 @@ import { parseString as setCookieParse } from "set-cookie-parser-es"
 import { Cookie } from "@hoppscotch/data"
 import * as E from "fp-ts/Either"
 import { Store } from "~/kernel/store"
-import type { SetCookieValues } from "set-cookie-parser-es"
+import {
+  isCookieNameValid,
+  isCookieValueValid,
+  maxAgeToExpiry,
+  normalizeSameSite,
+} from "~/helpers/cookies/rules"
 
 // Cookies are per-organization state, so they persist through the
 // org-scoped `Store` (`~/kernel/store`), which resolves to
@@ -800,37 +805,18 @@ export class CookieJarService extends Service {
     return result
   }
 
-  // RFC 6265 4.1.1 cookie-name is an RFC 7230 `token`, alphanumeric
-  // plus `!#$%&'*+-.^_` `` ` ``|~. Anything outside that set
-  // (whitespace, `=`, `;`, control chars, etc.) would either
-  // corrupt the header or be ambiguous on parse, so the cookie is
-  // skipped at serialization time.
-  private isCookieNameValid(name: string): boolean {
-    return name.length > 0 && /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(name)
-  }
-
-  // RFC 6265 5.4 cookie-value disallows CTL, whitespace, comma,
-  // semicolon, double-quote, and backslash. A value with any of
-  // these would corrupt the header on the wire, so the cookie is
-  // skipped and a warning logged. Most jars hit this only for
-  // server-set values that arrived already malformed; the matched
-  // cookie still exists in the in-memory jar for inspection.
-  private isCookieValueValid(value: string): boolean {
-    return !/[\x00-\x1f\x7f\s,;"\\]/.test(value)
-  }
-
   // RFC 6265 5.4 Cookie header serialization, `name=value` pairs
   // joined by "; ".
   public serializeCookieHeader(cookies: Cookie[]): string {
     const parts: string[] = []
     for (const c of cookies) {
-      if (!this.isCookieNameValid(c.name)) {
+      if (!isCookieNameValid(c.name)) {
         console.warn(
           `[CookieJar] Skipping cookie with invalid name "${c.name}"`
         )
         continue
       }
-      if (!this.isCookieValueValid(c.value)) {
+      if (!isCookieValueValid(c.value)) {
         console.warn(
           `[CookieJar] Skipping cookie "${c.name}" with invalid value`
         )
@@ -930,28 +916,6 @@ export class CookieJarService extends Service {
     request.headers["Cookie"] = serialized
   }
 
-  // Maps the `set-cookie-parser-es` SameSite union (lowercase or a
-  // bare boolean) onto the `@hoppscotch/data` casing
-  // `extractFromResponse` expects. An unrecognized or boolean value
-  // yields undefined so the extractor applies its "Lax" default.
-  private normalizeSameSite(
-    raw: SetCookieValues["sameSite"]
-  ): ResponseCookie["sameSite"] {
-    if (typeof raw !== "string") {
-      return undefined
-    }
-    switch (raw.toLowerCase()) {
-      case "strict":
-        return "Strict"
-      case "lax":
-        return "Lax"
-      case "none":
-        return "None"
-      default:
-        return undefined
-    }
-  }
-
   // Parses raw Set-Cookie header strings into the response-cookie
   // objects `extractFromResponse` canonicalizes. The agent relay joins
   // multiple Set-Cookie headers with newlines (see the agent
@@ -998,20 +962,13 @@ export class CookieJarService extends Service {
         // expiry by the time cookies arrive that way. Converting here
         // keeps a `Max-Age` cookie from being stored as a session
         // cookie, and lets `Max-Age=0` expire an entry on capture.
-        // A non-positive age resolves one millisecond behind the
-        // capture instant rather than onto it, since `pruneExpired`
-        // and the read filter both keep an entry while its expiry
-        // equals the current time, which would carry a deleted
-        // cookie into a read taken in that same millisecond.
         expires:
           parsed.maxAge !== undefined && Number.isFinite(parsed.maxAge)
-            ? new Date(
-                Date.now() + (parsed.maxAge > 0 ? parsed.maxAge * 1000 : -1)
-              )
+            ? maxAgeToExpiry(parsed.maxAge, Date.now())
             : parsed.expires,
         secure: parsed.secure,
         httpOnly: parsed.httpOnly,
-        sameSite: this.normalizeSameSite(parsed.sameSite),
+        sameSite: normalizeSameSite(parsed.sameSite),
       })
     }
     return cookies

@@ -2180,3 +2180,41 @@ describe('getCollectionForCLI', () => {
   //   });
   // });
 });
+
+describe('exportCollectionToJSONObject', () => {
+  test('should return TEAM_INVALID_COLL_ID when collection belongs to a different team', async () => {
+    mockPrisma.teamCollection.findUniqueOrThrow.mockResolvedValueOnce(
+      rootTeamCollection,
+    );
+
+    const result = await teamCollectionService.exportCollectionToJSONObject(
+      'other_team',
+      rootTeamCollection.id,
+    );
+
+    expect(result).toEqualLeft(TEAM_INVALID_COLL_ID);
+    expect(mockPrisma.teamCollection.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.teamRequest.findMany).not.toHaveBeenCalled();
+  });
+
+  test('should export collection JSON object when collection belongs to the requested team', async () => {
+    mockPrisma.teamCollection.findUniqueOrThrow.mockResolvedValueOnce(
+      rootTeamCollection,
+    );
+    mockPrisma.teamCollection.findMany.mockResolvedValueOnce([]);
+    mockPrisma.teamRequest.findMany.mockResolvedValueOnce([]);
+
+    const result = await teamCollectionService.exportCollectionToJSONObject(
+      team.id,
+      rootTeamCollection.id,
+    );
+
+    expect(result).toEqualRight({
+      id: rootTeamCollection.id,
+      name: rootTeamCollection.title,
+      folders: [],
+      requests: [],
+      data: JSON.stringify(rootTeamCollection.data),
+    });
+  });
+});

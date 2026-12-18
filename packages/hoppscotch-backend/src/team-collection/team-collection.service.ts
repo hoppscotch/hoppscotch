@@ -114,7 +114,8 @@ export class TeamCollectionService {
     collectionID: string,
   ): Promise<E.Right<CollectionFolder> | E.Left<string>> {
     const collection = await this.getCollection(collectionID);
-    if (E.isLeft(collection)) return E.left(TEAM_INVALID_COLL_ID);
+    if (E.isLeft(collection) || collection.right.teamID !== teamID)
+      return E.left(TEAM_INVALID_COLL_ID);
 
     const childrenCollectionObjects = [];
 

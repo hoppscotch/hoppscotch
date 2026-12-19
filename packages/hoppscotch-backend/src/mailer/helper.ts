@@ -54,10 +54,13 @@ export function getTransportOption(env): TransportType {
       };
     } else {
       const smtpUser = env.INFRA.MAILER_SMTP_USER?.trim() || undefined;
-      const smtpPass = env.INFRA.MAILER_SMTP_PASSWORD?.trim() || undefined;
+      // A password is a credential, not a label: trimming it changes the secret
+      // and makes SMTP login fail when the real password starts or ends with a
+      // space. Trim only to decide whether auth is configured (issue #6919).
+      const smtpPass = env.INFRA.MAILER_SMTP_PASSWORD;
 
       const hasUser = !!smtpUser;
-      const hasPass = !!smtpPass;
+      const hasPass = !!smtpPass?.trim();
       if (hasUser !== hasPass) {
         throw new Error(
           'SMTP auth requires both MAILER_SMTP_USER and MAILER_SMTP_PASSWORD. Provide both or leave both empty for unauthenticated relay.',
@@ -65,7 +68,7 @@ export function getTransportOption(env): TransportType {
       }
 
       auth =
-        smtpUser && smtpPass
+        smtpUser && hasPass
           ? { type: SMTPAuthType.LOGIN, user: smtpUser, pass: smtpPass }
           : undefined;
     }

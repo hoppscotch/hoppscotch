@@ -431,9 +431,10 @@ const getHoppReqBody = ({
       // Extract content-type
       O.bind("contentType", () =>
         pipe(
-          // Get the info from the content-type header
           getHoppReqHeaders(headers),
-          A.findFirst(({ key }) => key.toLowerCase() === "content-type"),
+          A.findFirst(
+            ({ key, active }) => active && key.toLowerCase() === "content-type"
+          ),
           O.map((x) => x.value),
 
           // Make sure it is a content-type Hopp can work with

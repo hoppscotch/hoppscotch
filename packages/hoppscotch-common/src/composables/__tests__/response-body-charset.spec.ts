@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest"
 import { getResponseBodyText, useResponseBody } from "../lens-actions"
-import { isValidJSONResponse } from "~/helpers/lenses/jsonLens"
+import jsonLens, { isValidJSONResponse } from "~/helpers/lenses/jsonLens"
+import { getSuitableLenses } from "~/helpers/lenses/lenses"
+import { getCharsetFromContentType } from "~/helpers/utils/responseBody"
 
 const toArrayBuffer = (bytes: number[]) => new Uint8Array(bytes).buffer
 
@@ -99,5 +101,31 @@ describe("getResponseBodyText: response charset decoding", () => {
     expect(isValidJSONResponse(toArrayBuffer(gbkJsonWithBackslashTrail))).toBe(
       false
     )
+  })
+
+  test("getCharsetFromContentType only matches a parameter named charset", () => {
+    expect(
+      getCharsetFromContentType("text/plain; x-charset=gbk; charset=utf-8")
+    ).toBe("utf-8")
+    expect(getCharsetFromContentType("text/plain; x-charset=gbk")).toBeNull()
+    expect(
+      getCharsetFromContentType(
+        'text/plain; boundary="a; charset=gbk"; charset=utf-8'
+      )
+    ).toBe("utf-8")
+    expect(getCharsetFromContentType("text/plain")).toBeNull()
+  })
+
+  test("getSuitableLenses offers the JSON lens for a GBK text/plain response", () => {
+    const gbkJsonWithBackslashTrail = [
+      123, 34, 110, 97, 109, 101, 34, 58, 34, 129, 92, 34, 125,
+    ]
+    const lenses = getSuitableLenses({
+      type: "success",
+      headers: [{ key: "Content-Type", value: "text/plain; charset=gbk" }],
+      body: toArrayBuffer(gbkJsonWithBackslashTrail),
+    } as any)
+
+    expect(lenses).toContain(jsonLens)
   })
 })

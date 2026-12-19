@@ -1,18 +1,22 @@
 import { defineAsyncComponent } from "vue"
 import { Lens } from "./lenses"
 import { isJSONContentType } from "../utils/contenttypes"
+import { decodeResponseBody } from "../utils/responseBody"
 
 /**
  * Checks if response body contents can be parsed as valid JSON
  */
-export function isValidJSONResponse(contents: string | ArrayBuffer): boolean {
+export function isValidJSONResponse(
+  contents: string | ArrayBuffer,
+  contentType?: string | null
+): boolean {
   if (!contents) {
     return false
   }
 
   const resolvedStr =
     contents instanceof ArrayBuffer
-      ? new TextDecoder("utf-8").decode(contents)
+      ? decodeResponseBody(contents, contentType)
       : contents
 
   if (!resolvedStr.trim()) {

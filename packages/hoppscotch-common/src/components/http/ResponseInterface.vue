@@ -151,6 +151,9 @@ import { useColorMode } from "~/composables/theming"
 const t = useI18n()
 const colorMode = useColorMode()
 
+const getContentType = (headers: { key: string; value: string }[]) =>
+  headers.find((h) => h.key.toLowerCase() === "content-type")?.value
+
 defineProps<{
   show: boolean
 }>()
@@ -187,12 +190,12 @@ const response = computed(() => {
     if (doc.type === "request") {
       const res = doc.response
       if (res?.type === "success" || res?.type === "fail") {
-        response = getResponseBodyText(res.body)
+        response = getResponseBodyText(res.body, getContentType(res.headers))
       }
     } else if (doc.type === "test-runner") {
       const res = doc.request?.response
       if (res?.type === "success" || res?.type === "fail") {
-        response = getResponseBodyText(res.body)
+        response = getResponseBodyText(res.body, getContentType(res.headers))
       }
     } else {
       const res = doc.response.body

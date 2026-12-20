@@ -50,7 +50,11 @@ export {
 
 export { HoppRESTAuthDigest } from "./v/8/auth"
 
-export { FormDataKeyValue, normalizeFormDataEntry } from "./v/9/body"
+export {
+  FormDataKeyValue,
+  normalizeFormDataEntry,
+  type NormalizedFormDataEntry,
+} from "./v/9/body"
 
 export { HoppRESTReqBody } from "./v/10/body"
 

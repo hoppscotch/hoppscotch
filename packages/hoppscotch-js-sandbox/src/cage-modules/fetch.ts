@@ -1072,24 +1072,51 @@ export const customFetchModule = (config: CustomFetchModuleConfig = {}) =>
       (function() {
         globalThis.Headers = function Headers(init) {
           // Copy-construct from another Headers (or any object exposing
-          // entries()). The instance itself can't be passed through: its
-          // marker and methods aren't header entries.
-          if (init && typeof init === "object" && typeof init.entries === "function") {
-            init = init.entries()
+          // entries(), such as a Map). The instance itself can't be passed
+          // through: its marker and methods aren't header entries. Arrays of
+          // [name, value] pairs are already in the right shape.
+          if (
+            init &&
+            typeof init === "object" &&
+            !Array.isArray(init) &&
+            typeof init.entries === "function"
+          ) {
+            init = Array.from(init.entries())
           }
 
           const headers = __createHeadersInstance(init)
 
           // Defined here rather than on the host side: the instance handle is
           // released once the constructor returns, so a host-side forEach
-          // can't pass it back to the callback.
+          // can't pass it back to the callback. Both re-read the entries on
+          // every step, so changes made during a loop are seen, as with the
+          // native Headers.
           headers.forEach = function forEach(callback, thisArg) {
-            for (const [key, value] of headers.entries()) {
+            if (typeof callback !== "function") {
+              throw new TypeError("Headers.forEach: callback is not a function")
+            }
+            let entries = headers.entries()
+            for (let i = 0; i < entries.length; i++) {
+              const [key, value] = entries[i]
               callback.call(thisArg, value, key, headers)
+              entries = headers.entries()
             }
           }
           headers[Symbol.iterator] = function () {
-            return headers.entries()[Symbol.iterator]()
+            let index = 0
+            return {
+              next() {
+                const entries = headers.entries()
+                if (index < entries.length) {
+                  return { value: entries[index++], done: false }
+                }
+                index = Infinity
+                return { value: undefined, done: true }
+              },
+              [Symbol.iterator]() {
+                return this
+              },
+            }
           }
 
           return headers

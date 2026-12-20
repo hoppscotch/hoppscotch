@@ -1525,7 +1525,7 @@ describe("hopp.fetch() and global fetch()", () => {
 
             headers.forEach(function (value, key, parent) {
               seen.push(key + "=" + value)
-              pw.expect(parent.get(key)).toBe(value)
+              pw.expect(parent === headers).toBe(true)
               pw.expect(this.marker).toBe("ctx")
             }, context)
 
@@ -1539,14 +1539,57 @@ describe("hopp.fetch() and global fetch()", () => {
       ).resolves.toEqualRight([
         expect.objectContaining({
           expectResults: [
-            { status: "pass", message: "Expected '1' to be '1'" },
+            { status: "pass", message: "Expected 'true' to be 'true'" },
             { status: "pass", message: "Expected 'ctx' to be 'ctx'" },
-            { status: "pass", message: "Expected '2' to be '2'" },
+            { status: "pass", message: "Expected 'true' to be 'true'" },
             { status: "pass", message: "Expected 'ctx' to be 'ctx'" },
             {
               status: "pass",
               message: "Expected 'x-a=1,x-b=2' to be 'x-a=1,x-b=2'",
             },
+          ],
+        }),
+      ])
+    })
+
+    test("Headers.forEach() should see changes made during the loop and reject a non-function callback", async () => {
+      await expect(
+        runTest(
+          `
+            const headers = new Headers({ "X-A": "1", "X-B": "2", "X-C": "3" })
+            const seen = []
+
+            headers.forEach(function (value, key) {
+              seen.push(key + "=" + value)
+              if (key === "x-a") {
+                headers.delete("X-B")
+                headers.set("X-C", "changed")
+              }
+            })
+
+            let threw = false
+            try {
+              new Headers().forEach("not a function")
+            } catch (e) {
+              threw = e instanceof TypeError
+            }
+
+            pw.expect(seen.join(",")).toBe("x-a=1,x-c=changed")
+            pw.expect(threw).toBe(true)
+          `,
+          { global: [], selected: [] },
+          undefined,
+          undefined,
+          undefined
+        )()
+      ).resolves.toEqualRight([
+        expect.objectContaining({
+          expectResults: [
+            {
+              status: "pass",
+              message: "Expected 'x-a=1,x-c=changed' to be 'x-a=1,x-c=changed'",
+            },
+            { status: "pass", message: "Expected 'true' to be 'true'" },
           ],
         }),
       ])
@@ -1593,6 +1636,9 @@ describe("hopp.fetch() and global fetch()", () => {
             pw.expect(copy.get("X-Custom")).toBe("value")
             pw.expect(Array.from(copy.keys()).join(",")).toBe("x-custom,x-other")
             pw.expect(Array.from(original.keys()).join(",")).toBe("x-custom")
+
+            const fromPairs = new Headers([["X-Pair", "pair"]])
+            pw.expect(fromPairs.get("X-Pair")).toBe("pair")
           `,
           { global: [], selected: [] },
           undefined,
@@ -1608,6 +1654,7 @@ describe("hopp.fetch() and global fetch()", () => {
               message: "Expected 'x-custom,x-other' to be 'x-custom,x-other'",
             },
             { status: "pass", message: "Expected 'x-custom' to be 'x-custom'" },
+            { status: "pass", message: "Expected 'pair' to be 'pair'" },
           ],
         }),
       ])

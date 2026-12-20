@@ -101,15 +101,7 @@
             :placeholder="`${t('count.parameter', { count: index + 1 })}`"
             :auto-complete-env="true"
             :envs="envs"
-            @change="
-              updateBodyParam(index, {
-                key: $event,
-                value: entry.value,
-                active: entry.active,
-                isFile: entry.isFile,
-                contentType: entry.contentType,
-              })
-            "
+            @change="updateBodyParam(index, { ...entry, key: $event })"
           />
           <div v-if="entry.isFile" class="file-chips-container">
             <div class="file-chips-wrapper space-x-1">
@@ -129,13 +121,8 @@
               :auto-complete-env="true"
               :envs="envs"
               @change="
-                updateBodyParam(index, {
-                  key: entry.key,
-                  value: $event,
-                  active: entry.active,
-                  isFile: entry.isFile,
-                  contentType: entry.contentType,
-                })
+                !entry.isFile &&
+                updateBodyParam(index, { ...entry, value: $event })
               "
             />
           </span>
@@ -150,13 +137,7 @@
               :envs="envs"
               :class="{ 'opacity-50': !entry.active }"
               @change="
-                updateBodyParam(index, {
-                  key: entry.key,
-                  value: entry.value,
-                  active: entry.active,
-                  isFile: entry.isFile,
-                  contentType: $event,
-                })
+                updateBodyParam(index, { ...entry, contentType: $event })
               "
             />
           </span>
@@ -192,13 +173,10 @@
               color="green"
               @click="
                 updateBodyParam(index, {
-                  key: entry.key,
-                  value: entry.value,
+                  ...entry,
                   active: entry.hasOwnProperty('active')
                     ? !entry.active
                     : false,
-                  isFile: entry.isFile,
-                  contentType: entry.contentType,
                 })
               "
             />
@@ -255,6 +233,7 @@ import * as A from "fp-ts/Array"
 import {
   FormDataKeyValue,
   HoppRESTReqBody,
+  normalizeFormDataEntry,
   parseRawKeyValueEntriesE,
 } from "@hoppscotch/data"
 import { isEqual, clone } from "lodash-es"
@@ -366,7 +345,6 @@ const workingParams = ref<WorkingFormDataKeyValue[]>([
       value: "",
       active: true,
       isFile: false,
-      contentType: undefined,
     },
   },
 ])
@@ -422,7 +400,7 @@ watch(workingParams, (newWorkingParams) => {
     A.filterMap(
       flow(
         O.fromPredicate((e) => e.entry.key !== "" || e.entry.isFile),
-        O.map((e) => e.entry)
+        O.map((e) => normalizeFormDataEntry(e.entry))
       )
     )
   )
@@ -445,8 +423,9 @@ const addBodyParam = () => {
 }
 
 const updateBodyParam = (index: number, entry: FormDataKeyValue) => {
+  const normalizedEntry = normalizeFormDataEntry(entry)
   workingParams.value = workingParams.value.map((h, i) =>
-    i === index ? { id: h.id, entry } : h
+    i === index ? { id: h.id, entry: normalizedEntry } : h
   )
 }
 

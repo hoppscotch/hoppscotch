@@ -1,5 +1,26 @@
 import { z } from "zod"
 
+export type NormalizedFormDataEntry<T extends { contentType?: string }> =
+  T extends unknown
+    ? Omit<T, "contentType"> & { contentType?: T["contentType"] }
+    : never
+
+/**
+ * Strips empty or undefined optional `contentType` keys so strict persistence
+ * layers (such as Firestore) never receive explicit `undefined` fields.
+ */
+export const normalizeFormDataEntry = <T extends { contentType?: string }>(
+  entry: T
+): NormalizedFormDataEntry<T> => {
+  if ("contentType" in entry && !entry.contentType) {
+    const copy = { ...entry }
+    delete copy.contentType
+    return copy as unknown as NormalizedFormDataEntry<T>
+  }
+
+  return entry as unknown as NormalizedFormDataEntry<T>
+}
+
 export const FormDataKeyValue = z
   .object({
     key: z.string(),
@@ -19,17 +40,23 @@ export const FormDataKeyValue = z
     ])
   )
   .transform((data) => {
+    const sanitized = normalizeFormDataEntry(data)
+
     // Sample use case about restoring the `value` field in an empty state during page reload
     // for files chosen in the previous attempt
-    if (data.isFile && Array.isArray(data.value) && data.value.length === 0) {
+    if (
+      sanitized.isFile &&
+      Array.isArray(sanitized.value) &&
+      sanitized.value.length === 0
+    ) {
       return {
-        ...data,
+        ...sanitized,
         isFile: false,
         value: "",
       }
     }
 
-    return data
+    return sanitized
   })
 
 export type FormDataKeyValue = z.infer<typeof FormDataKeyValue>

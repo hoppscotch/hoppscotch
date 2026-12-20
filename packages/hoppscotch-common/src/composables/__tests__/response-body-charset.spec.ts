@@ -118,10 +118,11 @@ describe("getResponseBodyText: response charset decoding", () => {
     expect(
       getCharsetFromContentType("text/plain; title=O'Brien; charset=iso-8859-1")
     ).toBe("iso-8859-1")
-    // An escaped quote inside a quoted value does not end it.
+    // An escaped quote inside a quoted value does not end it: without the
+    // escape honoured, charset=gbk would be read as a top-level parameter.
     expect(
       getCharsetFromContentType(
-        'text/plain; note="a \\" charset=gbk \\" b"; charset=utf-8'
+        'text/plain; note="a \\"; charset=gbk"; charset=utf-8'
       )
     ).toBe("utf-8")
   })

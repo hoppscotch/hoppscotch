@@ -1,4 +1,25 @@
+import { Global, Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import { createTransport } from 'nodemailer';
+import { loadInfraConfiguration } from 'src/infra-config/helper';
 import { getTransportOption, SMTPAuthType } from './helper';
+import { MailerModule } from './mailer.module';
+
+jest.mock('nodemailer', () => ({
+  createTransport: jest.fn(() => ({ use: jest.fn() })),
+}));
+
+jest.mock('src/infra-config/helper', () => ({
+  loadInfraConfiguration: jest.fn(),
+}));
+
+@Global()
+@Module({
+  providers: [{ provide: ConfigService, useValue: { get: jest.fn() } }],
+  exports: [ConfigService],
+})
+class ConfigServiceStubModule {}
 
 const customConfigEnv = (overrides: Record<string, unknown> = {}) => ({
   INFRA: {
@@ -52,6 +73,12 @@ describe('getTransportOption', () => {
     ).toThrow(/requires both MAILER_SMTP_USER/);
   });
 
+  it('throws the mismatch error for an empty user and a non-empty password', () => {
+    expect(() =>
+      getTransportOption(customConfigEnv({ MAILER_SMTP_USER: '' })),
+    ).toThrow(/requires both MAILER_SMTP_USER/);
+  });
+
   it('keeps unauthenticated relay for an empty user and a whitespace-only password', () => {
     const transport = getTransportOption(
       customConfigEnv({
@@ -78,5 +105,36 @@ describe('getTransportOption', () => {
     ) as any;
 
     expect(transport.auth).toBeUndefined();
+  });
+});
+
+describe('MailerModule.register', () => {
+  it('hands the untrimmed password to nodemailer createTransport', async () => {
+    (loadInfraConfiguration as jest.Mock).mockResolvedValue({
+      INFRA: {
+        ...customConfigEnv().INFRA,
+        MAILER_SMTP_ENABLE: 'true',
+        MAILER_ADDRESS_FROM: 'noreply@example.com',
+      },
+    });
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [ConfigServiceStubModule, await MailerModule.register()],
+    }).compile();
+
+    expect(createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: 'smtp.example.com',
+        auth: {
+          type: SMTPAuthType.LOGIN,
+          user: 'smtp-user',
+          // The boundary under test: this must be the raw env value.
+          pass: '  s3cret  ',
+        },
+      }),
+      expect.objectContaining({ from: 'noreply@example.com' }),
+    );
+
+    await moduleRef.close();
   });
 });

@@ -70,4 +70,21 @@ describe("hoppPostmanImporter — duplicate example names", () => {
       Object.keys(responses).map((key) => responses[key].body)
     ).toEqual(['{"page":1}', '{"page":2}', '{"page":3}'])
   })
+
+  it("keeps an originally unique suffixed name when duplicates precede it", async () => {
+    const responses = await importExamples([
+      example("Success", 1),
+      example("Success", 2),
+      example("Success (2)", 3),
+    ])
+
+    expect(Object.keys(responses)).toEqual([
+      "Success",
+      "Success (3)",
+      "Success (2)",
+    ])
+    expect(
+      Object.keys(responses).map((key) => responses[key].body)
+    ).toEqual(['{"page":1}', '{"page":2}', '{"page":3}'])
+  })
 })

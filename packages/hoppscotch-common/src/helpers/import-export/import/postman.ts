@@ -230,13 +230,23 @@ const getHoppResponses = (
   // Responses are stored in a record keyed by name, but Postman allows
   // several examples with the same name. Without disambiguating them here,
   // each later example with a duplicate name overwrites the previous one.
+  const allResponses = responses.all()
+  // Names that belong to the imported collection stay as-is, so a suffix
+  // generated for a duplicate never steals another example's original name.
+  const reservedNames = new Set(
+    allResponses.map((response) => response.name ?? "")
+  )
   const usedNames = new Set<string>()
   const uniqueName = (name: string) => {
-    let candidate = name
+    if (!usedNames.has(name)) {
+      usedNames.add(name)
+      return name
+    }
     let suffix = 2
-    while (usedNames.has(candidate)) {
-      candidate = `${name} (${suffix})`
+    let candidate = `${name} (${suffix})`
+    while (usedNames.has(candidate) || reservedNames.has(candidate)) {
       suffix++
+      candidate = `${name} (${suffix})`
     }
     usedNames.add(candidate)
     return candidate
@@ -244,9 +254,9 @@ const getHoppResponses = (
 
   return Object.fromEntries(
     pipe(
-      responses.all(),
+      allResponses,
       A.map((response) => {
-        const name = uniqueName(response.name)
+        const name = uniqueName(response.name ?? "")
         const res = {
           name,
           status: response.status,

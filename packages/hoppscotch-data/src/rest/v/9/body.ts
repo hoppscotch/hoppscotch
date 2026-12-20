@@ -19,17 +19,31 @@ export const FormDataKeyValue = z
     ])
   )
   .transform((data) => {
+    // Strip explicit `contentType: undefined` keys so strict stores like Firestore do not reject serialized requests.
+    const sanitized =
+      "contentType" in data && data.contentType === undefined
+        ? (() => {
+            const copy = { ...data }
+            delete copy.contentType
+            return copy
+          })()
+        : data
+
     // Sample use case about restoring the `value` field in an empty state during page reload
     // for files chosen in the previous attempt
-    if (data.isFile && Array.isArray(data.value) && data.value.length === 0) {
+    if (
+      sanitized.isFile &&
+      Array.isArray(sanitized.value) &&
+      sanitized.value.length === 0
+    ) {
       return {
-        ...data,
+        ...sanitized,
         isFile: false,
         value: "",
       }
     }
 
-    return data
+    return sanitized
   })
 
 export type FormDataKeyValue = z.infer<typeof FormDataKeyValue>

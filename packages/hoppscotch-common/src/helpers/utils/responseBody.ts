@@ -14,18 +14,26 @@ export const getCharsetFromContentType = (
 ): string | null => {
   if (!contentType) return null
 
-  // Split on the parameter separator, ignoring separators inside quoted values.
+  // Split on the parameter separator, ignoring separators inside a quoted
+  // parameter value. A quoted value starts at a double quote that opens a
+  // value, and a backslash escapes the next character inside it, so an
+  // apostrophe in a bare value such as `title=O'Brien` does not hide the
+  // parameters that follow.
   const parameters: string[] = []
   let start = 0
-  let quote: string | null = null
+  let inQuotedValue = false
 
   for (let index = 0; index < contentType.length; index++) {
     const character = contentType[index]
 
-    if (quote !== null) {
-      if (character === quote) quote = null
-    } else if (character === '"' || character === "'") {
-      quote = character
+    if (inQuotedValue) {
+      if (character === "\\") {
+        index++
+      } else if (character === '"') {
+        inQuotedValue = false
+      }
+    } else if (character === '"' && opensParameterValue(contentType, index)) {
+      inQuotedValue = true
     } else if (character === ";") {
       parameters.push(contentType.slice(start, index))
       start = index + 1
@@ -51,6 +59,15 @@ export const getCharsetFromContentType = (
   }
 
   return null
+}
+
+const opensParameterValue = (header: string, quoteIndex: number): boolean => {
+  let previous = quoteIndex - 1
+  while (previous >= 0 && (header[previous] === " " || header[previous] === "\t")) {
+    previous--
+  }
+
+  return header[previous] === "="
 }
 
 /**

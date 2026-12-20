@@ -114,6 +114,16 @@ describe("getResponseBodyText: response charset decoding", () => {
       )
     ).toBe("utf-8")
     expect(getCharsetFromContentType("text/plain")).toBeNull()
+    // An apostrophe in a bare value is not a quoted string.
+    expect(
+      getCharsetFromContentType("text/plain; title=O'Brien; charset=iso-8859-1")
+    ).toBe("iso-8859-1")
+    // An escaped quote inside a quoted value does not end it.
+    expect(
+      getCharsetFromContentType(
+        'text/plain; note="a \\" charset=gbk \\" b"; charset=utf-8'
+      )
+    ).toBe("utf-8")
   })
 
   test("getSuitableLenses offers the JSON lens for a GBK text/plain response", () => {

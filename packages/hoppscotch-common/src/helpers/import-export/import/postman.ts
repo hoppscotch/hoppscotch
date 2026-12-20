@@ -227,12 +227,28 @@ const getHoppResponseBody = (
 const getHoppResponses = (
   responses: Item["responses"]
 ): HoppRESTRequestResponses => {
+  // Responses are stored in a record keyed by name, but Postman allows
+  // several examples with the same name. Without disambiguating them here,
+  // each later example with a duplicate name overwrites the previous one.
+  const usedNames = new Set<string>()
+  const uniqueName = (name: string) => {
+    let candidate = name
+    let suffix = 2
+    while (usedNames.has(candidate)) {
+      candidate = `${name} (${suffix})`
+      suffix++
+    }
+    usedNames.add(candidate)
+    return candidate
+  }
+
   return Object.fromEntries(
     pipe(
       responses.all(),
       A.map((response) => {
+        const name = uniqueName(response.name)
         const res = {
-          name: response.name,
+          name,
           status: response.status,
           body: getHoppResponseBody(response.body),
           headers: getHoppReqHeaders(response.headers),
@@ -248,7 +264,7 @@ const getHoppResponses = (
               response.originalRequest?.headers ?? null
             ),
             method: response.originalRequest?.method ?? "",
-            name: response.originalRequest?.name ?? response.name,
+            name: response.originalRequest?.name ?? name,
             params: getHoppReqParams(
               response.originalRequest?.url.query ?? null
             ),
@@ -257,7 +273,7 @@ const getHoppResponses = (
             ),
           }),
         }
-        return [response.name, res]
+        return [name, res]
       })
     )
   )

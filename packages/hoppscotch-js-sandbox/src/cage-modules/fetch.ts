@@ -993,26 +993,6 @@ export const customFetchModule = (config: CustomFetchModuleConfig = {}) =>
         })
         ctx.vm.setProp(headersInstance, "set", setFn)
 
-        // forEach(callbackfn) - delegates to native Headers
-        const forEachFn = defineSandboxFunctionRaw(
-          ctx,
-          "forEach",
-          (...forEachArgs) => {
-            const callback = forEachArgs[0]
-            nativeHeaders.forEach((value, key) => {
-              ctx.vm.callFunction(
-                callback,
-                ctx.vm.undefined,
-                ctx.scope.manage(ctx.vm.newString(value)),
-                ctx.scope.manage(ctx.vm.newString(key)),
-                headersInstance
-              )
-            })
-            return ctx.vm.undefined
-          }
-        )
-        ctx.vm.setProp(headersInstance, "forEach", forEachFn)
-
         // entries() - delegates to native Headers
         const entriesFn = defineSandboxFunctionRaw(ctx, "entries", () => {
           const entriesArray = ctx.scope.manage(ctx.vm.newArray())
@@ -1091,7 +1071,59 @@ export const customFetchModule = (config: CustomFetchModuleConfig = {}) =>
     const headersCtorResult = ctx.vm.evalCode(`
       (function() {
         globalThis.Headers = function Headers(init) {
-          return __createHeadersInstance(init)
+          // Copy-construct from another Headers (or any iterable of pairs,
+          // such as a Map). The instance itself can't be passed through: its
+          // marker and methods aren't header entries. Arrays of [name, value]
+          // pairs are already in the right shape, and plain records stay as
+          // they are, even when one has a header called "entries".
+          if (init && typeof init === "object" && !Array.isArray(init)) {
+            if (typeof init[Symbol.iterator] === "function") {
+              init = Array.from(init)
+            } else if (
+              typeof init.entries === "function" &&
+              typeof init.get === "function"
+            ) {
+              // Headers-like objects without an iterator (e.g. response.headers)
+              init = Array.from(init.entries())
+            }
+          }
+
+          const headers = __createHeadersInstance(init)
+
+          // Defined here rather than on the host side: the instance handle is
+          // released once the constructor returns, so a host-side forEach
+          // can't pass it back to the callback. Both re-read the entries on
+          // every step, so changes made during a loop are seen, as with the
+          // native Headers.
+          headers.forEach = function forEach(callback, thisArg) {
+            if (typeof callback !== "function") {
+              throw new TypeError("Headers.forEach: callback is not a function")
+            }
+            let entries = headers.entries()
+            for (let i = 0; i < entries.length; i++) {
+              const [key, value] = entries[i]
+              callback.call(thisArg, value, key, headers)
+              entries = headers.entries()
+            }
+          }
+          headers[Symbol.iterator] = function () {
+            let index = 0
+            return {
+              next() {
+                const entries = headers.entries()
+                if (index < entries.length) {
+                  return { value: entries[index++], done: false }
+                }
+                index = Infinity
+                return { value: undefined, done: true }
+              },
+              [Symbol.iterator]() {
+                return this
+              },
+            }
+          }
+
+          return headers
         }
         return true
       })()

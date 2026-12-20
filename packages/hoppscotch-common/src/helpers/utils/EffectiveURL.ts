@@ -11,6 +11,7 @@ import {
   HoppRESTParams,
   HoppRESTReqBody,
   HoppRESTRequest,
+  normalizeFormDataEntry,
   parseBodyEnvVariables,
   parseRawKeyValueEntriesE,
   parseTemplateString,
@@ -29,7 +30,7 @@ import { map } from "rxjs/operators"
 import { generateAuthHeaders, generateAuthParams } from "../auth/auth-types"
 import { stripComments } from "../editor/linting/jsonc"
 import { arrayFlatMap, arraySort } from "../functional/array"
-import { normalizeFormDataEntry, toFormData } from "../functional/formData"
+import { toFormData } from "../functional/formData"
 import { tupleWithSameKeysToRecord } from "../functional/record"
 import { getDefaultRESTRequest } from "../rest/default"
 import { isJSONContentType } from "./contenttypes"
@@ -271,7 +272,7 @@ export const resolvesEnvsInBody = (
           value: entry.isFile
             ? entry.value
             : parseTemplateString(entry.value, env.variables, false, true),
-          ...(entry.contentType ? { contentType: entry.contentType } : {}),
+          contentType: entry.contentType,
         } as FormDataKeyValue)
       ),
     }

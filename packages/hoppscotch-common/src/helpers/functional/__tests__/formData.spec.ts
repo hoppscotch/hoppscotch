@@ -1,6 +1,5 @@
-import { FormDataKeyValue } from "@hoppscotch/data"
+import { FormDataKeyValue, normalizeFormDataEntry } from "@hoppscotch/data"
 import { describe, expect, it } from "vitest"
-import { normalizeFormDataEntry } from "~/helpers/functional/formData"
 import { resolvesEnvsInBody } from "~/helpers/utils/EffectiveURL"
 
 describe("multipart/form-data entry normalization", () => {
@@ -65,6 +64,16 @@ describe("multipart/form-data entry normalization", () => {
 
     expect("contentType" in parsedFromUndefined).toBe(false)
 
+    const parsedFromEmptyString = FormDataKeyValue.parse({
+      key: "test",
+      value: "1",
+      active: true,
+      isFile: false,
+      contentType: "",
+    })
+
+    expect("contentType" in parsedFromEmptyString).toBe(false)
+
     const parsedFromInvalidCatch = FormDataKeyValue.parse({
       key: "test",
       value: "1",
@@ -99,6 +108,13 @@ describe("multipart/form-data entry normalization", () => {
             contentType: undefined,
           },
           {
+            key: "empty",
+            value: "val",
+            active: true,
+            isFile: false,
+            contentType: "",
+          },
+          {
             key: "json",
             value: "{}",
             active: true,
@@ -118,7 +134,8 @@ describe("multipart/form-data entry normalization", () => {
     expect(resolved.contentType).toBe("multipart/form-data")
     if (resolved.contentType === "multipart/form-data") {
       expect("contentType" in resolved.body[0]).toBe(false)
-      expect(resolved.body[1].contentType).toBe("application/json")
+      expect("contentType" in resolved.body[1]).toBe(false)
+      expect(resolved.body[2].contentType).toBe("application/json")
     }
   })
 })

@@ -1,5 +1,21 @@
 import { z } from "zod"
 
+/**
+ * Strips empty or undefined optional `contentType` keys so strict persistence
+ * layers (such as Firestore) never receive explicit `undefined` fields.
+ */
+export const normalizeFormDataEntry = <T extends { contentType?: string }>(
+  entry: T
+): T => {
+  if ("contentType" in entry && !entry.contentType) {
+    const copy = { ...entry }
+    delete copy.contentType
+    return copy
+  }
+
+  return entry
+}
+
 export const FormDataKeyValue = z
   .object({
     key: z.string(),
@@ -19,15 +35,7 @@ export const FormDataKeyValue = z
     ])
   )
   .transform((data) => {
-    // Strip explicit `contentType: undefined` keys so strict stores like Firestore do not reject serialized requests.
-    const sanitized =
-      "contentType" in data && data.contentType === undefined
-        ? (() => {
-            const copy = { ...data }
-            delete copy.contentType
-            return copy
-          })()
-        : data
+    const sanitized = normalizeFormDataEntry(data)
 
     // Sample use case about restoring the `value` field in an empty state during page reload
     // for files chosen in the previous attempt

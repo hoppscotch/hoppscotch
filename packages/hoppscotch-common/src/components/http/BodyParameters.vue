@@ -233,6 +233,7 @@ import * as A from "fp-ts/Array"
 import {
   FormDataKeyValue,
   HoppRESTReqBody,
+  normalizeFormDataEntry,
   parseRawKeyValueEntriesE,
 } from "@hoppscotch/data"
 import { isEqual, clone } from "lodash-es"
@@ -249,7 +250,6 @@ import { toggleNestedSetting } from "~/newstore/settings"
 import * as E from "fp-ts/Either"
 import linter from "~/helpers/editor/linting/rawKeyValue"
 import { isDragDropAllowed, DragDropEvent } from "~/helpers/dragDropValidation"
-import { normalizeFormDataEntry } from "~/helpers/functional/formData"
 
 type Body = HoppRESTReqBody & { contentType: "multipart/form-data" }
 

@@ -34,10 +34,16 @@ describe('getTransportOption', () => {
     expect(transport.auth.pass).toBe('  correct horse  ');
   });
 
-  it('still treats a whitespace-only password as missing', () => {
-    expect(() =>
-      getTransportOption(customConfigEnv({ MAILER_SMTP_PASSWORD: '   ' })),
-    ).toThrow(/requires both MAILER_SMTP_USER/);
+  it('sends a whitespace-only password verbatim', () => {
+    const transport = getTransportOption(
+      customConfigEnv({ MAILER_SMTP_PASSWORD: '   ' }),
+    ) as any;
+
+    expect(transport.auth).toEqual({
+      type: SMTPAuthType.LOGIN,
+      user: 'smtp-user',
+      pass: '   ',
+    });
   });
 
   it('still treats a missing password as missing', () => {

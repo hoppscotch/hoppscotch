@@ -64,7 +64,7 @@ export function getSuitableLenses(response: HoppRESTResponse): Lens[] {
     if (isTextBased && response.body) {
       // Check if content is valid JSON
       if (
-        isValidJSONResponse(response.body) &&
+        isValidJSONResponse(response.body, contentType.value) &&
         !matchingLenses.includes(jsonLens)
       ) {
         // Add JSON lens as an additional option, but keep it after the original content type lens

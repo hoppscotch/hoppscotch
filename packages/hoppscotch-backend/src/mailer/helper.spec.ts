@@ -34,16 +34,33 @@ describe('getTransportOption', () => {
     expect(transport.auth.pass).toBe('  correct horse  ');
   });
 
-  it('sends a whitespace-only password verbatim', () => {
+  it.each([
+    ['CRLF', 'pw\r\n'],
+    ['LF', 'pw\n'],
+    ['tab', '\tpw'],
+  ])('preserves a %s suffix/prefix exactly', (_label, password) => {
     const transport = getTransportOption(
-      customConfigEnv({ MAILER_SMTP_PASSWORD: '   ' }),
+      customConfigEnv({ MAILER_SMTP_PASSWORD: password }),
     ) as any;
 
-    expect(transport.auth).toEqual({
-      type: SMTPAuthType.LOGIN,
-      user: 'smtp-user',
-      pass: '   ',
-    });
+    expect(transport.auth.pass).toBe(password);
+  });
+
+  it('throws the mismatch error for a non-empty user and a whitespace-only password', () => {
+    expect(() =>
+      getTransportOption(customConfigEnv({ MAILER_SMTP_PASSWORD: '   ' })),
+    ).toThrow(/requires both MAILER_SMTP_USER/);
+  });
+
+  it('keeps unauthenticated relay for an empty user and a whitespace-only password', () => {
+    const transport = getTransportOption(
+      customConfigEnv({
+        MAILER_SMTP_USER: '',
+        MAILER_SMTP_PASSWORD: '   ',
+      }),
+    ) as any;
+
+    expect(transport.auth).toBeUndefined();
   });
 
   it('still treats a missing password as missing', () => {

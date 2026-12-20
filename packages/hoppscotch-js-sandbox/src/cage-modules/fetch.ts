@@ -993,26 +993,6 @@ export const customFetchModule = (config: CustomFetchModuleConfig = {}) =>
         })
         ctx.vm.setProp(headersInstance, "set", setFn)
 
-        // forEach(callbackfn) - delegates to native Headers
-        const forEachFn = defineSandboxFunctionRaw(
-          ctx,
-          "forEach",
-          (...forEachArgs) => {
-            const callback = forEachArgs[0]
-            nativeHeaders.forEach((value, key) => {
-              ctx.vm.callFunction(
-                callback,
-                ctx.vm.undefined,
-                ctx.scope.manage(ctx.vm.newString(value)),
-                ctx.scope.manage(ctx.vm.newString(key)),
-                headersInstance
-              )
-            })
-            return ctx.vm.undefined
-          }
-        )
-        ctx.vm.setProp(headersInstance, "forEach", forEachFn)
-
         // entries() - delegates to native Headers
         const entriesFn = defineSandboxFunctionRaw(ctx, "entries", () => {
           const entriesArray = ctx.scope.manage(ctx.vm.newArray())
@@ -1091,7 +1071,28 @@ export const customFetchModule = (config: CustomFetchModuleConfig = {}) =>
     const headersCtorResult = ctx.vm.evalCode(`
       (function() {
         globalThis.Headers = function Headers(init) {
-          return __createHeadersInstance(init)
+          // Copy-construct from another Headers (or any object exposing
+          // entries()). The instance itself can't be passed through: its
+          // marker and methods aren't header entries.
+          if (init && typeof init === "object" && typeof init.entries === "function") {
+            init = init.entries()
+          }
+
+          const headers = __createHeadersInstance(init)
+
+          // Defined here rather than on the host side: the instance handle is
+          // released once the constructor returns, so a host-side forEach
+          // can't pass it back to the callback.
+          headers.forEach = function forEach(callback, thisArg) {
+            for (const [key, value] of headers.entries()) {
+              callback.call(thisArg, value, key, headers)
+            }
+          }
+          headers[Symbol.iterator] = function () {
+            return headers.entries()[Symbol.iterator]()
+          }
+
+          return headers
         }
         return true
       })()

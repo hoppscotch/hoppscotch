@@ -63,7 +63,10 @@ export const getCharsetFromContentType = (
 
 const opensParameterValue = (header: string, quoteIndex: number): boolean => {
   let previous = quoteIndex - 1
-  while (previous >= 0 && (header[previous] === " " || header[previous] === "\t")) {
+  while (
+    previous >= 0 &&
+    (header[previous] === " " || header[previous] === "\t")
+  ) {
     previous--
   }
 

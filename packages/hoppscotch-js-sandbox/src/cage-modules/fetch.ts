@@ -1071,17 +1071,21 @@ export const customFetchModule = (config: CustomFetchModuleConfig = {}) =>
     const headersCtorResult = ctx.vm.evalCode(`
       (function() {
         globalThis.Headers = function Headers(init) {
-          // Copy-construct from another Headers (or any object exposing
-          // entries(), such as a Map). The instance itself can't be passed
-          // through: its marker and methods aren't header entries. Arrays of
-          // [name, value] pairs are already in the right shape.
-          if (
-            init &&
-            typeof init === "object" &&
-            !Array.isArray(init) &&
-            typeof init.entries === "function"
-          ) {
-            init = Array.from(init.entries())
+          // Copy-construct from another Headers (or any iterable of pairs,
+          // such as a Map). The instance itself can't be passed through: its
+          // marker and methods aren't header entries. Arrays of [name, value]
+          // pairs are already in the right shape, and plain records stay as
+          // they are, even when one has a header called "entries".
+          if (init && typeof init === "object" && !Array.isArray(init)) {
+            if (typeof init[Symbol.iterator] === "function") {
+              init = Array.from(init)
+            } else if (
+              typeof init.entries === "function" &&
+              typeof init.get === "function"
+            ) {
+              // Headers-like objects without an iterator (e.g. response.headers)
+              init = Array.from(init.entries())
+            }
           }
 
           const headers = __createHeadersInstance(init)

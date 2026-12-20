@@ -1659,6 +1659,31 @@ describe("hopp.fetch() and global fetch()", () => {
         }),
       ])
     })
+
+    test("new Headers(record) should not treat a record with an entries member as headers", async () => {
+      await expect(
+        runTest(
+          `
+            const headers = new Headers({ entries: () => undefined, "X-A": "1" })
+            pw.expect(headers.get("X-A")).toBe("1")
+
+            const map = new Headers(new Map([["X-M", "m"]]))
+            pw.expect(map.get("X-M")).toBe("m")
+          `,
+          { global: [], selected: [] },
+          undefined,
+          undefined,
+          undefined
+        )()
+      ).resolves.toEqualRight([
+        expect.objectContaining({
+          expectResults: [
+            { status: "pass", message: "Expected '1' to be '1'" },
+            { status: "pass", message: "Expected 'm' to be 'm'" },
+          ],
+        }),
+      ])
+    })
   })
 
   describe("AbortController", () => {

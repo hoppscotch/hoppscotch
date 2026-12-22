@@ -37,9 +37,33 @@ const stringTakeUntilCharsInclusive = flow(
   P.chainFirst(() => P.sat(() => true)),
 )
 
+const escapedChar = pipe(
+  C.char("\\"),
+  P.chain((backslash) =>
+    pipe(
+      P.item<C.Char>(),
+      P.map((c) => `${backslash}${c}`)
+    )
+  )
+)
+
+const parseJSONStringContent = (content: string): P.Parser<C.Char, string> => {
+  try {
+    return P.succeed(JSON.parse(`"${content}"`))
+  } catch {
+    return P.fail()
+  }
+}
+
+/**
+ * A JSON string literal. `S.doubleQuotedString` only knows the `\"` escape,
+ * so a `\\` before the closing quote was read as an escaped quote.
+ */
 const quotedString = pipe(
-  S.doubleQuotedString,
-  P.map((x) => JSON.parse(`"${x}"`))
+  P.surroundedBy(C.char('"'))(
+    S.many(P.either(escapedChar, () => C.notOneOf('"\\')))
+  ),
+  P.chain(parseJSONStringContent)
 )
 
 const key = pipe(

@@ -73,19 +73,21 @@ describe("CookieJarService", () => {
       vi.useFakeTimers()
       vi.setSystemTime(new Date("2026-12-21T00:00:00.000Z"))
 
-      expect(
-        service.createCookieFromString(
-          "sid=abc%20123; Max-Age=60; SameSite=strict",
-          "httpbin.org",
-          "Cookie-0"
-        )
-      ).toMatchObject({
-        value: "abc%20123",
-        sameSite: "Strict",
-        expires: "2026-12-21T00:01:00.000Z",
-      })
-
-      vi.useRealTimers()
+      try {
+        expect(
+          service.createCookieFromString(
+            "sid=abc%20123; Max-Age=60; SameSite=strict",
+            "httpbin.org",
+            "Cookie-0"
+          )
+        ).toMatchObject({
+          value: "abc%20123",
+          sameSite: "Strict",
+          expires: "2026-12-21T00:01:00.000Z",
+        })
+      } finally {
+        vi.useRealTimers()
+      }
     })
   })
 

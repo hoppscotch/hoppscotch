@@ -233,7 +233,7 @@ Please note we have a code of conduct, please follow it in all your interactions
       sudo pnpm rm --global @hoppscotch/cli
       ```
 
-3. To use the Typescript watch scripts:
+3. To use the TypeScript watch scripts:
 
    ```bash
    pnpm run dev

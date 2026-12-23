@@ -358,17 +358,25 @@ export class CookieJarService extends Service {
     domain: string,
     fallbackName: string
   ): Cookie {
-    const parsed = this.parseSetCookieString(setCookieString)
+    const parsed = setCookieParse(setCookieString, { decodeValues: false })
+    const expires =
+      parsed.maxAge !== undefined && Number.isFinite(parsed.maxAge)
+        ? new Date(
+            Date.now() + (parsed.maxAge > 0 ? parsed.maxAge * 1000 : -1)
+          ).toISOString()
+        : parsed.expires && Number.isFinite(parsed.expires.getTime())
+          ? parsed.expires.toISOString()
+          : undefined
 
     return {
-      ...parsed,
       name: parsed.name || fallbackName,
       value: parsed.value ?? setCookieString,
       domain,
-      path: parsed.path ?? "/",
+      path: parsed.path?.startsWith("/") ? parsed.path : "/",
       httpOnly: parsed.httpOnly ?? false,
       secure: parsed.secure ?? false,
-      sameSite: parsed.sameSite ?? "Lax",
+      sameSite: this.normalizeSameSite(parsed.sameSite) ?? "Lax",
+      ...(expires !== undefined ? { expires } : {}),
     }
   }
 

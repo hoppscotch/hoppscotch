@@ -102,8 +102,9 @@ const generateRequestBodyExampleFromSchemaObject = (
   schemaObject: OpenAPIV31.SchemaObject
 ): RequestBodyExample => {
   // TODO: Handle schema objects with oneof or anyof
-  if (schemaObject.example) return schemaObject.example as RequestBodyExample
-  if (schemaObject.examples)
+  if (schemaObject.example !== undefined)
+    return schemaObject.example as RequestBodyExample
+  if (Array.isArray(schemaObject.examples) && schemaObject.examples.length > 0)
     return schemaObject.examples[0] as RequestBodyExample
   if (!schemaObject.type) return ""
   if (isSchemaTypePrimitive(schemaObject.type))
@@ -121,10 +122,11 @@ export const generateRequestBodyExampleFromMediaObject = (
   mediaObject: OpenAPIV31.MediaTypeObject
 ): RequestBodyExample => {
   // First check for direct example
-  if (mediaObject.example) return mediaObject.example as RequestBodyExample
+  if (mediaObject.example !== undefined)
+    return mediaObject.example as RequestBodyExample
 
   // Then check for examples object (OpenAPI v3.1 format)
-  if (mediaObject.examples) {
+  if (mediaObject.examples && Object.keys(mediaObject.examples).length > 0) {
     const firstExample = Object.values(mediaObject.examples)[0]
     if (
       firstExample &&

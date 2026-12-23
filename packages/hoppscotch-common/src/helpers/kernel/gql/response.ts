@@ -3,7 +3,7 @@ import { pipe } from "fp-ts/function"
 import { RelayResponse } from "@hoppscotch/kernel"
 import { RunQueryOptions } from "~/helpers/graphql/connection"
 import { OperationType } from "@urql/core"
-import { parseBodyAsJSON } from "~/helpers/functional/json"
+import { parseBytesToJSON } from "~/helpers/functional/json"
 
 export type HoppGQLSuccessResponse = {
   type: "response"
@@ -54,9 +54,11 @@ export const GQLResponse = {
     response: RelayResponse,
     options: RunQueryOptions
   ): Promise<HoppGQLSuccessResponse | GQLTransformError> {
+    // Parse the bytes whatever the media type says: a GraphQL response is JSON,
+    // but servers also label it `application/graphql-response+json` (the
+    // GraphQL over HTTP media type), which the relay does not report as JSON.
     const parsedJSON = pipe(
-      response.body,
-      parseBodyAsJSON<unknown>,
+      parseBytesToJSON<unknown>(response.body.body),
       O.fold(
         () => createTransformError("Invalid JSON response"),
         (json) => {

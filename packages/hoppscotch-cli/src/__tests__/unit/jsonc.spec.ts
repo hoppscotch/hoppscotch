@@ -137,8 +137,20 @@ describe("stripComments", () => {
     test("gracefully handles completely invalid JSON", () => {
       const input = 'this is not json at all {]}{]';
       const result = stripComments(input);
-      // jsonc-parser extracts what it can and returns an object (even if mostly empty)
-      expect(result).toBe('{}');
+      expect(result).toBe(input);
+    });
+
+    test.each([
+      "9f3a2b77c0de",
+      "U2FsdGVk//X1+abc",
+      '"abc"def',
+      "true // not JSON\nfalse",
+    ])("returns non-JSON body %j unchanged", (input) => {
+      expect(stripComments(input)).toBe(input);
+    });
+
+    test("strips comments after a body that is an environment variable", () => {
+      expect(stripComments("<<body>> // comment")).toBe("<<body>> ");
     });
 
     test("handles JSON with syntax errors", () => {

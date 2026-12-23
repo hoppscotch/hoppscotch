@@ -1,27 +1,41 @@
 /**
- * Converts an array of key-value tuples (for e.g ["key", "value"]), into a record.
- * (for eg. output -> { "key": "value" })
- * NOTE: This function will discard duplicate key occurrences and only keep the last occurrence. If you do not want that behaviour,
- * use `tupleWithSamesKeysToRecord`.
- * @param tuples Array of tuples ([key, value])
- * @returns A record with value corresponding to the last occurrence of that key
+ * Converts an array of key value tuples into a record.
+ * Duplicate keys keep only the last occurrence.
+ * Use tupleWithSameKeysToRecord when every occurrence must be kept.
+ * Keys are defined as own properties so names inherited from
+ * Object.prototype such as toString stay usable as plain data.
+ * A key named __proto__ is stored instead of changing the prototype.
+ * @param tuples Array of tuples holding a key and a value
+ * @returns A record with the value belonging to the last occurrence of each key
  */
 export const tupleToRecord = <
   KeyType extends string | number | symbol,
   ValueType,
 >(
   tuples: [KeyType, ValueType][]
-): Record<KeyType, ValueType> =>
-  tuples.length > 0
-    ? (Object.assign as any)(...tuples.map(([key, val]) => ({ [key]: val }))) // This is technically valid, but we have no way of telling TypeScript it is valid. Hence the assertion
-    : {}
+): Record<KeyType, ValueType> => {
+  const out = {} as Record<KeyType, ValueType>
+
+  for (const [key, value] of tuples) {
+    Object.defineProperty(out, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
+  }
+
+  return out
+}
 
 /**
- * Converts an array of key-value tuples (for e.g ["key", "value"]), into a record.
- * (for eg. output -> { "key": ["value"] })
- * NOTE: If you do not want the array as values (because of duplicate keys) and want to instead get the last occurrence, use `tupleToRecord`
- * @param tuples Array of tuples ([key, value])
- * @returns A Record with values being arrays corresponding to each key occurrence
+ * Converts an array of key value tuples into a record of value lists.
+ * Every occurrence of a duplicate key is kept in order.
+ * Use tupleToRecord when only the last occurrence should be kept.
+ * Own property checks keep inherited names such as toString and
+ * constructor usable as plain data instead of throwing on push.
+ * @param tuples Array of tuples holding a key and a value
+ * @returns A record with values being arrays for each key occurrence
  */
 export const tupleWithSameKeysToRecord = <
   KeyType extends string | number | symbol,
@@ -29,12 +43,16 @@ export const tupleWithSameKeysToRecord = <
 >(
   tuples: [KeyType, ValueType][]
 ): Record<KeyType, ValueType[]> => {
-  // By the end of the function we do ensure this typing, this can't be inferred now though, hence the assertion
   const out = {} as Record<KeyType, ValueType[]>
 
   for (const [key, value] of tuples) {
-    if (!out[key]) {
-      out[key] = [value]
+    if (!Object.prototype.hasOwnProperty.call(out, key)) {
+      Object.defineProperty(out, key, {
+        value: [value],
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
     } else {
       out[key].push(value)
     }

@@ -346,6 +346,40 @@ export class CookieJarService extends Service {
     return setCookieParse(setCookieString)
   }
 
+  /**
+   * Converts the value entered in the Cookie Manager into a jar entry.
+   *
+   * The modal creates the domain row first, so the row's domain is the
+   * authority for a manually entered cookie. This also lets a user paste a
+   * complete Set-Cookie value without replacing the selected domain.
+   */
+  public createCookieFromString(
+    setCookieString: string,
+    domain: string,
+    fallbackName: string
+  ): Cookie {
+    const parsed = setCookieParse(setCookieString, { decodeValues: false })
+    const expires =
+      parsed.maxAge !== undefined && Number.isFinite(parsed.maxAge)
+        ? new Date(
+            Date.now() + (parsed.maxAge > 0 ? parsed.maxAge * 1000 : -1)
+          ).toISOString()
+        : parsed.expires && Number.isFinite(parsed.expires.getTime())
+          ? parsed.expires.toISOString()
+          : undefined
+
+    return {
+      name: parsed.name || fallbackName,
+      value: parsed.value ?? setCookieString,
+      domain,
+      path: parsed.path?.startsWith("/") ? parsed.path : "/",
+      httpOnly: parsed.httpOnly ?? false,
+      secure: parsed.secure ?? false,
+      sameSite: this.normalizeSameSite(parsed.sameSite) ?? "Lax",
+      ...(expires !== undefined ? { expires } : {}),
+    }
+  }
+
   // The single merge path. Response capture and the post-request
   // script both route here so they reconcile by (domain, name, path)
   // instead of one wholesale-replacing the other. The in-memory

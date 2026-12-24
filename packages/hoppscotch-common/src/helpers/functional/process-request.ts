@@ -79,6 +79,25 @@ const updateUrl = (
     E.map((u) => u.toString())
   )
 
+/**
+ * Builds the URL that is actually sent for `url` plus the given query
+ * `params`, using the same encoding rules (`ENCODE_MODE`) that
+ * `preProcessRelayRequest` applies right before a request goes out.
+ *
+ * Auth schemes that sign the request URL (Digest, HAWK) use this so the
+ * signed URL includes the parameters from the Parameters tab and matches the
+ * URL on the wire. If the URL cannot be parsed, it is returned unchanged,
+ * mirroring `preProcessRelayRequest`.
+ */
+export const buildURLWithQueryParams = (
+  url: string,
+  params: [string, string][]
+): string =>
+  pipe(
+    updateUrl(url, params),
+    E.getOrElse(() => url)
+  )
+
 export const preProcessRelayRequest = (req: RelayRequest): RelayRequest =>
   pipe(cloneDeep(req), (req) =>
     req.params

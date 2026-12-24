@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from "vitest"
 import { generateDigestAuthHeaders } from "../digest"
 import { createBaseRequest, mockEnvVars } from "./test-utils"
-import { applySetting } from "~/newstore/settings"
+import { applySetting, settingsStore } from "~/newstore/settings"
 import { preProcessRelayRequest } from "~/helpers/functional/process-request"
 import { HoppRESTAuth } from "@hoppscotch/data"
 
@@ -657,7 +657,7 @@ describe("Digest Auth", () => {
 
         const request = createBaseRequest({
           endpoint: "https://api.example.com/digest",
-          params: [{ active: true, key: "q", value: "a b" }],
+          params: [{ active: true, key: "q", value: "a&b" }],
         })
 
         await generateDigestAuthHeaders(digestAuth, request, mockEnvVars)
@@ -668,11 +668,25 @@ describe("Digest Auth", () => {
           method: "GET",
           version: "HTTP/1.1",
           headers: {},
-          params: [["q", "a b"]],
+          params: [["q", "a&b"]],
         })
 
+        expect(signedEndpoint()).toBe("https://api.example.com/digest?q=a&b")
         expect(signedEndpoint()).toBe(sent.url)
         applySetting("ENCODE_MODE", "enable")
+      })
+
+      test("does not leave settings subscriptions behind", async () => {
+        const request = createBaseRequest({
+          endpoint: "https://api.example.com/digest",
+          params: [{ active: true, key: "page", value: "2" }],
+        })
+        const subscribe = vi.spyOn(settingsStore.subject$, "subscribe")
+
+        await generateDigestAuthHeaders(digestAuth, request, mockEnvVars)
+
+        expect(subscribe).not.toHaveBeenCalled()
+        subscribe.mockRestore()
       })
     })
   })

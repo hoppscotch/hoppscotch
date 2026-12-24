@@ -5,7 +5,7 @@ import * as O from "fp-ts/Option"
 import { cloneDeep } from "lodash-es"
 import superjson from "superjson"
 
-import { useSetting } from "~/composables/settings"
+import { settingsStore } from "~/newstore/settings"
 
 const isEncoded = (value: string): boolean =>
   pipe(
@@ -25,7 +25,9 @@ const encodeParam = (value: string): string =>
   )
 
 const processParams = (params: [string, string][]): [string, string][] => {
-  const encodeMode = useSetting("ENCODE_MODE").value
+  // A one-time read. This runs outside of component setup, where a
+  // `useSetting` subscription would never be cleaned up.
+  const encodeMode = settingsStore.value.ENCODE_MODE
 
   const needsEncoding = (v: string) =>
     /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]+/.test(v)

@@ -417,11 +417,19 @@ export async function getEffectiveRESTRequest(
   showKeyIfNotFound = false,
   keepMissingBodyVars = true
 ): Promise<EffectiveHoppRESTRequest> {
-  const effectiveFinalHeaders = pipe(
-    (
-      await getComputedHeaders(request, environment.variables, showKeyIfSecret)
-    ).map((h) => h.header),
-    A.concat(request.headers),
+  const effectiveFinalURL = parseTemplateString(
+    request.endpoint,
+    environment.variables,
+    false,
+    showKeyIfSecret,
+    showKeyIfNotFound
+  )
+
+  const effectiveFinalParams = pipe(
+    (await getComputedParams(request, environment.variables)).map(
+      (p) => p.param
+    ),
+    A.concat(request.params),
     A.filter((x) => x.active && x.key !== ""),
     A.map((x) => ({
       active: true,
@@ -441,11 +449,27 @@ export async function getEffectiveRESTRequest(
     }))
   )
 
-  const effectiveFinalParams = pipe(
-    (await getComputedParams(request, environment.variables)).map(
-      (p) => p.param
-    ),
-    A.concat(request.params),
+  // Digest and Hawk sign the URL, so they need the values that are actually
+  // sent. Generated variables (e.g. `<<$guid>>`) resolve to a new value every
+  // time, so resolving the URL and params again would sign a different URL.
+  const signsURL =
+    request.auth.authType === "digest" || request.auth.authType === "hawk"
+
+  const effectiveFinalHeaders = pipe(
+    (
+      await getComputedHeaders(
+        signsURL
+          ? {
+              ...request,
+              endpoint: effectiveFinalURL,
+              params: effectiveFinalParams,
+            }
+          : request,
+        environment.variables,
+        showKeyIfSecret
+      )
+    ).map((h) => h.header),
+    A.concat(request.headers),
     A.filter((x) => x.active && x.key !== ""),
     A.map((x) => ({
       active: true,
@@ -484,13 +508,7 @@ export async function getEffectiveRESTRequest(
 
   return {
     ...request,
-    effectiveFinalURL: parseTemplateString(
-      request.endpoint,
-      environment.variables,
-      false,
-      showKeyIfSecret,
-      showKeyIfNotFound
-    ),
+    effectiveFinalURL,
     effectiveFinalHeaders,
     effectiveFinalParams,
     effectiveFinalBody,

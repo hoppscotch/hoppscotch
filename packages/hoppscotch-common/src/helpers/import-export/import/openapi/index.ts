@@ -602,6 +602,20 @@ const parseOpenAPIV3BodyFormData = (
   }
 }
 
+// Like the example generator, uses the first schema of a `oneOf` or `anyOf`
+const isStringSchema = (
+  schema: OpenAPIV3.SchemaObject | OpenAPIV31.SchemaObject
+): boolean => {
+  const firstOption = schema.oneOf?.[0] ?? schema.anyOf?.[0]
+
+  if (!schema.type && firstOption)
+    return isStringSchema(
+      firstOption as OpenAPIV3.SchemaObject | OpenAPIV31.SchemaObject
+    )
+
+  return [schema.type].flat().includes("string")
+}
+
 /**
  * Converts an OpenAPI example into raw request body text.
  *
@@ -615,8 +629,7 @@ const stringifyBodyExample = (
   contentType: string,
   schema: OpenAPIV3.SchemaObject | OpenAPIV31.SchemaObject
 ): string => {
-  const isJSONString =
-    isJSONContentType(contentType) && [schema.type].flat().includes("string")
+  const isJSONString = isJSONContentType(contentType) && isStringSchema(schema)
 
   return typeof example === "string" && !isJSONString
     ? example

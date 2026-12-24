@@ -3187,6 +3187,51 @@ describe("convertOpenApiDocsToHopp — request body examples", () => {
     ).toEqual({ contentType: "application/vnd.api+json", body: '"hello"' })
   })
 
+  it.each(["oneOf", "anyOf"])(
+    "keeps the quotes of a JSON string body described by %s",
+    async (keyword) => {
+      const contentType = "application/json"
+      const schema = {
+        [keyword]: [{ type: "string", example: "hello" }, { type: "object" }],
+      }
+
+      expect(await importBody(contentType, { schema }, "3.0.3")).toEqual({
+        contentType,
+        body: '"hello"',
+      })
+      expect(
+        await importBody(contentType, { schema, example: "hello" }, "3.1.0")
+      ).toEqual({ contentType, body: '"hello"' })
+    }
+  )
+
+  it.each(["3.0.3", "3.1.0"])(
+    "keeps empty, zero and false examples (OpenAPI %s)",
+    async (openapi) => {
+      const contentType = "application/json"
+      const importExample = async (type: string, example: unknown) => [
+        (await importBody(contentType, { schema: { type }, example }, openapi))
+          ?.body,
+        (await importBody(contentType, { schema: { type, example } }, openapi))
+          ?.body,
+      ]
+
+      expect(await importExample("string", "")).toEqual(['""', '""'])
+      expect(await importExample("integer", 0)).toEqual(["0", "0"])
+      expect(await importExample("boolean", false)).toEqual(["false", "false"])
+    }
+  )
+
+  it("doesn't change a string example that has no schema", async () => {
+    const contentType = "application/json"
+
+    expect(
+      await importBody(contentType, {
+        examples: { first: { value: '{"id": <<id>>}' } },
+      })
+    ).toEqual({ contentType, body: '{"id": <<id>>}' })
+  })
+
   it("doesn't add quotes to a plain text body", async () => {
     expect(
       await importBody("text/plain", {

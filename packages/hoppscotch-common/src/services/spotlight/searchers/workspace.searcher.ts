@@ -173,28 +173,26 @@ export class SwitchWorkspaceSpotlightSearcherService
     this.spotlight.registerSearcher(this)
   }
 
-  private fetchMyTeams(): Promise<GetMyTeamsQuery["myTeams"]> {
-    return new Promise(async (resolve) => {
-      const currentUser = platform.auth.getCurrentUser()
-      if (!currentUser) return resolve([])
+  private async fetchMyTeams(): Promise<GetMyTeamsQuery["myTeams"]> {
+    const currentUser = platform.auth.getCurrentUser()
+    if (!currentUser) return []
 
-      const results: GetMyTeamsQuery["myTeams"] = []
+    const results: GetMyTeamsQuery["myTeams"] = []
 
-      while (true) {
-        const cursor =
-          results.length > 0 ? results[results.length - 1].id : undefined
+    while (true) {
+      const cursor =
+        results.length > 0 ? results[results.length - 1].id : undefined
 
-        const result = await platform.backend.getUserTeams(cursor)
+      const result = await platform.backend.getUserTeams(cursor)
 
-        if (E.isLeft(result)) break
+      if (E.isLeft(result)) break
 
-        results.push(...result.right.myTeams)
+      results.push(...result.right.myTeams)
 
-        if (result.right.myTeams.length !== BACKEND_PAGE_SIZE) break
-      }
+      if (result.right.myTeams.length !== BACKEND_PAGE_SIZE) break
+    }
 
-      resolve(results)
-    })
+    return results
   }
 
   private workspace = this.workspaceService.currentWorkspace

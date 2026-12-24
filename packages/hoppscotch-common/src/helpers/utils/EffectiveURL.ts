@@ -425,6 +425,12 @@ export async function getEffectiveRESTRequest(
     showKeyIfNotFound
   )
 
+  // Digest and Hawk sign the URL, so they need the values that are actually
+  // sent. Generated variables (e.g. `<<$guid>>`) resolve to a new value every
+  // time, so resolving the URL and params again would sign a different URL.
+  const signsURL =
+    request.auth.authType === "digest" || request.auth.authType === "hawk"
+
   const effectiveFinalParams = pipe(
     (await getComputedParams(request, environment.variables)).map(
       (p) => p.param
@@ -446,14 +452,11 @@ export async function getEffectiveRESTRequest(
         showKeyIfSecret
       ),
       description: x.description,
-    }))
+    })),
+    // The signature skips params without a key, so a key that resolves to an
+    // empty string must not be sent either.
+    A.filter((x) => !signsURL || x.key !== "")
   )
-
-  // Digest and Hawk sign the URL, so they need the values that are actually
-  // sent. Generated variables (e.g. `<<$guid>>`) resolve to a new value every
-  // time, so resolving the URL and params again would sign a different URL.
-  const signsURL =
-    request.auth.authType === "digest" || request.auth.authType === "hawk"
 
   const effectiveFinalHeaders = pipe(
     (

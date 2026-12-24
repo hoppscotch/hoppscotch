@@ -584,9 +584,9 @@ describe("Digest Auth", () => {
         const request = createBaseRequest({
           endpoint: "https://api.example.com/digest",
           params: [
-            { active: true, key: "page", value: "2" },
-            { active: false, key: "ignored", value: "1" },
-            { active: true, key: "", value: "empty-key" },
+            { active: true, key: "page", value: "2", description: "" },
+            { active: false, key: "ignored", value: "1", description: "" },
+            { active: true, key: "", value: "empty-key", description: "" },
           ],
         })
 
@@ -602,7 +602,7 @@ describe("Digest Auth", () => {
       test("appends Parameters tab values after query parameters already in the URL", async () => {
         const request = createBaseRequest({
           endpoint: "https://api.example.com/digest?a=1",
-          params: [{ active: true, key: "page", value: "2" }],
+          params: [{ active: true, key: "page", value: "2", description: "" }],
         })
 
         await generateDigestAuthHeaders(digestAuth, request, mockEnvVars)
@@ -615,7 +615,14 @@ describe("Digest Auth", () => {
       test("resolves environment variables in query parameters", async () => {
         const request = createBaseRequest({
           endpoint: "https://api.example.com/digest",
-          params: [{ active: true, key: "user", value: "<<USERNAME>>" }],
+          params: [
+            {
+              active: true,
+              key: "user",
+              value: "<<USERNAME>>",
+              description: "",
+            },
+          ],
         })
 
         await generateDigestAuthHeaders(digestAuth, request, mockEnvVars)
@@ -627,8 +634,8 @@ describe("Digest Auth", () => {
 
       test("signs the same URL that is sent, including encoding", async () => {
         const params = [
-          { active: true, key: "q", value: "a b&c" },
-          { active: true, key: "page", value: "2" },
+          { active: true, key: "q", value: "a b&c", description: "" },
+          { active: true, key: "page", value: "2", description: "" },
         ]
         const request = createBaseRequest({
           endpoint: "https://api.example.com/digest",
@@ -657,7 +664,7 @@ describe("Digest Auth", () => {
 
         const request = createBaseRequest({
           endpoint: "https://api.example.com/digest",
-          params: [{ active: true, key: "q", value: "a&b" }],
+          params: [{ active: true, key: "q", value: "a&b", description: "" }],
         })
 
         await generateDigestAuthHeaders(digestAuth, request, mockEnvVars)
@@ -679,7 +686,7 @@ describe("Digest Auth", () => {
       test("does not leave settings subscriptions behind", async () => {
         const request = createBaseRequest({
           endpoint: "https://api.example.com/digest",
-          params: [{ active: true, key: "page", value: "2" }],
+          params: [{ active: true, key: "page", value: "2", description: "" }],
         })
         const subscribe = vi.spyOn(settingsStore.subject$, "subscribe")
 

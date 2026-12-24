@@ -76,6 +76,34 @@ describe("getEffectiveRESTRequest with auth that signs the URL", () => {
     )
   })
 
+  test.each([
+    ["digest", digestAuth],
+    ["hawk", hawkAuth],
+  ])(
+    "%s neither signs nor sends a param whose key resolves to an empty string",
+    async (_, auth) => {
+      const effective = await getEffectiveRESTRequest(
+        createBaseRequest({
+          endpoint: "https://api.example.com/data",
+          params: [
+            { active: true, key: "<<missing>>", value: "1", description: "" },
+            { active: true, key: "page", value: "2", description: "" },
+          ],
+          auth,
+        }),
+        environment
+      )
+
+      const signedURL =
+        auth.authType === "digest"
+          ? vi.mocked(generateDigestAuthHeader).mock.calls[0][0].endpoint
+          : vi.mocked(calculateHawkHeader).mock.calls[0][0].url
+
+      expect(effective.effectiveFinalParams.map((p) => p.key)).toEqual(["page"])
+      expect(signedURL).toBe("https://api.example.com/data?page=2")
+    }
+  )
+
   test("hawk signs the generated values that are sent", async () => {
     const effective = await getEffectiveRESTRequest(
       requestWithGeneratedVariables(hawkAuth),

@@ -158,9 +158,9 @@ describe("Hawk Auth", () => {
         const request = createBaseRequest({
           endpoint: "http://127.0.0.1:4062/hawk",
           params: [
-            { active: true, key: "page", value: "2" },
-            { active: false, key: "ignored", value: "1" },
-            { active: true, key: "", value: "empty-key" },
+            { active: true, key: "page", value: "2", description: "" },
+            { active: false, key: "ignored", value: "1", description: "" },
+            { active: true, key: "", value: "empty-key", description: "" },
           ],
         })
 
@@ -172,7 +172,7 @@ describe("Hawk Auth", () => {
       test("appends Parameters tab values after query parameters already in the URL", async () => {
         const request = createBaseRequest({
           endpoint: "http://127.0.0.1:4062/hawk?a=1",
-          params: [{ active: true, key: "page", value: "2" }],
+          params: [{ active: true, key: "page", value: "2", description: "" }],
         })
 
         await generateHawkAuthHeaders(hawkAuth, request, mockEnvVars)
@@ -183,7 +183,14 @@ describe("Hawk Auth", () => {
       test("resolves environment variables in query parameters", async () => {
         const request = createBaseRequest({
           endpoint: "http://127.0.0.1:4062/hawk",
-          params: [{ active: true, key: "user", value: "<<USERNAME>>" }],
+          params: [
+            {
+              active: true,
+              key: "user",
+              value: "<<USERNAME>>",
+              description: "",
+            },
+          ],
         })
 
         await generateHawkAuthHeaders(hawkAuth, request, mockEnvVars)
@@ -193,8 +200,8 @@ describe("Hawk Auth", () => {
 
       test("signs the same URL that is sent, including encoding", async () => {
         const params = [
-          { active: true, key: "q", value: "a b&c" },
-          { active: true, key: "page", value: "2" },
+          { active: true, key: "q", value: "a b&c", description: "" },
+          { active: true, key: "page", value: "2", description: "" },
         ]
         const request = createBaseRequest({
           endpoint: "http://127.0.0.1:4062/hawk",
@@ -223,7 +230,7 @@ describe("Hawk Auth", () => {
 
         const request = createBaseRequest({
           endpoint: "http://127.0.0.1:4062/hawk",
-          params: [{ active: true, key: "q", value: "a b" }],
+          params: [{ active: true, key: "q", value: "a b", description: "" }],
         })
 
         await generateHawkAuthHeaders(hawkAuth, request, mockEnvVars)

@@ -3206,6 +3206,19 @@ describe("convertOpenApiDocsToHopp — request body examples", () => {
   )
 
   it.each(["3.0.3", "3.1.0"])(
+    "imports an example whose schema refers to itself (OpenAPI %s)",
+    async (openapi) => {
+      const contentType = "application/json"
+      const schema: Record<string, unknown> = {}
+      schema.oneOf = [schema, { type: "string" }]
+
+      expect(
+        await importBody(contentType, { schema, example: "hello" }, openapi)
+      ).toEqual({ contentType, body: "hello" })
+    }
+  )
+
+  it.each(["3.0.3", "3.1.0"])(
     "keeps empty, zero and false examples (OpenAPI %s)",
     async (openapi) => {
       const contentType = "application/json"

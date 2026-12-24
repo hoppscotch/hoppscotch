@@ -606,14 +606,17 @@ const parseOpenAPIV3BodyFormData = (
 const isStringSchema = (
   schema: OpenAPIV3.SchemaObject | OpenAPIV31.SchemaObject
 ): boolean => {
-  const firstOption = schema.oneOf?.[0] ?? schema.anyOf?.[0]
+  // A dereferenced schema can contain itself
+  const visited = new Set<typeof schema>()
+  let current = schema
 
-  if (!schema.type && firstOption)
-    return isStringSchema(
-      firstOption as OpenAPIV3.SchemaObject | OpenAPIV31.SchemaObject
-    )
+  while (!current.type && !visited.has(current)) {
+    visited.add(current)
+    current = (current.oneOf?.[0] ?? current.anyOf?.[0] ?? current) as
+      OpenAPIV3.SchemaObject | OpenAPIV31.SchemaObject
+  }
 
-  return [schema.type].flat().includes("string")
+  return [current.type].flat().includes("string")
 }
 
 /**

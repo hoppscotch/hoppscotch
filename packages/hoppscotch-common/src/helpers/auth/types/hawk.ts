@@ -6,6 +6,7 @@ import {
   Environment,
   HoppRESTHeader,
 } from "@hoppscotch/data"
+import { buildURLWithQueryParams } from "~/helpers/functional/process-request"
 import { getFinalBodyFromRequest } from "~/helpers/utils/EffectiveURL"
 
 export async function generateHawkAuthHeaders(
@@ -16,13 +17,25 @@ export async function generateHawkAuthHeaders(
 ): Promise<HoppRESTHeader[]> {
   if (auth.authType !== "hawk") return []
 
-  const { method, endpoint, body } = request
+  const { method, endpoint, body, params } = request
+
+  // Sign the URL that is actually sent, including active query parameters
+  // from the Parameters tab (encoded the same way as on the wire)
+  const urlWithParams = buildURLWithQueryParams(
+    parseTemplateString(endpoint, envVars),
+    (params ?? [])
+      .filter((param) => param.active && param.key !== "")
+      .map((param): [string, string] => [
+        parseTemplateString(param.key, envVars),
+        parseTemplateString(param.value, envVars),
+      ])
+  )
 
   // Get the body content for payload hash calculation
   const payload = getFinalBodyFromRequest(request, envVars, showKeyIfSecret)
 
   const hawkHeader = await calculateHawkHeader({
-    url: parseTemplateString(endpoint, envVars),
+    url: urlWithParams,
     method: method,
     id: parseTemplateString(auth.authId, envVars),
     key: parseTemplateString(auth.authKey, envVars),

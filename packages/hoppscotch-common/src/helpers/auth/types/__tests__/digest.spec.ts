@@ -1,6 +1,8 @@
 import { describe, test, expect, vi, beforeEach } from "vitest"
 import { generateDigestAuthHeaders } from "../digest"
 import { createBaseRequest, mockEnvVars } from "./test-utils"
+import { applySetting, settingsStore } from "~/newstore/settings"
+import { preProcessRelayRequest } from "~/helpers/functional/process-request"
 import { HoppRESTAuth } from "@hoppscotch/data"
 
 // Mock the digest helper functions
@@ -552,6 +554,147 @@ describe("Digest Auth", () => {
       })
 
       expect(headers[0].value).toBe(mockDigestHeader)
+    })
+
+    describe("query parameters from the Parameters tab (#6939)", () => {
+      const digestAuth: HoppRESTAuth & { authType: "digest" } = {
+        authActive: true,
+        authType: "digest",
+        username: "user",
+        password: "pass",
+        realm: "realm",
+        nonce: "nonce",
+        algorithm: "MD5",
+        qop: "auth",
+        nc: "00000001",
+        cnonce: "",
+        opaque: "",
+        disableRetry: false,
+      }
+
+      const signedEndpoint = () =>
+        vi.mocked(generateDigestAuthHeader).mock.calls[0][0].endpoint
+
+      beforeEach(() => {
+        vi.mocked(generateDigestAuthHeader).mockResolvedValue("Digest")
+        applySetting("ENCODE_MODE", "enable")
+      })
+
+      test("includes active query parameters in the signed URL and the challenge URL", async () => {
+        const request = createBaseRequest({
+          endpoint: "https://api.example.com/digest",
+          params: [
+            { active: true, key: "page", value: "2", description: "" },
+            { active: false, key: "ignored", value: "1", description: "" },
+            { active: true, key: "", value: "empty-key", description: "" },
+          ],
+        })
+
+        await generateDigestAuthHeaders(digestAuth, request, mockEnvVars)
+
+        expect(signedEndpoint()).toBe("https://api.example.com/digest?page=2")
+        expect(fetchInitialDigestAuthInfo).toHaveBeenCalledWith(
+          "https://api.example.com/digest?page=2",
+          "GET"
+        )
+      })
+
+      test("appends Parameters tab values after query parameters already in the URL", async () => {
+        const request = createBaseRequest({
+          endpoint: "https://api.example.com/digest?a=1",
+          params: [{ active: true, key: "page", value: "2", description: "" }],
+        })
+
+        await generateDigestAuthHeaders(digestAuth, request, mockEnvVars)
+
+        expect(signedEndpoint()).toBe(
+          "https://api.example.com/digest?a=1&page=2"
+        )
+      })
+
+      test("resolves environment variables in query parameters", async () => {
+        const request = createBaseRequest({
+          endpoint: "https://api.example.com/digest",
+          params: [
+            {
+              active: true,
+              key: "user",
+              value: "<<USERNAME>>",
+              description: "",
+            },
+          ],
+        })
+
+        await generateDigestAuthHeaders(digestAuth, request, mockEnvVars)
+
+        expect(signedEndpoint()).toBe(
+          "https://api.example.com/digest?user=testuser"
+        )
+      })
+
+      test("signs the same URL that is sent, including encoding", async () => {
+        const params = [
+          { active: true, key: "q", value: "a b&c", description: "" },
+          { active: true, key: "page", value: "2", description: "" },
+        ]
+        const request = createBaseRequest({
+          endpoint: "https://api.example.com/digest",
+          params,
+        })
+
+        await generateDigestAuthHeaders(digestAuth, request, mockEnvVars)
+
+        const sent = preProcessRelayRequest({
+          id: 1,
+          url: "https://api.example.com/digest",
+          method: "GET",
+          version: "HTTP/1.1",
+          headers: {},
+          params: params.map((p): [string, string] => [p.key, p.value]),
+        })
+
+        expect(signedEndpoint()).toBe(sent.url)
+        expect(signedEndpoint()).toBe(
+          "https://api.example.com/digest?q=a%20b%26c&page=2"
+        )
+      })
+
+      test("respects a disabled Encode mode", async () => {
+        applySetting("ENCODE_MODE", "disable")
+
+        const request = createBaseRequest({
+          endpoint: "https://api.example.com/digest",
+          params: [{ active: true, key: "q", value: "a&b", description: "" }],
+        })
+
+        await generateDigestAuthHeaders(digestAuth, request, mockEnvVars)
+
+        const sent = preProcessRelayRequest({
+          id: 1,
+          url: "https://api.example.com/digest",
+          method: "GET",
+          version: "HTTP/1.1",
+          headers: {},
+          params: [["q", "a&b"]],
+        })
+
+        expect(signedEndpoint()).toBe("https://api.example.com/digest?q=a&b")
+        expect(signedEndpoint()).toBe(sent.url)
+        applySetting("ENCODE_MODE", "enable")
+      })
+
+      test("does not leave settings subscriptions behind", async () => {
+        const request = createBaseRequest({
+          endpoint: "https://api.example.com/digest",
+          params: [{ active: true, key: "page", value: "2", description: "" }],
+        })
+        const subscribe = vi.spyOn(settingsStore.subject$, "subscribe")
+
+        await generateDigestAuthHeaders(digestAuth, request, mockEnvVars)
+
+        expect(subscribe).not.toHaveBeenCalled()
+        subscribe.mockRestore()
+      })
     })
   })
 })

@@ -3130,6 +3130,92 @@ describe("convertOpenApiDocsToHopp — request body examples", () => {
       ],
     })
   })
+
+  const importBody = async (
+    contentType: string,
+    mediaObject: Record<string, unknown>,
+    openapi = "3.1.0"
+  ) => {
+    const coll = await runImport({
+      ...buildOpenAPIDoc({
+        paths: {
+          "/body": {
+            post: {
+              ...op([], "Body"),
+              requestBody: { content: { [contentType]: mediaObject } },
+            },
+          },
+        },
+      }),
+      openapi,
+    } as OpenAPI.Document)
+
+    return firstReq(coll)?.body
+  }
+
+  it.each(["3.0.3", "3.1.0"])(
+    "keeps the quotes of a JSON string body (OpenAPI %s)",
+    async (openapi) => {
+      const schema = { type: "string" }
+      const contentType = "application/json"
+
+      expect(
+        await importBody(contentType, { schema, example: "hello" }, openapi)
+      ).toEqual({ contentType, body: '"hello"' })
+
+      expect(
+        await importBody(
+          contentType,
+          { schema, examples: { first: { value: "123" } } },
+          openapi
+        )
+      ).toEqual({ contentType, body: '"123"' })
+
+      expect(await importBody(contentType, { schema }, openapi)).toEqual({
+        contentType,
+        body: '"string"',
+      })
+    }
+  )
+
+  it("keeps the quotes of a nullable JSON string body", async () => {
+    expect(
+      await importBody("application/vnd.api+json", {
+        schema: { type: ["string", "null"] },
+        example: "hello",
+      })
+    ).toEqual({ contentType: "application/vnd.api+json", body: '"hello"' })
+  })
+
+  it("doesn't add quotes to a plain text body", async () => {
+    expect(
+      await importBody("text/plain", {
+        schema: { type: "string" },
+        example: "hello",
+      })
+    ).toEqual({ contentType: "text/plain", body: "hello" })
+  })
+
+  it("doesn't add quotes to an object example that is already serialized", async () => {
+    expect(
+      await importBody("application/json", {
+        schema: { type: "object" },
+        example: '{"name":"hopp"}',
+      })
+    ).toEqual({ contentType: "application/json", body: '{"name":"hopp"}' })
+  })
+
+  it("round-trips a JSON body that only parses after variables are resolved", async () => {
+    const body = {
+      contentType: "application/json" as const,
+      body: '{"id": <<id>>}',
+    }
+    const out = await roundTrip(
+      buildColl({ requests: [buildReq({ method: "POST", body })] })
+    )
+
+    expect(firstReq(out)?.body).toEqual(body)
+  })
 })
 
 describe("convertOpenApiDocsToHopp — folder hierarchy", () => {

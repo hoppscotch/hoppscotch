@@ -24,6 +24,7 @@ import {
   parseRawKeyValueEntries,
   rawKeyValueEntriesToString,
 } from "@hoppscotch/data"
+import { isJSONContentType } from "~/helpers/utils/contenttypes"
 import { pipe, flow } from "fp-ts/function"
 import * as A from "fp-ts/Array"
 import * as S from "fp-ts/string"
@@ -601,6 +602,27 @@ const parseOpenAPIV3BodyFormData = (
   }
 }
 
+/**
+ * Converts an OpenAPI example into raw request body text.
+ *
+ * A string in a JSON body needs its quotes, but only a string schema tells us
+ * that the example is that string. Any other string example can be a body that
+ * is already serialized, which is how our exporter writes a JSON body with
+ * unresolved variables.
+ */
+const stringifyBodyExample = (
+  example: unknown,
+  contentType: string,
+  schema: OpenAPIV3.SchemaObject | OpenAPIV31.SchemaObject
+): string => {
+  const isJSONString =
+    isJSONContentType(contentType) && [schema.type].flat().includes("string")
+
+  return typeof example === "string" && !isJSONString
+    ? example
+    : JSON.stringify(example, null, 2)
+}
+
 const parseOpenAPIV3Body = (
   doc: OpenAPI.Document,
   op: OpenAPIV3.OperationObject | OpenAPIV31.OperationObject
@@ -637,6 +659,9 @@ const parseOpenAPIV3Body = (
 
   // For other content types (JSON, XML, etc.), try to generate sample from schema
   if (media.schema) {
+    const schema = media.schema as
+      OpenAPIV3.SchemaObject | OpenAPIV31.SchemaObject
+
     try {
       let sampleBody: string | number | boolean | null | object
       if (isOpenAPIV31Document(doc)) {
@@ -647,20 +672,14 @@ const parseOpenAPIV3Body = (
 
       return {
         contentType,
-        body:
-          typeof sampleBody === "string"
-            ? sampleBody
-            : JSON.stringify(sampleBody, null, 2),
+        body: stringifyBodyExample(sampleBody, contentType, schema),
       } as HoppRESTReqBody
     } catch (_e) {
       // If we can't generate a sample, check for examples
       if (media.example !== undefined) {
         return {
           contentType,
-          body:
-            typeof media.example === "string"
-              ? media.example
-              : JSON.stringify(media.example, null, 2),
+          body: stringifyBodyExample(media.example, contentType, schema),
         } as HoppRESTReqBody
       }
       // Fallback to empty body

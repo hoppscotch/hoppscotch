@@ -53,6 +53,9 @@
     "restore": "استعادة",
     "retry": "إعادة المحاولة",
     "save": "حفظ",
+    "save_as_example": "حفظ كمثال",
+    "add_example": "إضافة مثال",
+    "invalid_request": "بيانات طلب غير صالحة",
     "scroll_to_bottom": "التمرير إلى الأسفل",
     "scroll_to_top": "التمرير إلى الأعلى",
     "search": "بحث",
@@ -226,7 +229,6 @@
     "new": "مجموعة جديدة",
     "order_changed": "تم تحديث ترتيب المجموعة",
     "properties": "خصائص المجموعة",
-    "register": "تسجيل",
     "properties_updated": "تم تحديث خصائص المجموعة",
     "renamed": "تمت إعادة تسمية المجموعة",
     "request_in_use": "الطلب قيد الاستخدام",
@@ -357,7 +359,6 @@
     "variables": "المتغيرات",
     "variable_list": "قائمة المتغيرات",
     "properties": "خصائص البيئة",
-    "register": "تسجيل",
     "details": "التفاصيل"
   },
   "error": {

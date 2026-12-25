@@ -26,6 +26,7 @@ import {
 import { useToast } from "~/composables/toast"
 
 import {
+  cascadeParentCollectionForProperties,
   graphqlCollectionStore,
   restCollectionStore,
   setGraphqlCollections,
@@ -246,6 +247,86 @@ const migrations: Migration[] = [
     },
   },
 ]
+
+type CollectionRequestLocation = {
+  folderPath: string
+  requestIndex: number
+  request: unknown
+}
+
+const getRequestIdentity = (request: unknown): string | undefined => {
+  if (!request || typeof request !== "object") return undefined
+  const candidate = request as { _ref_id?: unknown; id?: unknown }
+  if (typeof candidate._ref_id === "string" && candidate._ref_id.length > 0) {
+    return candidate._ref_id
+  }
+  if (typeof candidate.id === "string" && candidate.id.length > 0) {
+    return candidate.id
+  }
+  return undefined
+}
+
+const indexCollectionRequests = (collections: readonly unknown[]) => {
+  const locations = new Map<string, CollectionRequestLocation>()
+
+  const visit = (nodes: readonly unknown[], pathPrefix: number[]) => {
+    nodes.forEach((node, index) => {
+      if (!node || typeof node !== "object") return
+      const collection = node as { requests?: unknown; folders?: unknown }
+      const folderPath = [...pathPrefix, index].join("/")
+      const requests = Array.isArray(collection.requests)
+        ? collection.requests
+        : []
+
+      requests.forEach((request, requestIndex) => {
+        const identity = getRequestIdentity(request)
+        if (identity && !locations.has(identity)) {
+          locations.set(identity, { folderPath, requestIndex, request })
+        }
+      })
+
+      if (Array.isArray(collection.folders)) {
+        visit(collection.folders, [...pathPrefix, index])
+      }
+    })
+  }
+
+  visit(collections, [])
+  return locations
+}
+
+const findRequestAtCollectionLocation = (
+  collections: readonly unknown[],
+  location: { folderPath?: unknown; requestIndex?: unknown }
+): unknown => {
+  if (
+    typeof location.folderPath !== "string" ||
+    !/^\d+(\/\d+)*$/.test(location.folderPath)
+  ) {
+    return undefined
+  }
+  if (
+    typeof location.requestIndex !== "number" ||
+    !Number.isInteger(location.requestIndex) ||
+    location.requestIndex < 0
+  ) {
+    return undefined
+  }
+
+  let nodes: unknown = collections
+  let collection: unknown = undefined
+  for (const segment of location.folderPath.split("/")) {
+    if (!Array.isArray(nodes)) return undefined
+    collection = nodes[Number(segment)]
+    if (!collection || typeof collection !== "object") return undefined
+    nodes = (collection as { folders?: unknown }).folders
+  }
+
+  if (!collection || typeof collection !== "object") return undefined
+  const requests = (collection as { requests?: unknown }).requests
+  if (!Array.isArray(requests)) return undefined
+  return requests[location.requestIndex]
+}
 
 /**
  * Service that manages persistence of app state using the kernel store
@@ -662,6 +743,8 @@ export class PersistenceService extends Service {
           isApplyingExternalCollections = false
         }
       },
+      onApplied: (previous, next) =>
+        this.reconcileWorkspaceCollectionTabs(previous, next),
     })
   }
 
@@ -714,7 +797,126 @@ export class PersistenceService extends Service {
           isApplyingExternalCollections = false
         }
       },
+      onApplied: (previous, next) =>
+        this.reconcileLegacyGQLCollectionTabs(previous, next),
     })
+  }
+
+  private reconcileWorkspaceCollectionTabs(
+    previousCollections: readonly unknown[],
+    nextCollections: readonly unknown[]
+  ) {
+    const nextLocations = indexCollectionRequests(nextCollections)
+    const tabs = this.workspaceTabsService.getTabsRefTo(
+      (tab) => tab.document.type !== "test-runner"
+    )
+
+    for (const tabRef of tabs) {
+      const doc = tabRef.value.document
+      if (doc.type === "test-runner") continue
+
+      const saveContext = doc.saveContext
+      if (saveContext?.originLocation !== "user-collection") continue
+
+      const isRequestDocument =
+        doc.type === "request" || doc.type === "gql-request"
+      let nextLocation: CollectionRequestLocation | undefined
+
+      if (isRequestDocument) {
+        const identity =
+          getRequestIdentity(doc.request) ??
+          getRequestIdentity(
+            findRequestAtCollectionLocation(previousCollections, saveContext)
+          )
+        nextLocation = identity ? nextLocations.get(identity) : undefined
+      } else {
+        const previousParent = findRequestAtCollectionLocation(
+          previousCollections,
+          saveContext
+        )
+        const parentIdentity = getRequestIdentity(previousParent)
+        nextLocation = parentIdentity
+          ? nextLocations.get(parentIdentity)
+          : undefined
+      }
+
+      if (!nextLocation) {
+        // Match the removeRequest action: detach the tab so a later save
+        // cannot overwrite a different request that shifted into its slot.
+        doc.saveContext = undefined
+        doc.isDirty = true
+        doc.inheritedProperties = undefined
+        if (doc.type === "request") doc.request.responses = {}
+        continue
+      }
+
+      const nextRequestIdentity = isRequestDocument
+        ? getRequestIdentity(nextLocation.request)
+        : undefined
+      const nextSaveContext = {
+        ...saveContext,
+        folderPath: nextLocation.folderPath,
+        requestIndex: nextLocation.requestIndex,
+        ...(nextRequestIdentity ? { requestRefID: nextRequestIdentity } : {}),
+      }
+
+      if (!isEqual(doc.saveContext, nextSaveContext)) {
+        doc.saveContext = nextSaveContext
+      }
+      if (doc.inheritedProperties) {
+        doc.inheritedProperties = cascadeParentCollectionForProperties(
+          nextLocation.folderPath,
+          "rest"
+        )
+      }
+    }
+  }
+
+  private reconcileLegacyGQLCollectionTabs(
+    previousCollections: readonly unknown[],
+    nextCollections: readonly unknown[]
+  ) {
+    const nextLocations = indexCollectionRequests(nextCollections)
+    const tabs = this.gqlTabService.getTabsRefTo(() => true)
+
+    for (const tabRef of tabs) {
+      const doc = tabRef.value.document
+      const saveContext = doc.saveContext
+      if (saveContext?.originLocation !== "user-collection") continue
+
+      const identity =
+        getRequestIdentity(doc.request) ??
+        getRequestIdentity(
+          findRequestAtCollectionLocation(previousCollections, saveContext)
+        )
+      const nextLocation = identity ? nextLocations.get(identity) : undefined
+
+      if (!nextLocation) {
+        // Match the removeRequest action: detach the tab so a later save
+        // cannot overwrite a different request that shifted into its slot.
+        doc.saveContext = undefined
+        doc.isDirty = true
+        doc.inheritedProperties = undefined
+        continue
+      }
+
+      if (
+        saveContext.folderPath !== nextLocation.folderPath ||
+        saveContext.requestIndex !== nextLocation.requestIndex
+      ) {
+        doc.saveContext = {
+          originLocation: "user-collection",
+          folderPath: nextLocation.folderPath,
+          requestIndex: nextLocation.requestIndex,
+        }
+      }
+      if (doc.inheritedProperties) {
+        doc.inheritedProperties = cascadeParentCollectionForProperties(
+          nextLocation.folderPath,
+          "graphql"
+        )
+      }
+    }
   }
 
   private setupCollectionCrossTabSync<TStored, TCollection>({
@@ -723,20 +925,26 @@ export class PersistenceService extends Service {
     translate,
     getCurrent,
     apply,
+    onApplied,
   }: {
     key: string
     schema: z.ZodType<TStored>
     translate: (item: TStored) => TCollection
     getCurrent: () => TCollection[]
     apply: (collections: TCollection[]) => void
+    onApplied?: (previous: TCollection[], next: TCollection[]) => void
   }) {
     if (typeof window === "undefined") return
 
     const storageKey = `${STORE_NAMESPACE}:${key}`
 
     const applyRemoteCollections = (collections: TCollection[]) => {
-      if (isEqual(getCurrent(), collections)) return
+      const currentCollections = getCurrent()
+      if (isEqual(currentCollections, collections)) return
       apply(collections)
+      // Remote trees can reorder or delete requests; re-point open tabs before
+      // a later save uses their stale folder/index.
+      onApplied?.(currentCollections, collections)
     }
 
     window.addEventListener("storage", async (event) => {

@@ -21,6 +21,8 @@ import {
   setGraphqlCollections,
   setRESTCollections,
 } from "~/newstore/collections"
+import { GQLTabService } from "~/services/tab/graphql"
+import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import {
   PersistenceService,
   STORE_KEYS,
@@ -45,8 +47,34 @@ const makeCollections = (base: typeof REST_COLLECTIONS_MOCK, name: string) => {
   return collections
 }
 
+const makeRESTCollectionsWithRequests = () => {
+  const collections = cloneDeep(REST_COLLECTIONS_MOCK)
+  const template = collections[0].requests[0]
+  const requestA = { ...template, name: "Request A", _ref_id: "req_a" }
+  const requestB = { ...template, name: "Request B", _ref_id: "req_b" }
+  collections[0].requests = [requestA, requestB]
+  return { collections, requestA }
+}
+
+const makeGQLCollectionsWithRequests = () => {
+  const collections = cloneDeep(GQL_COLLECTIONS_MOCK)
+  const template = collections[0].requests[0]
+  const requestA = {
+    ...template,
+    name: "Request A",
+    _ref_id: "gql_req_a",
+  }
+  const requestB = {
+    ...template,
+    name: "Request B",
+    _ref_id: "gql_req_b",
+  }
+  collections[0].requests = [requestA, requestB]
+  return { collections, requestA }
+}
+
 const dispatchStorageEvent = (
-  key: string,
+  key: string | null,
   newValue: string | null,
   oldValue: string | null = null
 ) => {
@@ -62,12 +90,16 @@ const dispatchStorageEvent = (
 
 describe("collection persistence across browser tabs", () => {
   let service: PersistenceService
+  let workspaceTabs: WorkspaceTabsService
+  let gqlTabs: GQLTabService
 
   beforeAll(async () => {
     window.localStorage.clear()
     const container = new TestContainer()
     container.bind(PersistenceService)
     service = container.bind(PersistenceService)
+    workspaceTabs = container.bind(WorkspaceTabsService)
+    gqlTabs = container.bind(GQLTabService)
 
     const internal = service as unknown as {
       setupRESTCollectionsPersistence(): Promise<void>
@@ -225,5 +257,219 @@ describe("collection persistence across browser tabs", () => {
       "Orders API",
     ])
     expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it("clears collections when another tab clears storage", async () => {
+    setRESTCollections(makeCollections(REST_COLLECTIONS_MOCK, "Orders API"))
+
+    await vi.waitFor(async () => {
+      const stored = await Store.get<unknown>(
+        STORE_NAMESPACE,
+        STORE_KEYS.REST_COLLECTIONS
+      )
+      expect(
+        E.isRight(stored) && Array.isArray(stored.right) && stored.right.length
+      ).toBe(1)
+    })
+
+    window.localStorage.clear()
+    dispatchStorageEvent(null, null)
+
+    await vi.waitFor(() => {
+      expect(restCollectionStore.value.state).toEqual([])
+    })
+  })
+
+  it("updates open REST request save contexts when another tab reorders or deletes a request", async () => {
+    const { collections, requestA } = makeRESTCollectionsWithRequests()
+    setRESTCollections(collections)
+
+    await vi.waitFor(async () => {
+      const stored = await Store.get<typeof REST_COLLECTIONS_MOCK>(
+        STORE_NAMESPACE,
+        STORE_KEYS.REST_COLLECTIONS
+      )
+      expect(E.isRight(stored)).toBe(true)
+      if (E.isRight(stored)) {
+        expect(stored.right?.[0].requests.map((req) => req.name)).toEqual([
+          "Request A",
+          "Request B",
+        ])
+      }
+    })
+
+    const tab = workspaceTabs.createNewTab(
+      {
+        type: "request",
+        request: cloneDeep(requestA),
+        isDirty: false,
+        saveContext: {
+          originLocation: "user-collection",
+          folderPath: "0",
+          requestIndex: 0,
+          requestRefID: "req_a",
+        },
+      },
+      false
+    )
+
+    const exampleTab = workspaceTabs.createNewTab(
+      {
+        type: "example-response",
+        response: {} as never,
+        isDirty: false,
+        saveContext: {
+          originLocation: "user-collection",
+          folderPath: "0",
+          requestIndex: 0,
+          exampleID: "0",
+        },
+      },
+      false
+    )
+
+    const storageKey = `${STORE_NAMESPACE}:${STORE_KEYS.REST_COLLECTIONS}`
+    try {
+      const reordered = cloneDeep(collections)
+      reordered[0].requests = [
+        reordered[0].requests[1],
+        reordered[0].requests[0],
+      ]
+      expect(
+        E.isRight(
+          await Store.set(
+            STORE_NAMESPACE,
+            STORE_KEYS.REST_COLLECTIONS,
+            reordered
+          )
+        )
+      ).toBe(true)
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(
+          restCollectionStore.value.state[0].requests.map((req) => req.name)
+        ).toEqual(["Request B", "Request A"])
+      })
+
+      const doc = workspaceTabs.getTabRef(tab.id).value.document
+      expect(doc.type).toBe("request")
+      if (doc.type === "request") {
+        expect(doc.saveContext).toMatchObject({
+          originLocation: "user-collection",
+          folderPath: "0",
+          requestIndex: 1,
+          requestRefID: "req_a",
+        })
+        expect(doc.request.name).toBe("Request A")
+      }
+
+      const exampleDoc = workspaceTabs.getTabRef(exampleTab.id).value.document
+      expect(exampleDoc.saveContext).toMatchObject({
+        originLocation: "user-collection",
+        folderPath: "0",
+        requestIndex: 1,
+        exampleID: "0",
+      })
+
+      const deleted = cloneDeep(reordered)
+      deleted[0].requests = [deleted[0].requests[0]]
+      expect(
+        E.isRight(
+          await Store.set(STORE_NAMESPACE, STORE_KEYS.REST_COLLECTIONS, deleted)
+        )
+      ).toBe(true)
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(
+          restCollectionStore.value.state[0].requests.map((req) => req.name)
+        ).toEqual(["Request B"])
+      })
+
+      const deletedDoc = workspaceTabs.getTabRef(tab.id).value.document
+      if (deletedDoc.type === "request") {
+        expect(deletedDoc.saveContext).toBeUndefined()
+        expect(deletedDoc.isDirty).toBe(true)
+      }
+      expect(
+        workspaceTabs.getTabRef(exampleTab.id).value.document.saveContext
+      ).toBeUndefined()
+    } finally {
+      workspaceTabs.closeTab(tab.id)
+      workspaceTabs.closeTab(exampleTab.id)
+    }
+  })
+
+  it("updates legacy GQL tab save contexts when another tab reorders or deletes a request", async () => {
+    const { collections, requestA } = makeGQLCollectionsWithRequests()
+    setGraphqlCollections(collections)
+
+    await vi.waitFor(async () => {
+      const stored = await Store.get<typeof GQL_COLLECTIONS_MOCK>(
+        STORE_NAMESPACE,
+        STORE_KEYS.GQL_COLLECTIONS
+      )
+      expect(E.isRight(stored)).toBe(true)
+      if (E.isRight(stored)) {
+        expect(stored.right?.[0].requests.map((req) => req.name)).toEqual([
+          "Request A",
+          "Request B",
+        ])
+      }
+    })
+
+    const tab = gqlTabs.createNewTab(
+      {
+        request: cloneDeep(requestA),
+        isDirty: false,
+        saveContext: {
+          originLocation: "user-collection",
+          folderPath: "0",
+          requestIndex: 0,
+        },
+      },
+      false
+    )
+
+    const storageKey = `${STORE_NAMESPACE}:${STORE_KEYS.GQL_COLLECTIONS}`
+    try {
+      const reordered = cloneDeep(collections)
+      reordered[0].requests = [
+        reordered[0].requests[1],
+        reordered[0].requests[0],
+      ]
+      await Store.set(STORE_NAMESPACE, STORE_KEYS.GQL_COLLECTIONS, reordered)
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(
+          graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
+        ).toEqual(["Request B", "Request A"])
+      })
+
+      const doc = gqlTabs.getTabRef(tab.id).value.document
+      expect(doc.saveContext).toMatchObject({
+        originLocation: "user-collection",
+        folderPath: "0",
+        requestIndex: 1,
+      })
+
+      const deleted = cloneDeep(reordered)
+      deleted[0].requests = [deleted[0].requests[0]]
+      await Store.set(STORE_NAMESPACE, STORE_KEYS.GQL_COLLECTIONS, deleted)
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(
+          graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
+        ).toEqual(["Request B"])
+      })
+
+      expect(doc.saveContext).toBeUndefined()
+      expect(doc.isDirty).toBe(true)
+    } finally {
+      gqlTabs.closeTab(tab.id)
+    }
   })
 })

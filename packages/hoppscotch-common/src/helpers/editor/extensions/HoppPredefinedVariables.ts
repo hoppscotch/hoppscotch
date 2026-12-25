@@ -17,6 +17,10 @@ import {
 
 const HOPP_PREDEFINED_VARIABLES_REGEX = /(<<\$[a-zA-Z0-9-_]+>>)/g
 
+// For `.test()` checks: a global regex keeps `lastIndex` between calls, so every
+// other hover would miss.
+const HOPP_PREDEFINED_VARIABLES_TEST_REGEX = /(<<\$[a-zA-Z0-9-_]+>>)/
+
 const HOPP_PREDEFINED_VARIABLE_HIGHLIGHT =
   "cursor-help transition rounded px-1 focus:outline-none mx-0.5 predefined-variable-highlight"
 const HOPP_PREDEFINED_VARIABLE_HIGHLIGHT_VALID = "predefined-variable-valid"
@@ -65,7 +69,7 @@ const cursorTooltipField = () =>
       if (
         (start === pos && side < 0) ||
         (end === pos && side > 0) ||
-        !HOPP_PREDEFINED_VARIABLES_REGEX.test(
+        !HOPP_PREDEFINED_VARIABLES_TEST_REGEX.test(
           text.slice(start - from - 3, end - from + 2)
         )
       ) {

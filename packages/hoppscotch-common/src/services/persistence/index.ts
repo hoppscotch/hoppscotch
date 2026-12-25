@@ -440,6 +440,7 @@ export class PersistenceService extends Service {
 
   private readonly workspaceTabsService = this.bind(WorkspaceTabsService)
   private readonly gqlTabService = this.bind(GQLTabService)
+  private readonly reconciledRequestIdentities = new WeakMap<object, string>()
   private readonly secretEnvironmentService = this.bind(
     SecretEnvironmentService
   )
@@ -926,11 +927,15 @@ export class PersistenceService extends Service {
         previousCollections,
         saveContext
       )
+      const rememberedIdentity = this.reconciledRequestIdentities.get(doc)
       let nextLocation: CollectionRequestLocation | undefined
 
       if (isRequestDocument) {
         const identity =
-          getRequestIdentity(doc.request) ?? getRequestIdentity(previousRequest)
+          rememberedIdentity ??
+          saveContext.requestRefID ??
+          getRequestIdentity(doc.request) ??
+          getRequestIdentity(previousRequest)
         nextLocation = identity
           ? resolveRequestLocation({
               previousIndex,
@@ -941,7 +946,8 @@ export class PersistenceService extends Service {
             })
           : undefined
       } else {
-        const parentIdentity = getRequestIdentity(previousRequest)
+        const parentIdentity =
+          rememberedIdentity ?? getRequestIdentity(previousRequest)
         nextLocation = parentIdentity
           ? resolveRequestLocation({
               previousIndex,
@@ -956,6 +962,7 @@ export class PersistenceService extends Service {
       if (!nextLocation) {
         // Match the removeRequest action: detach the tab so a later save
         // cannot overwrite a different request that shifted into its slot.
+        this.reconciledRequestIdentities.delete(doc)
         doc.saveContext = undefined
         doc.isDirty = true
         doc.inheritedProperties = undefined
@@ -968,14 +975,17 @@ export class PersistenceService extends Service {
       const nextRequestIdentity = isRequestDocument
         ? getRequestIdentity(nextLocation.request)
         : undefined
-      if (
-        isRequestDocument &&
-        nextRequestIdentity &&
-        getRequestIdentity(doc.request) !== nextRequestIdentity
-      ) {
-        // Keep the document identity aligned with the save target so future
-        // remote edits still resolve to this request.
-        doc.request._ref_id = nextRequestIdentity
+      if (isRequestDocument) {
+        if (
+          nextRequestIdentity &&
+          getRequestIdentity(doc.request) !== nextRequestIdentity
+        ) {
+          // Remember the new identity without mutating doc.request, which
+          // would trigger deep watchers and mark a clean tab as dirty.
+          this.reconciledRequestIdentities.set(doc, nextRequestIdentity)
+        } else {
+          this.reconciledRequestIdentities.delete(doc)
+        }
       }
       const nextSaveContext = {
         ...saveContext,
@@ -1013,8 +1023,11 @@ export class PersistenceService extends Service {
         previousCollections,
         saveContext
       )
+      const rememberedIdentity = this.reconciledRequestIdentities.get(doc)
       const identity =
-        getRequestIdentity(doc.request) ?? getRequestIdentity(previousRequest)
+        rememberedIdentity ??
+        getRequestIdentity(doc.request) ??
+        getRequestIdentity(previousRequest)
       const nextLocation = identity
         ? resolveRequestLocation({
             previousIndex,
@@ -1025,24 +1038,26 @@ export class PersistenceService extends Service {
           })
         : undefined
 
-      const nextRequestIdentity = nextLocation
-        ? getRequestIdentity(nextLocation.request)
-        : undefined
-      if (
-        nextLocation &&
-        nextRequestIdentity &&
-        getRequestIdentity(doc.request) !== nextRequestIdentity
-      ) {
-        doc.request._ref_id = nextRequestIdentity
-      }
-
       if (!nextLocation) {
         // Match the removeRequest action: detach the tab so a later save
         // cannot overwrite a different request that shifted into its slot.
+        this.reconciledRequestIdentities.delete(doc)
         doc.saveContext = undefined
         doc.isDirty = true
         doc.inheritedProperties = undefined
         continue
+      }
+
+      const nextRequestIdentity = getRequestIdentity(nextLocation.request)
+      if (
+        nextRequestIdentity &&
+        getRequestIdentity(doc.request) !== nextRequestIdentity
+      ) {
+        // Remember the new identity without mutating doc.request, which
+        // would trigger deep watchers and mark a clean tab as dirty.
+        this.reconciledRequestIdentities.set(doc, nextRequestIdentity)
+      } else {
+        this.reconciledRequestIdentities.delete(doc)
       }
 
       if (

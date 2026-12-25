@@ -607,7 +607,10 @@ describe("collection persistence across browser tabs", () => {
         restCollectionStore.value.state[0].requests[1]._ref_id
       expect(regeneratedId).toBe("req_regenerated")
       expect(doc.saveContext?.requestRefID).toBe(regeneratedId)
-      expect(doc.request._ref_id).toBe("req_regenerated")
+      // Reconciled identity is remembered without mutating the open request,
+      // so deep request watchers do not mark this clean tab dirty.
+      expect(doc.request._ref_id).toBe("req_a")
+      expect(doc.isDirty).toBe(false)
 
       const renamed = cloneDeep(legacy)
       renamed[0].requests[1].name = "Request A Renamed"
@@ -625,6 +628,8 @@ describe("collection persistence across browser tabs", () => {
         requestIndex: 1,
         requestRefID: "req_regenerated",
       })
+      expect(doc.request._ref_id).toBe("req_a")
+      expect(doc.isDirty).toBe(false)
     } finally {
       workspaceTabs.closeTab(tab.id)
     }
@@ -785,7 +790,8 @@ describe("collection persistence across browser tabs", () => {
         ).toEqual(["Request B", "Request A"])
       })
       const doc = gqlTabs.getTabRef(tab.id).value.document
-      expect(doc.request._ref_id).toBe("gql_req_regenerated")
+      expect(doc.request._ref_id).toBe("gql_req_a")
+      expect(doc.isDirty).toBe(false)
       expect(doc.saveContext).toMatchObject({
         originLocation: "user-collection",
         folderPath: "0",
@@ -807,6 +813,8 @@ describe("collection persistence across browser tabs", () => {
         folderPath: "0",
         requestIndex: 1,
       })
+      expect(doc.request._ref_id).toBe("gql_req_a")
+      expect(doc.isDirty).toBe(false)
     } finally {
       gqlTabs.closeTab(tab.id)
     }

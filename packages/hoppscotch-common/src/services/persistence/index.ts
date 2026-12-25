@@ -5,7 +5,7 @@ import { z } from "zod"
 
 import { Service } from "dioc"
 import { StorageLike, watchDebounced } from "@vueuse/core"
-import { assign, clone, isEmpty, cloneDeep } from "lodash-es"
+import { assign, clone, isEmpty, cloneDeep, isEqual } from "lodash-es"
 
 import {
   GlobalEnvironmentVariable,
@@ -26,6 +26,7 @@ import {
 import { useToast } from "~/composables/toast"
 
 import {
+  cascadeParentCollectionForProperties,
   graphqlCollectionStore,
   restCollectionStore,
   setGraphqlCollections,
@@ -247,6 +248,187 @@ const migrations: Migration[] = [
   },
 ]
 
+type CollectionRequestLocation = {
+  folderPath: string
+  requestIndex: number
+  request: unknown
+}
+
+const getRequestIdentity = (request: unknown): string | undefined => {
+  if (!request || typeof request !== "object") return undefined
+  const candidate = request as { _ref_id?: unknown; id?: unknown }
+  if (typeof candidate._ref_id === "string" && candidate._ref_id.length > 0) {
+    return candidate._ref_id
+  }
+  if (typeof candidate.id === "string" && candidate.id.length > 0) {
+    return candidate.id
+  }
+  return undefined
+}
+
+type CollectionRequestIndex = {
+  byIdentity: Map<string, CollectionRequestLocation[]>
+  all: CollectionRequestLocation[]
+}
+
+const indexCollectionRequests = (
+  collections: readonly unknown[]
+): CollectionRequestIndex => {
+  const byIdentity = new Map<string, CollectionRequestLocation[]>()
+  const all: CollectionRequestLocation[] = []
+
+  const visit = (nodes: readonly unknown[], pathPrefix: number[]) => {
+    nodes.forEach((node, index) => {
+      if (!node || typeof node !== "object") return
+      const collection = node as { requests?: unknown; folders?: unknown }
+      const folderPath = [...pathPrefix, index].join("/")
+      const requests = Array.isArray(collection.requests)
+        ? collection.requests
+        : []
+
+      requests.forEach((request, requestIndex) => {
+        const location = { folderPath, requestIndex, request }
+        all.push(location)
+        const identity = getRequestIdentity(request)
+        if (!identity) return
+        const existing = byIdentity.get(identity)
+        if (existing) existing.push(location)
+        else byIdentity.set(identity, [location])
+      })
+
+      if (Array.isArray(collection.folders)) {
+        visit(collection.folders, [...pathPrefix, index])
+      }
+    })
+  }
+
+  visit(collections, [])
+  return { byIdentity, all }
+}
+
+const stripRequestIdentity = (request: unknown) => {
+  if (!request || typeof request !== "object") return request
+  const {
+    _ref_id: _refId,
+    id: _id,
+    ...rest
+  } = request as Record<string, unknown>
+  return rest
+}
+
+const resolveRequestLocation = ({
+  previousIndex,
+  nextIndex,
+  identity,
+  previousLocation,
+  previousRequest,
+}: {
+  previousIndex: CollectionRequestIndex
+  nextIndex: CollectionRequestIndex
+  identity: string
+  previousLocation: { folderPath: string; requestIndex?: number }
+  previousRequest: unknown
+}): CollectionRequestLocation | undefined => {
+  const candidates = nextIndex.byIdentity.get(identity) ?? []
+  if (candidates.length === 0) {
+    // Legacy collections may be reparsed without persisted request IDs, which
+    // generates fresh IDs on every tab. Fall back to the request content across
+    // all stored requests so an unchanged request keeps its save target.
+    if (!previousRequest) return undefined
+    const previousContent = stripRequestIdentity(previousRequest)
+    const contentMatches = nextIndex.all.filter((candidate) => {
+      const candidateIdentity = getRequestIdentity(candidate.request)
+      // A candidate that already had an identity in the previous tree was a
+      // different request (for example a copy in a duplicated collection),
+      // not a reparsed version of the request this tab was editing.
+      if (
+        candidateIdentity &&
+        previousIndex.byIdentity.has(candidateIdentity)
+      ) {
+        return false
+      }
+      return isEqual(stripRequestIdentity(candidate.request), previousContent)
+    })
+    if (contentMatches.length === 1) return contentMatches[0]
+    return contentMatches.find(
+      (candidate) =>
+        candidate.folderPath === previousLocation.folderPath &&
+        candidate.requestIndex === previousLocation.requestIndex
+    )
+  }
+
+  const oldOccurrences = previousIndex.byIdentity.get(identity) ?? []
+  if (candidates.length === 1) {
+    const [sole] = candidates
+    if (oldOccurrences.length <= 1) return sole
+    return previousRequest &&
+      isEqual(
+        stripRequestIdentity(previousRequest),
+        stripRequestIdentity(sole.request)
+      )
+      ? sole
+      : undefined
+  }
+
+  const previousContent = previousRequest
+    ? stripRequestIdentity(previousRequest)
+    : undefined
+  const contentMatches = previousContent
+    ? candidates.filter((candidate) =>
+        isEqual(stripRequestIdentity(candidate.request), previousContent)
+      )
+    : []
+
+  if (contentMatches.length === 1) return contentMatches[0]
+
+  const sameLocation = candidates.find(
+    (candidate) =>
+      candidate.folderPath === previousLocation.folderPath &&
+      candidate.requestIndex === previousLocation.requestIndex
+  )
+  if (
+    sameLocation &&
+    (contentMatches.length === 0 || contentMatches.includes(sameLocation))
+  ) {
+    return sameLocation
+  }
+
+  return undefined
+}
+
+const findRequestAtCollectionLocation = (
+  collections: readonly unknown[],
+  location: { folderPath?: unknown; requestIndex?: unknown }
+): unknown => {
+  if (
+    typeof location.folderPath !== "string" ||
+    !/^\d+(\/\d+)*$/.test(location.folderPath)
+  ) {
+    return undefined
+  }
+  if (
+    typeof location.requestIndex !== "number" ||
+    !Number.isInteger(location.requestIndex) ||
+    location.requestIndex < 0
+  ) {
+    return undefined
+  }
+
+  let nodes: unknown = collections
+  let collection: unknown = undefined
+  for (const segment of location.folderPath.split("/")) {
+    if (!Array.isArray(nodes)) return undefined
+    collection = nodes[Number(segment)]
+    if (!collection || typeof collection !== "object") return undefined
+    nodes = (collection as { folders?: unknown }).folders
+  }
+
+  if (!collection || typeof collection !== "object") return undefined
+  const requests = (collection as { requests?: unknown }).requests
+  if (!Array.isArray(requests)) return undefined
+  return requests[location.requestIndex]
+}
+
 /**
  * Service that manages persistence of app state using the kernel store
  */
@@ -258,6 +440,7 @@ export class PersistenceService extends Service {
 
   private readonly workspaceTabsService = this.bind(WorkspaceTabsService)
   private readonly gqlTabService = this.bind(GQLTabService)
+  private readonly reconciledRequestIdentities = new WeakMap<object, string>()
   private readonly secretEnvironmentService = this.bind(
     SecretEnvironmentService
   )
@@ -642,8 +825,28 @@ export class PersistenceService extends Service {
       )
     }
 
+    let isApplyingExternalCollections = false
+
     restCollectionStore.subject$.subscribe(async ({ state }) => {
+      if (isApplyingExternalCollections) return
       await Store.set(STORE_NAMESPACE, STORE_KEYS.REST_COLLECTIONS, state)
+    })
+
+    this.setupCollectionCrossTabSync({
+      key: STORE_KEYS.REST_COLLECTIONS,
+      schema: REST_COLLECTION_SCHEMA,
+      translate: translateToNewCollection,
+      getCurrent: () => restCollectionStore.value.state,
+      apply: (collections) => {
+        isApplyingExternalCollections = true
+        try {
+          setRESTCollections(collections)
+        } finally {
+          isApplyingExternalCollections = false
+        }
+      },
+      onApplied: (previous, next) =>
+        this.reconcileWorkspaceCollectionTabs(previous, next),
     })
   }
 
@@ -676,8 +879,257 @@ export class PersistenceService extends Service {
       console.error(`Failed parsing persisted GQL_COLLECTIONS:`, gqlLoadResult)
     }
 
+    let isApplyingExternalCollections = false
+
     graphqlCollectionStore.subject$.subscribe(async ({ state }) => {
+      if (isApplyingExternalCollections) return
       await Store.set(STORE_NAMESPACE, STORE_KEYS.GQL_COLLECTIONS, state)
+    })
+
+    this.setupCollectionCrossTabSync({
+      key: STORE_KEYS.GQL_COLLECTIONS,
+      schema: GQL_COLLECTION_SCHEMA,
+      translate: translateToNewCollection,
+      getCurrent: () => graphqlCollectionStore.value.state,
+      apply: (collections) => {
+        isApplyingExternalCollections = true
+        try {
+          setGraphqlCollections(collections)
+        } finally {
+          isApplyingExternalCollections = false
+        }
+      },
+      onApplied: (previous, next) =>
+        this.reconcileLegacyGQLCollectionTabs(previous, next),
+    })
+  }
+
+  private reconcileWorkspaceCollectionTabs(
+    previousCollections: readonly unknown[],
+    nextCollections: readonly unknown[]
+  ) {
+    const previousIndex = indexCollectionRequests(previousCollections)
+    const nextIndex = indexCollectionRequests(nextCollections)
+    const tabs = this.workspaceTabsService.getTabsRefTo(
+      (tab) => tab.document.type !== "test-runner"
+    )
+
+    for (const tabRef of tabs) {
+      const doc = tabRef.value.document
+      if (doc.type === "test-runner") continue
+
+      const saveContext = doc.saveContext
+      if (saveContext?.originLocation !== "user-collection") continue
+
+      const isRequestDocument =
+        doc.type === "request" || doc.type === "gql-request"
+      const previousRequest = findRequestAtCollectionLocation(
+        previousCollections,
+        saveContext
+      )
+      const rememberedIdentity = this.reconciledRequestIdentities.get(doc)
+      let nextLocation: CollectionRequestLocation | undefined
+
+      if (isRequestDocument) {
+        const identity =
+          rememberedIdentity ||
+          saveContext.requestRefID ||
+          getRequestIdentity(doc.request) ||
+          getRequestIdentity(previousRequest)
+        nextLocation = identity
+          ? resolveRequestLocation({
+              previousIndex,
+              nextIndex,
+              identity,
+              previousLocation: saveContext,
+              previousRequest,
+            })
+          : undefined
+      } else {
+        const parentIdentity =
+          rememberedIdentity ?? getRequestIdentity(previousRequest)
+        nextLocation = parentIdentity
+          ? resolveRequestLocation({
+              previousIndex,
+              nextIndex,
+              identity: parentIdentity,
+              previousLocation: saveContext,
+              previousRequest,
+            })
+          : undefined
+      }
+
+      if (!nextLocation) {
+        // Match the removeRequest action: detach the tab so a later save
+        // cannot overwrite a different request that shifted into its slot.
+        this.reconciledRequestIdentities.delete(doc)
+        doc.saveContext = undefined
+        doc.isDirty = true
+        doc.inheritedProperties = undefined
+        if (doc.type === "request" || doc.type === "gql-request") {
+          doc.request.responses = {}
+        }
+        continue
+      }
+
+      const nextRequestIdentity = isRequestDocument
+        ? getRequestIdentity(nextLocation.request)
+        : undefined
+      if (isRequestDocument) {
+        if (
+          nextRequestIdentity &&
+          getRequestIdentity(doc.request) !== nextRequestIdentity
+        ) {
+          // Remember the new identity without mutating doc.request, which
+          // would trigger deep watchers and mark a clean tab as dirty.
+          this.reconciledRequestIdentities.set(doc, nextRequestIdentity)
+        } else {
+          this.reconciledRequestIdentities.delete(doc)
+        }
+      }
+      const nextSaveContext = {
+        ...saveContext,
+        folderPath: nextLocation.folderPath,
+        requestIndex: nextLocation.requestIndex,
+        ...(nextRequestIdentity ? { requestRefID: nextRequestIdentity } : {}),
+      }
+
+      if (!isEqual(doc.saveContext, nextSaveContext)) {
+        doc.saveContext = nextSaveContext
+      }
+      if (doc.inheritedProperties) {
+        doc.inheritedProperties = cascadeParentCollectionForProperties(
+          nextLocation.folderPath,
+          "rest"
+        )
+      }
+    }
+  }
+
+  private reconcileLegacyGQLCollectionTabs(
+    previousCollections: readonly unknown[],
+    nextCollections: readonly unknown[]
+  ) {
+    const previousIndex = indexCollectionRequests(previousCollections)
+    const nextIndex = indexCollectionRequests(nextCollections)
+    const tabs = this.gqlTabService.getTabsRefTo(() => true)
+
+    for (const tabRef of tabs) {
+      const doc = tabRef.value.document
+      const saveContext = doc.saveContext
+      if (saveContext?.originLocation !== "user-collection") continue
+
+      const previousRequest = findRequestAtCollectionLocation(
+        previousCollections,
+        saveContext
+      )
+      const rememberedIdentity = this.reconciledRequestIdentities.get(doc)
+      const identity =
+        rememberedIdentity ||
+        saveContext.requestRefID ||
+        getRequestIdentity(doc.request) ||
+        getRequestIdentity(previousRequest)
+      const nextLocation = identity
+        ? resolveRequestLocation({
+            previousIndex,
+            nextIndex,
+            identity,
+            previousLocation: saveContext,
+            previousRequest,
+          })
+        : undefined
+
+      if (!nextLocation) {
+        // Match the removeRequest action: detach the tab so a later save
+        // cannot overwrite a different request that shifted into its slot.
+        this.reconciledRequestIdentities.delete(doc)
+        doc.saveContext = undefined
+        doc.isDirty = true
+        doc.inheritedProperties = undefined
+        continue
+      }
+
+      const nextRequestIdentity = getRequestIdentity(nextLocation.request)
+      if (
+        nextRequestIdentity &&
+        getRequestIdentity(doc.request) !== nextRequestIdentity
+      ) {
+        // Remember the new identity without mutating doc.request, which
+        // would trigger deep watchers and mark a clean tab as dirty.
+        this.reconciledRequestIdentities.set(doc, nextRequestIdentity)
+      } else {
+        this.reconciledRequestIdentities.delete(doc)
+      }
+
+      const nextSaveContext = {
+        originLocation: "user-collection" as const,
+        folderPath: nextLocation.folderPath,
+        requestIndex: nextLocation.requestIndex,
+        ...(nextRequestIdentity ? { requestRefID: nextRequestIdentity } : {}),
+      }
+      if (!isEqual(doc.saveContext, nextSaveContext)) {
+        doc.saveContext = nextSaveContext
+      }
+      if (doc.inheritedProperties) {
+        doc.inheritedProperties = cascadeParentCollectionForProperties(
+          nextLocation.folderPath,
+          "graphql"
+        )
+      }
+    }
+  }
+
+  private setupCollectionCrossTabSync<TStored, TCollection>({
+    key,
+    schema,
+    translate,
+    getCurrent,
+    apply,
+    onApplied,
+  }: {
+    key: string
+    schema: z.ZodType<TStored>
+    translate: (item: TStored) => TCollection
+    getCurrent: () => TCollection[]
+    apply: (collections: TCollection[]) => void
+    onApplied?: (previous: TCollection[], next: TCollection[]) => void
+  }) {
+    if (typeof window === "undefined") return
+
+    const storageKey = `${STORE_NAMESPACE}:${key}`
+
+    const applyRemoteCollections = (collections: TCollection[]) => {
+      const currentCollections = getCurrent()
+      if (isEqual(currentCollections, collections)) return
+      apply(collections)
+      // Remote trees can reorder or delete requests; re-point open tabs before
+      // a later save uses their stale folder/index.
+      onApplied?.(currentCollections, collections)
+    }
+
+    window.addEventListener("storage", async (event) => {
+      if (event.storageArea && event.storageArea !== window.localStorage) {
+        return
+      }
+      if (event.key !== null && event.key !== storageKey) return
+
+      if (event.key === null || event.newValue === null) {
+        applyRemoteCollections([])
+        return
+      }
+
+      const loaded = await Store.get<unknown>(STORE_NAMESPACE, key)
+      if (E.isLeft(loaded)) return
+
+      const parsed = z.array(schema).safeParse(loaded.right ?? [])
+      if (!parsed.success) {
+        console.error(
+          `Ignoring invalid ${storageKey} update from another tab: ${parsed.error.message}`
+        )
+        return
+      }
+
+      applyRemoteCollections(parsed.data.map(translate))
     })
   }
 

@@ -86,6 +86,25 @@ export function navigateToFolderWithIndexPath(
   return target !== undefined ? target : null
 }
 
+const withStoredRequestIdentity = <T>(stored: T, updated: T): T => {
+  const storedRecord = stored as Record<string, unknown>
+  const storedRefId =
+    typeof storedRecord._ref_id === "string" && storedRecord._ref_id.length > 0
+      ? storedRecord._ref_id
+      : undefined
+  const storedId =
+    typeof storedRecord.id === "string" && storedRecord.id.length > 0
+      ? storedRecord.id
+      : undefined
+
+  if (!storedRefId && !storedId) return updated
+
+  const nextRequest = { ...(updated as Record<string, unknown>) }
+  if (storedRefId) nextRequest._ref_id = storedRefId
+  if (storedId) nextRequest.id = storedId
+  return nextRequest as T
+}
+
 const getCurrentValue = (
   env: HoppCollectionVariable,
   varIndex: number,
@@ -801,7 +820,7 @@ const restCollectionDispatchers = defineDispatchers({
     }
 
     targetLocation.requests = targetLocation.requests.map((req, index) =>
-      index !== requestIndex ? req : requestNew
+      index !== requestIndex ? req : withStoredRequestIdentity(req, requestNew)
     )
 
     return {
@@ -1520,7 +1539,7 @@ const gqlCollectionDispatchers = defineDispatchers({
     }
 
     targetLocation.requests = targetLocation.requests.map((req, index) =>
-      index !== requestIndex ? req : requestNew
+      index !== requestIndex ? req : withStoredRequestIdentity(req, requestNew)
     )
 
     return {

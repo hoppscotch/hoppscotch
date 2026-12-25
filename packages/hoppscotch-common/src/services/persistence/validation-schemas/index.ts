@@ -311,6 +311,7 @@ const HoppGQLSaveContextSchema = z.nullable(
         originLocation: z.literal("user-collection"),
         folderPath: z.string(),
         requestIndex: z.number(),
+        requestRefID: z.optional(z.string()),
       })
       .strict(),
     z

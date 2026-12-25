@@ -145,6 +145,7 @@ import {
   cascadeParentCollectionForProperties,
   editGraphqlRequest,
   editRESTRequest,
+  graphqlCollectionStore,
   navigateToFolderWithIndexPath,
   restCollectionStore,
   saveGraphqlRequestAs,
@@ -318,6 +319,23 @@ const onSelect = (pickedVal: Picked | null) => {
   picked.value = pickedVal
 }
 
+const applyTargetRequestIdentity = (
+  request: HoppRESTRequest | HoppGQLRequest,
+  targetRequest: HoppRESTRequest | HoppGQLRequest | undefined
+) => {
+  if (targetRequest && "_ref_id" in targetRequest && targetRequest._ref_id) {
+    request._ref_id = targetRequest._ref_id
+  } else {
+    delete request._ref_id
+  }
+
+  if (targetRequest?.id) {
+    request.id = targetRequest.id
+  } else {
+    delete request.id
+  }
+}
+
 const saveRequestAs = async () => {
   const isValidToken = await handleTokenValidation()
   if (!isValidToken) return
@@ -476,17 +494,7 @@ const saveRequestAs = async () => {
 
     // Delete rather than assign undefined — an explicit undefined key survives
     // into the store and not every sync backend tolerates it
-    if (targetRequest && "_ref_id" in targetRequest && targetRequest._ref_id) {
-      requestUpdated._ref_id = targetRequest._ref_id
-    } else {
-      delete requestUpdated._ref_id
-    }
-
-    if (targetRequest?.id) {
-      requestUpdated.id = targetRequest.id
-    } else {
-      delete requestUpdated.id
-    }
+    applyTargetRequestIdentity(requestUpdated, targetRequest)
 
     editRESTRequest(
       picked.value.folderPath,
@@ -589,13 +597,25 @@ const saveRequestAs = async () => {
       )
     )()
   } else if (picked.value.pickedType === "gql-my-request") {
-    // TODO: Check for GQL request ?
+    const targetRequest = navigateToFolderWithIndexPath(
+      graphqlCollectionStore.value.state,
+      picked.value.folderPath.split("/").map((x) => parseInt(x))
+    )?.requests[picked.value.requestIndex]
+
+    // Overwrite keeps the target's identity so the tab stays bound to the
+    // request it replaced rather than the source it was copied from.
+    applyTargetRequestIdentity(
+      requestUpdated,
+      targetRequest as HoppGQLRequest | undefined
+    )
+
     editGraphqlRequest(
       picked.value.folderPath,
       picked.value.requestIndex,
       requestUpdated as HoppGQLRequest
     )
 
+    const requestRefID = requestUpdated._ref_id ?? requestUpdated.id
     GQLTabs.currentActiveTab.value.document = {
       request: requestUpdated as HoppGQLRequest,
       isDirty: false,
@@ -603,6 +623,7 @@ const saveRequestAs = async () => {
         originLocation: "user-collection",
         folderPath: picked.value.folderPath,
         requestIndex: picked.value.requestIndex,
+        ...(requestRefID ? { requestRefID } : {}),
       },
     }
 
@@ -624,6 +645,7 @@ const saveRequestAs = async () => {
       requestUpdated as HoppGQLRequest
     )
 
+    const requestRefID = requestUpdated._ref_id ?? requestUpdated.id
     GQLTabs.currentActiveTab.value.document = {
       request: requestUpdated as HoppGQLRequest,
       isDirty: false,
@@ -631,6 +653,7 @@ const saveRequestAs = async () => {
         originLocation: "user-collection",
         folderPath: picked.value.folderPath,
         requestIndex: insertionIndex,
+        ...(requestRefID ? { requestRefID } : {}),
       },
     }
 
@@ -652,6 +675,7 @@ const saveRequestAs = async () => {
       requestUpdated as HoppGQLRequest
     )
 
+    const requestRefID = requestUpdated._ref_id ?? requestUpdated.id
     GQLTabs.currentActiveTab.value.document = {
       request: requestUpdated as HoppGQLRequest,
       isDirty: false,
@@ -659,6 +683,7 @@ const saveRequestAs = async () => {
         originLocation: "user-collection",
         folderPath: `${picked.value.collectionIndex}`,
         requestIndex: insertionIndex,
+        ...(requestRefID ? { requestRefID } : {}),
       },
     }
 

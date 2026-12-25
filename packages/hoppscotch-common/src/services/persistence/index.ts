@@ -5,7 +5,7 @@ import { z } from "zod"
 
 import { Service } from "dioc"
 import { StorageLike, watchDebounced } from "@vueuse/core"
-import { assign, clone, isEmpty, cloneDeep } from "lodash-es"
+import { assign, clone, isEmpty, cloneDeep, isEqual } from "lodash-es"
 
 import {
   GlobalEnvironmentVariable,
@@ -642,8 +642,26 @@ export class PersistenceService extends Service {
       )
     }
 
+    let isApplyingExternalCollections = false
+
     restCollectionStore.subject$.subscribe(async ({ state }) => {
+      if (isApplyingExternalCollections) return
       await Store.set(STORE_NAMESPACE, STORE_KEYS.REST_COLLECTIONS, state)
+    })
+
+    this.setupCollectionCrossTabSync({
+      key: STORE_KEYS.REST_COLLECTIONS,
+      schema: REST_COLLECTION_SCHEMA,
+      translate: translateToNewCollection,
+      getCurrent: () => restCollectionStore.value.state,
+      apply: (collections) => {
+        isApplyingExternalCollections = true
+        try {
+          setRESTCollections(collections)
+        } finally {
+          isApplyingExternalCollections = false
+        }
+      },
     })
   }
 
@@ -676,8 +694,74 @@ export class PersistenceService extends Service {
       console.error(`Failed parsing persisted GQL_COLLECTIONS:`, gqlLoadResult)
     }
 
+    let isApplyingExternalCollections = false
+
     graphqlCollectionStore.subject$.subscribe(async ({ state }) => {
+      if (isApplyingExternalCollections) return
       await Store.set(STORE_NAMESPACE, STORE_KEYS.GQL_COLLECTIONS, state)
+    })
+
+    this.setupCollectionCrossTabSync({
+      key: STORE_KEYS.GQL_COLLECTIONS,
+      schema: GQL_COLLECTION_SCHEMA,
+      translate: translateToNewCollection,
+      getCurrent: () => graphqlCollectionStore.value.state,
+      apply: (collections) => {
+        isApplyingExternalCollections = true
+        try {
+          setGraphqlCollections(collections)
+        } finally {
+          isApplyingExternalCollections = false
+        }
+      },
+    })
+  }
+
+  private setupCollectionCrossTabSync<TStored, TCollection>({
+    key,
+    schema,
+    translate,
+    getCurrent,
+    apply,
+  }: {
+    key: string
+    schema: z.ZodType<TStored>
+    translate: (item: TStored) => TCollection
+    getCurrent: () => TCollection[]
+    apply: (collections: TCollection[]) => void
+  }) {
+    if (typeof window === "undefined") return
+
+    const storageKey = `${STORE_NAMESPACE}:${key}`
+
+    const applyRemoteCollections = (collections: TCollection[]) => {
+      if (isEqual(getCurrent(), collections)) return
+      apply(collections)
+    }
+
+    window.addEventListener("storage", async (event) => {
+      if (event.storageArea && event.storageArea !== window.localStorage) {
+        return
+      }
+      if (event.key !== null && event.key !== storageKey) return
+
+      if (event.key === null || event.newValue === null) {
+        applyRemoteCollections([])
+        return
+      }
+
+      const loaded = await Store.get<unknown>(STORE_NAMESPACE, key)
+      if (E.isLeft(loaded)) return
+
+      const parsed = z.array(schema).safeParse(loaded.right ?? [])
+      if (!parsed.success) {
+        console.error(
+          `Ignoring invalid ${storageKey} update from another tab: ${parsed.error.message}`
+        )
+        return
+      }
+
+      applyRemoteCollections(parsed.data.map(translate))
     })
   }
 

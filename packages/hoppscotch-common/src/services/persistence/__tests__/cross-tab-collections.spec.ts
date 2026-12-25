@@ -823,6 +823,36 @@ describe("collection persistence across browser tabs", () => {
     }
   })
 
+  it("keeps updated identity fields when the stored identity is absent or empty", () => {
+    const { collections } = makeRESTCollectionsWithRequests()
+    const requests = collections[0].requests as unknown as Array<
+      Record<string, unknown>
+    >
+    requests[0]._ref_id = ""
+    delete requests[0].id
+    requests[1]._ref_id = "stored_ref"
+    delete requests[1].id
+    setRESTCollections(collections)
+
+    editRESTRequest("0", 0, {
+      ...(cloneDeep(requests[0]) as object),
+      _ref_id: "fresh_ref",
+      id: "backend_a",
+    } as never)
+    editRESTRequest("0", 1, {
+      ...(cloneDeep(requests[1]) as object),
+      _ref_id: "source_ref",
+      id: "backend_b",
+    } as never)
+
+    const [first, second] = restCollectionStore.value.state[0]
+      .requests as unknown as Array<Record<string, unknown>>
+    expect(first._ref_id).toBe("fresh_ref")
+    expect(first.id).toBe("backend_a")
+    expect(second._ref_id).toBe("stored_ref")
+    expect(second.id).toBe("backend_b")
+  })
+
   it("keeps legacy GraphQL tabs attached after a request ID change and later edit", async () => {
     const { collections, requestA } = makeGQLCollectionsWithRequests()
     setGraphqlCollections(collections)

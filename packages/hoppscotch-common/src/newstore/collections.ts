@@ -88,22 +88,20 @@ export function navigateToFolderWithIndexPath(
 
 const withStoredRequestIdentity = <T>(stored: T, updated: T): T => {
   const storedRecord = stored as Record<string, unknown>
-  if (
-    typeof storedRecord._ref_id !== "string" &&
-    typeof storedRecord.id !== "string"
-  ) {
-    return updated
-  }
+  const storedRefId =
+    typeof storedRecord._ref_id === "string" && storedRecord._ref_id.length > 0
+      ? storedRecord._ref_id
+      : undefined
+  const storedId =
+    typeof storedRecord.id === "string" && storedRecord.id.length > 0
+      ? storedRecord.id
+      : undefined
+
+  if (!storedRefId && !storedId) return updated
 
   const nextRequest = { ...(updated as Record<string, unknown>) }
-  delete nextRequest._ref_id
-  delete nextRequest.id
-  if (typeof storedRecord._ref_id === "string") {
-    nextRequest._ref_id = storedRecord._ref_id
-  }
-  if (typeof storedRecord.id === "string") {
-    nextRequest.id = storedRecord.id
-  }
+  if (storedRefId) nextRequest._ref_id = storedRefId
+  if (storedId) nextRequest.id = storedId
   return nextRequest as T
 }
 

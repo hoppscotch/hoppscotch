@@ -336,9 +336,19 @@ const resolveRequestLocation = ({
     // all stored requests so an unchanged request keeps its save target.
     if (!previousRequest) return undefined
     const previousContent = stripRequestIdentity(previousRequest)
-    const contentMatches = nextIndex.all.filter((candidate) =>
-      isEqual(stripRequestIdentity(candidate.request), previousContent)
-    )
+    const contentMatches = nextIndex.all.filter((candidate) => {
+      const candidateIdentity = getRequestIdentity(candidate.request)
+      // A candidate that already had an identity in the previous tree was a
+      // different request (for example a copy in a duplicated collection),
+      // not a reparsed version of the request this tab was editing.
+      if (
+        candidateIdentity &&
+        previousIndex.byIdentity.has(candidateIdentity)
+      ) {
+        return false
+      }
+      return isEqual(stripRequestIdentity(candidate.request), previousContent)
+    })
     if (contentMatches.length === 1) return contentMatches[0]
     return contentMatches.find(
       (candidate) =>
@@ -958,6 +968,15 @@ export class PersistenceService extends Service {
       const nextRequestIdentity = isRequestDocument
         ? getRequestIdentity(nextLocation.request)
         : undefined
+      if (
+        isRequestDocument &&
+        nextRequestIdentity &&
+        getRequestIdentity(doc.request) !== nextRequestIdentity
+      ) {
+        // Keep the document identity aligned with the save target so future
+        // remote edits still resolve to this request.
+        doc.request._ref_id = nextRequestIdentity
+      }
       const nextSaveContext = {
         ...saveContext,
         folderPath: nextLocation.folderPath,
@@ -1005,6 +1024,17 @@ export class PersistenceService extends Service {
             previousRequest,
           })
         : undefined
+
+      const nextRequestIdentity = nextLocation
+        ? getRequestIdentity(nextLocation.request)
+        : undefined
+      if (
+        nextLocation &&
+        nextRequestIdentity &&
+        getRequestIdentity(doc.request) !== nextRequestIdentity
+      ) {
+        doc.request._ref_id = nextRequestIdentity
+      }
 
       if (!nextLocation) {
         // Match the removeRequest action: detach the tab so a later save

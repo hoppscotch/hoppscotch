@@ -607,6 +607,81 @@ describe("collection persistence across browser tabs", () => {
         restCollectionStore.value.state[0].requests[1]._ref_id
       expect(regeneratedId).toBe("req_regenerated")
       expect(doc.saveContext?.requestRefID).toBe(regeneratedId)
+      expect(doc.request._ref_id).toBe("req_regenerated")
+
+      const renamed = cloneDeep(legacy)
+      renamed[0].requests[1].name = "Request A Renamed"
+      await Store.set(STORE_NAMESPACE, STORE_KEYS.REST_COLLECTIONS, renamed)
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(
+          restCollectionStore.value.state[0].requests.map((req) => req.name)
+        ).toEqual(["Request B", "Request A Renamed"])
+      })
+      expect(doc.saveContext).toMatchObject({
+        originLocation: "user-collection",
+        folderPath: "0",
+        requestIndex: 1,
+        requestRefID: "req_regenerated",
+      })
+    } finally {
+      workspaceTabs.closeTab(tab.id)
+    }
+  })
+
+  it("detaches tabs when another tab deletes a request whose copy remains", async () => {
+    const { collections, requestA } = makeRESTCollectionsWithRequests()
+    const original = cloneDeep(collections[0])
+    original.name = "Original"
+    original.requests = [requestA]
+    const copy = cloneDeep(original)
+    copy.name = "Copy"
+    copy.requests = [{ ...cloneDeep(requestA), _ref_id: "req_copy" }]
+
+    setRESTCollections([original, copy] as unknown as typeof collections)
+    await vi.waitFor(async () => {
+      const stored = await Store.get<unknown>(
+        STORE_NAMESPACE,
+        STORE_KEYS.REST_COLLECTIONS
+      )
+      expect(E.isRight(stored)).toBe(true)
+      if (E.isRight(stored)) {
+        expect(Array.isArray(stored.right) && stored.right).toHaveLength(2)
+      }
+    })
+
+    const tab = workspaceTabs.createNewTab(
+      {
+        type: "request",
+        request: cloneDeep(requestA),
+        isDirty: false,
+        saveContext: {
+          originLocation: "user-collection",
+          folderPath: "0",
+          requestIndex: 0,
+          requestRefID: "req_a",
+        },
+      },
+      false
+    )
+
+    const storageKey = `${STORE_NAMESPACE}:${STORE_KEYS.REST_COLLECTIONS}`
+    try {
+      await Store.set(STORE_NAMESPACE, STORE_KEYS.REST_COLLECTIONS, [
+        cloneDeep(copy),
+      ])
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(restCollectionStore.value.state[0].name).toBe("Copy")
+      })
+      const doc = workspaceTabs.getTabRef(tab.id).value.document
+      if (doc.type !== "request") throw new Error("Expected a request tab")
+      expect(doc.saveContext).toBeUndefined()
+      expect(doc.isDirty).toBe(true)
+      expect(doc.request._ref_id).toBe("req_a")
+      expect(doc.request.responses).toEqual({})
     } finally {
       workspaceTabs.closeTab(tab.id)
     }
@@ -665,6 +740,75 @@ describe("collection persistence across browser tabs", () => {
       expect(doc.request.responses).toEqual({})
     } finally {
       workspaceTabs.closeTab(tab.id)
+    }
+  })
+
+  it("keeps legacy GraphQL tabs attached after a request ID change and later edit", async () => {
+    const { collections, requestA } = makeGQLCollectionsWithRequests()
+    setGraphqlCollections(collections)
+    await vi.waitFor(async () => {
+      const stored = await Store.get<unknown>(
+        STORE_NAMESPACE,
+        STORE_KEYS.GQL_COLLECTIONS
+      )
+      expect(E.isRight(stored)).toBe(true)
+      if (E.isRight(stored)) expect(Array.isArray(stored.right)).toBe(true)
+    })
+
+    const tab = gqlTabs.createNewTab(
+      {
+        request: cloneDeep(requestA),
+        isDirty: false,
+        saveContext: {
+          originLocation: "user-collection",
+          folderPath: "0",
+          requestIndex: 0,
+        },
+      },
+      false
+    )
+
+    const storageKey = `${STORE_NAMESPACE}:${STORE_KEYS.GQL_COLLECTIONS}`
+    try {
+      const renamedId = cloneDeep(collections)
+      renamedId[0].requests[0]._ref_id = "gql_req_regenerated"
+      renamedId[0].requests = [
+        renamedId[0].requests[1],
+        renamedId[0].requests[0],
+      ]
+      await Store.set(STORE_NAMESPACE, STORE_KEYS.GQL_COLLECTIONS, renamedId)
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(
+          graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
+        ).toEqual(["Request B", "Request A"])
+      })
+      const doc = gqlTabs.getTabRef(tab.id).value.document
+      expect(doc.request._ref_id).toBe("gql_req_regenerated")
+      expect(doc.saveContext).toMatchObject({
+        originLocation: "user-collection",
+        folderPath: "0",
+        requestIndex: 1,
+      })
+
+      const renamed = cloneDeep(renamedId)
+      renamed[0].requests[1].name = "Request A Renamed"
+      await Store.set(STORE_NAMESPACE, STORE_KEYS.GQL_COLLECTIONS, renamed)
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(
+          graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
+        ).toEqual(["Request B", "Request A Renamed"])
+      })
+      expect(doc.saveContext).toMatchObject({
+        originLocation: "user-collection",
+        folderPath: "0",
+        requestIndex: 1,
+      })
+    } finally {
+      gqlTabs.closeTab(tab.id)
     }
   })
 })

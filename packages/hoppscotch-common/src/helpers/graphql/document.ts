@@ -17,6 +17,11 @@ export type HoppGQLSaveContext =
        * Index to the request
        */
       requestIndex: number
+      /**
+       * Stable id of the request in the collection. Persisted so a tab can
+       * still find its request after a reload if the stored id changed.
+       */
+      requestRefID?: string
     }
   | {
       /**

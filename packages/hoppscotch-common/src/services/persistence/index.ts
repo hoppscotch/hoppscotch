@@ -1026,6 +1026,7 @@ export class PersistenceService extends Service {
       const rememberedIdentity = this.reconciledRequestIdentities.get(doc)
       const identity =
         rememberedIdentity ??
+        saveContext.requestRefID ??
         getRequestIdentity(doc.request) ??
         getRequestIdentity(previousRequest)
       const nextLocation = identity
@@ -1060,15 +1061,14 @@ export class PersistenceService extends Service {
         this.reconciledRequestIdentities.delete(doc)
       }
 
-      if (
-        saveContext.folderPath !== nextLocation.folderPath ||
-        saveContext.requestIndex !== nextLocation.requestIndex
-      ) {
-        doc.saveContext = {
-          originLocation: "user-collection",
-          folderPath: nextLocation.folderPath,
-          requestIndex: nextLocation.requestIndex,
-        }
+      const nextSaveContext = {
+        originLocation: "user-collection" as const,
+        folderPath: nextLocation.folderPath,
+        requestIndex: nextLocation.requestIndex,
+        ...(nextRequestIdentity ? { requestRefID: nextRequestIdentity } : {}),
+      }
+      if (!isEqual(doc.saveContext, nextSaveContext)) {
+        doc.saveContext = nextSaveContext
       }
       if (doc.inheritedProperties) {
         doc.inheritedProperties = cascadeParentCollectionForProperties(

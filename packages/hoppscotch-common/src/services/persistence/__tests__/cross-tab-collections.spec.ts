@@ -16,6 +16,8 @@ import {
 import { getKernelMode, initKernel } from "@hoppscotch/kernel"
 import { Store } from "~/kernel/store"
 import {
+  editGraphqlRequest,
+  editRESTRequest,
   graphqlCollectionStore,
   restCollectionStore,
   setGraphqlCollections,
@@ -28,6 +30,7 @@ import {
   STORE_KEYS,
   STORE_NAMESPACE,
 } from "../../persistence"
+import { GQL_TAB_STATE_SCHEMA } from "../validation-schemas"
 import { GQL_COLLECTIONS_MOCK, REST_COLLECTIONS_MOCK } from "./__mocks__"
 
 initKernel(getKernelMode())
@@ -612,6 +615,22 @@ describe("collection persistence across browser tabs", () => {
       expect(doc.request._ref_id).toBe("req_a")
       expect(doc.isDirty).toBe(false)
 
+      // Saving the open tab must keep the stored target's new identity
+      // instead of restoring the old id from the document.
+      editRESTRequest("0", 1, doc.request)
+      expect(doc.isDirty).toBe(false)
+      expect(doc.request._ref_id).toBe("req_a")
+      await vi.waitFor(async () => {
+        const stored = await Store.get<typeof REST_COLLECTIONS_MOCK>(
+          STORE_NAMESPACE,
+          STORE_KEYS.REST_COLLECTIONS
+        )
+        expect(E.isRight(stored)).toBe(true)
+        if (E.isRight(stored)) {
+          expect(stored.right[0].requests[1]._ref_id).toBe("req_regenerated")
+        }
+      })
+
       const renamed = cloneDeep(legacy)
       renamed[0].requests[1].name = "Request A Renamed"
       await Store.set(STORE_NAMESPACE, STORE_KEYS.REST_COLLECTIONS, renamed)
@@ -789,13 +808,57 @@ describe("collection persistence across browser tabs", () => {
           graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
         ).toEqual(["Request B", "Request A"])
       })
-      const doc = gqlTabs.getTabRef(tab.id).value.document
+      let doc = gqlTabs.getTabRef(tab.id).value.document
       expect(doc.request._ref_id).toBe("gql_req_a")
       expect(doc.isDirty).toBe(false)
       expect(doc.saveContext).toMatchObject({
         originLocation: "user-collection",
         folderPath: "0",
         requestIndex: 1,
+        requestRefID: "gql_req_regenerated",
+      })
+      expect(
+        gqlTabs.getTabRefWithSaveContext({
+          originLocation: "user-collection",
+          folderPath: "0",
+          requestIndex: 1,
+        })?.value.id
+      ).toBe(tab.id)
+
+      editGraphqlRequest("0", 1, doc.request)
+      expect(doc.isDirty).toBe(false)
+      expect(doc.request._ref_id).toBe("gql_req_a")
+      await vi.waitFor(async () => {
+        const stored = await Store.get<typeof GQL_COLLECTIONS_MOCK>(
+          STORE_NAMESPACE,
+          STORE_KEYS.GQL_COLLECTIONS
+        )
+        expect(E.isRight(stored)).toBe(true)
+        if (E.isRight(stored)) {
+          expect(stored.right[0].requests[1]._ref_id).toBe(
+            "gql_req_regenerated"
+          )
+        }
+      })
+
+      // Simulate a reload: only the persisted tab document remains, so the
+      // in-memory reconciled identity map no longer knows this tab.
+      const persistedState = {
+        lastActiveTabID: tab.id,
+        orderedDocs: [
+          { tabID: tab.id, doc: { ...cloneDeep(doc), response: null } },
+        ],
+      }
+      const parsedState = GQL_TAB_STATE_SCHEMA.safeParse(persistedState)
+      expect(parsedState.success).toBe(true)
+      if (!parsedState.success) throw new Error("Expected valid tab state")
+      gqlTabs.loadTabsFromPersistedState(parsedState.data as never)
+      doc = gqlTabs.getTabRef(tab.id).value.document
+      expect(doc.saveContext).toMatchObject({
+        originLocation: "user-collection",
+        folderPath: "0",
+        requestIndex: 1,
+        requestRefID: "gql_req_regenerated",
       })
 
       const renamed = cloneDeep(renamedId)
@@ -812,6 +875,7 @@ describe("collection persistence across browser tabs", () => {
         originLocation: "user-collection",
         folderPath: "0",
         requestIndex: 1,
+        requestRefID: "gql_req_regenerated",
       })
       expect(doc.request._ref_id).toBe("gql_req_a")
       expect(doc.isDirty).toBe(false)

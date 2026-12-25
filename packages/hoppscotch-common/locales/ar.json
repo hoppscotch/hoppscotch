@@ -91,7 +91,7 @@
     "WORKSPACE_USER_ROLE_UPDATE": "تم تحديث دور {user} من {old_role} إلى {new_role}",
     "COLLECTION_CREATE": "تم إنشاء مجموعة جديدة {title}",
     "COLLECTION_RENAME": "تمت إعادة تسمية المجموعة من {old_title} إلى {new_title}",
-    "COLLECTION_IMPORT": "تم استيراد {count} مجموعة",
+    "COLLECTION_IMPORT": "تم استيراد ما مجموعه {count} من المجموعات",
     "COLLECTION_DELETE": "تم حذف المجموعة {title}",
     "COLLECTION_DUPLICATE": "تم تكرار المجموعة {parentTitle}",
     "REQUEST_CREATE": "تم إنشاء طلب جديد {title}",

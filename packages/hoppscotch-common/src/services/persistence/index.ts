@@ -932,9 +932,9 @@ export class PersistenceService extends Service {
 
       if (isRequestDocument) {
         const identity =
-          rememberedIdentity ??
-          saveContext.requestRefID ??
-          getRequestIdentity(doc.request) ??
+          rememberedIdentity ||
+          saveContext.requestRefID ||
+          getRequestIdentity(doc.request) ||
           getRequestIdentity(previousRequest)
         nextLocation = identity
           ? resolveRequestLocation({
@@ -1025,9 +1025,9 @@ export class PersistenceService extends Service {
       )
       const rememberedIdentity = this.reconciledRequestIdentities.get(doc)
       const identity =
-        rememberedIdentity ??
-        saveContext.requestRefID ??
-        getRequestIdentity(doc.request) ??
+        rememberedIdentity ||
+        saveContext.requestRefID ||
+        getRequestIdentity(doc.request) ||
         getRequestIdentity(previousRequest)
       const nextLocation = identity
         ? resolveRequestLocation({

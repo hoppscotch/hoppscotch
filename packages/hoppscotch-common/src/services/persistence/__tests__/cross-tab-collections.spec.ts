@@ -767,6 +767,62 @@ describe("collection persistence across browser tabs", () => {
     }
   })
 
+  it("falls back when a saved request ref id is empty", async () => {
+    const { collections } = makeRESTCollectionsWithRequests()
+    setRESTCollections(collections)
+    await vi.waitFor(async () => {
+      const stored = await Store.get<unknown>(
+        STORE_NAMESPACE,
+        STORE_KEYS.REST_COLLECTIONS
+      )
+      expect(E.isRight(stored)).toBe(true)
+      if (E.isRight(stored)) {
+        expect(Array.isArray(stored.right) && stored.right).toHaveLength(1)
+      }
+    })
+
+    const tab = workspaceTabs.createNewTab(
+      {
+        type: "request",
+        request: cloneDeep(collections[0].requests[0]),
+        isDirty: false,
+        saveContext: {
+          originLocation: "user-collection",
+          folderPath: "0",
+          requestIndex: 0,
+          requestRefID: "",
+        },
+      },
+      false
+    )
+
+    const storageKey = `${STORE_NAMESPACE}:${STORE_KEYS.REST_COLLECTIONS}`
+    try {
+      const updated = cloneDeep(collections)
+      updated[0].requests[0].name = "Request A Renamed"
+      updated[0].requests = [updated[0].requests[1], updated[0].requests[0]]
+      await Store.set(STORE_NAMESPACE, STORE_KEYS.REST_COLLECTIONS, updated)
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(
+          restCollectionStore.value.state[0].requests.map((req) => req.name)
+        ).toEqual(["Request B", "Request A Renamed"])
+      })
+      const doc = workspaceTabs.getTabRef(tab.id).value.document
+      if (doc.type !== "request") throw new Error("Expected a request tab")
+      expect(doc.saveContext).toMatchObject({
+        originLocation: "user-collection",
+        folderPath: "0",
+        requestIndex: 1,
+        requestRefID: "req_a",
+      })
+      expect(doc.isDirty).toBe(false)
+    } finally {
+      workspaceTabs.closeTab(tab.id)
+    }
+  })
+
   it("keeps legacy GraphQL tabs attached after a request ID change and later edit", async () => {
     const { collections, requestA } = makeGQLCollectionsWithRequests()
     setGraphqlCollections(collections)

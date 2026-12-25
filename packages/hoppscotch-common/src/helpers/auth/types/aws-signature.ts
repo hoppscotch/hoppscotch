@@ -78,7 +78,14 @@ async function signAWSRequest({
 
   if (!signQuery) {
     const body = getFinalBodyFromRequest(request, envVars)
-    signerConfig.body = body?.toString()
+    // A binary body resolves to a Blob/File. Stringifying it would sign the
+    // text "[object File]" while the bytes of the file are what gets sent, so
+    // the server recomputes the signature over different bytes and rejects
+    // with a mismatch (#6954). Sign the bytes instead.
+    signerConfig.body =
+      typeof (body as Blob | undefined)?.arrayBuffer === "function"
+        ? await (body as Blob).arrayBuffer()
+        : body?.toString()
   }
 
   const signer = new AwsV4Signer(signerConfig)

@@ -266,8 +266,16 @@ const getRequestIdentity = (request: unknown): string | undefined => {
   return undefined
 }
 
-const indexCollectionRequests = (collections: readonly unknown[]) => {
-  const locations = new Map<string, CollectionRequestLocation[]>()
+type CollectionRequestIndex = {
+  byIdentity: Map<string, CollectionRequestLocation[]>
+  all: CollectionRequestLocation[]
+}
+
+const indexCollectionRequests = (
+  collections: readonly unknown[]
+): CollectionRequestIndex => {
+  const byIdentity = new Map<string, CollectionRequestLocation[]>()
+  const all: CollectionRequestLocation[] = []
 
   const visit = (nodes: readonly unknown[], pathPrefix: number[]) => {
     nodes.forEach((node, index) => {
@@ -279,12 +287,13 @@ const indexCollectionRequests = (collections: readonly unknown[]) => {
         : []
 
       requests.forEach((request, requestIndex) => {
+        const location = { folderPath, requestIndex, request }
+        all.push(location)
         const identity = getRequestIdentity(request)
         if (!identity) return
-        const location = { folderPath, requestIndex, request }
-        const existing = locations.get(identity)
+        const existing = byIdentity.get(identity)
         if (existing) existing.push(location)
-        else locations.set(identity, [location])
+        else byIdentity.set(identity, [location])
       })
 
       if (Array.isArray(collection.folders)) {
@@ -294,7 +303,7 @@ const indexCollectionRequests = (collections: readonly unknown[]) => {
   }
 
   visit(collections, [])
-  return locations
+  return { byIdentity, all }
 }
 
 const stripRequestIdentity = (request: unknown) => {
@@ -308,22 +317,37 @@ const stripRequestIdentity = (request: unknown) => {
 }
 
 const resolveRequestLocation = ({
-  previousLocations,
-  nextLocations,
+  previousIndex,
+  nextIndex,
   identity,
   previousLocation,
   previousRequest,
 }: {
-  previousLocations: Map<string, CollectionRequestLocation[]>
-  nextLocations: Map<string, CollectionRequestLocation[]>
+  previousIndex: CollectionRequestIndex
+  nextIndex: CollectionRequestIndex
   identity: string
   previousLocation: { folderPath: string; requestIndex?: number }
   previousRequest: unknown
 }): CollectionRequestLocation | undefined => {
-  const candidates = nextLocations.get(identity) ?? []
-  if (candidates.length === 0) return undefined
+  const candidates = nextIndex.byIdentity.get(identity) ?? []
+  if (candidates.length === 0) {
+    // Legacy collections may be reparsed without persisted request IDs, which
+    // generates fresh IDs on every tab. Fall back to the request content across
+    // all stored requests so an unchanged request keeps its save target.
+    if (!previousRequest) return undefined
+    const previousContent = stripRequestIdentity(previousRequest)
+    const contentMatches = nextIndex.all.filter((candidate) =>
+      isEqual(stripRequestIdentity(candidate.request), previousContent)
+    )
+    if (contentMatches.length === 1) return contentMatches[0]
+    return contentMatches.find(
+      (candidate) =>
+        candidate.folderPath === previousLocation.folderPath &&
+        candidate.requestIndex === previousLocation.requestIndex
+    )
+  }
 
-  const oldOccurrences = previousLocations.get(identity) ?? []
+  const oldOccurrences = previousIndex.byIdentity.get(identity) ?? []
   if (candidates.length === 1) {
     const [sole] = candidates
     if (oldOccurrences.length <= 1) return sole
@@ -873,8 +897,8 @@ export class PersistenceService extends Service {
     previousCollections: readonly unknown[],
     nextCollections: readonly unknown[]
   ) {
-    const previousLocations = indexCollectionRequests(previousCollections)
-    const nextLocations = indexCollectionRequests(nextCollections)
+    const previousIndex = indexCollectionRequests(previousCollections)
+    const nextIndex = indexCollectionRequests(nextCollections)
     const tabs = this.workspaceTabsService.getTabsRefTo(
       (tab) => tab.document.type !== "test-runner"
     )
@@ -899,8 +923,8 @@ export class PersistenceService extends Service {
           getRequestIdentity(doc.request) ?? getRequestIdentity(previousRequest)
         nextLocation = identity
           ? resolveRequestLocation({
-              previousLocations,
-              nextLocations,
+              previousIndex,
+              nextIndex,
               identity,
               previousLocation: saveContext,
               previousRequest,
@@ -910,8 +934,8 @@ export class PersistenceService extends Service {
         const parentIdentity = getRequestIdentity(previousRequest)
         nextLocation = parentIdentity
           ? resolveRequestLocation({
-              previousLocations,
-              nextLocations,
+              previousIndex,
+              nextIndex,
               identity: parentIdentity,
               previousLocation: saveContext,
               previousRequest,
@@ -925,7 +949,9 @@ export class PersistenceService extends Service {
         doc.saveContext = undefined
         doc.isDirty = true
         doc.inheritedProperties = undefined
-        if (doc.type === "request") doc.request.responses = {}
+        if (doc.type === "request" || doc.type === "gql-request") {
+          doc.request.responses = {}
+        }
         continue
       }
 
@@ -955,8 +981,8 @@ export class PersistenceService extends Service {
     previousCollections: readonly unknown[],
     nextCollections: readonly unknown[]
   ) {
-    const previousLocations = indexCollectionRequests(previousCollections)
-    const nextLocations = indexCollectionRequests(nextCollections)
+    const previousIndex = indexCollectionRequests(previousCollections)
+    const nextIndex = indexCollectionRequests(nextCollections)
     const tabs = this.gqlTabService.getTabsRefTo(() => true)
 
     for (const tabRef of tabs) {
@@ -972,8 +998,8 @@ export class PersistenceService extends Service {
         getRequestIdentity(doc.request) ?? getRequestIdentity(previousRequest)
       const nextLocation = identity
         ? resolveRequestLocation({
-            previousLocations,
-            nextLocations,
+            previousIndex,
+            nextIndex,
             identity,
             previousLocation: saveContext,
             previousRequest,

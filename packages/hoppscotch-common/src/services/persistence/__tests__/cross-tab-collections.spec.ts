@@ -552,4 +552,119 @@ describe("collection persistence across browser tabs", () => {
       gqlTabs.closeTab(tab.id)
     }
   })
+
+  it("keeps save contexts when a reparsed request gets a new ID", async () => {
+    const { collections, requestA } = makeRESTCollectionsWithRequests()
+    setRESTCollections(collections)
+
+    await vi.waitFor(async () => {
+      const stored = await Store.get<typeof REST_COLLECTIONS_MOCK>(
+        STORE_NAMESPACE,
+        STORE_KEYS.REST_COLLECTIONS
+      )
+      expect(E.isRight(stored)).toBe(true)
+    })
+
+    const tab = workspaceTabs.createNewTab(
+      {
+        type: "request",
+        request: cloneDeep(requestA),
+        isDirty: false,
+        saveContext: {
+          originLocation: "user-collection",
+          folderPath: "0",
+          requestIndex: 0,
+          requestRefID: "req_a",
+        },
+      },
+      false
+    )
+
+    const storageKey = `${STORE_NAMESPACE}:${STORE_KEYS.REST_COLLECTIONS}`
+    try {
+      // Simulate another tab reparsing legacy data without request _ref_ids,
+      // which generates a fresh ID, and reordering the requests.
+      const legacy = cloneDeep(collections)
+      legacy[0].requests[0]._ref_id = "req_regenerated"
+      legacy[0].requests = [legacy[0].requests[1], legacy[0].requests[0]]
+      await Store.set(STORE_NAMESPACE, STORE_KEYS.REST_COLLECTIONS, legacy)
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(
+          restCollectionStore.value.state[0].requests.map((req) => req.name)
+        ).toEqual(["Request B", "Request A"])
+      })
+
+      const doc = workspaceTabs.getTabRef(tab.id).value.document
+      if (doc.type !== "request") throw new Error("Expected a request tab")
+      expect(doc.saveContext).toMatchObject({
+        originLocation: "user-collection",
+        folderPath: "0",
+        requestIndex: 1,
+      })
+      const regeneratedId =
+        restCollectionStore.value.state[0].requests[1]._ref_id
+      expect(regeneratedId).toBe("req_regenerated")
+      expect(doc.saveContext?.requestRefID).toBe(regeneratedId)
+    } finally {
+      workspaceTabs.closeTab(tab.id)
+    }
+  })
+
+  it("clears saved responses on workspace GraphQL request tabs when another tab deletes the request", async () => {
+    const { collections } = makeRESTCollectionsWithRequests()
+    setRESTCollections(collections)
+
+    await vi.waitFor(async () => {
+      const stored = await Store.get<typeof REST_COLLECTIONS_MOCK>(
+        STORE_NAMESPACE,
+        STORE_KEYS.REST_COLLECTIONS
+      )
+      expect(E.isRight(stored)).toBe(true)
+    })
+
+    const gqlRequest = {
+      ...cloneDeep(GQL_COLLECTIONS_MOCK[0].requests[0]),
+      name: "Request A",
+      _ref_id: "req_a",
+      responses: { saved: {} as never },
+    }
+    const tab = workspaceTabs.createNewTab(
+      {
+        type: "gql-request",
+        request: gqlRequest,
+        isDirty: false,
+        saveContext: {
+          originLocation: "user-collection",
+          folderPath: "0",
+          requestIndex: 0,
+          requestRefID: "req_a",
+        },
+      },
+      false
+    )
+
+    const storageKey = `${STORE_NAMESPACE}:${STORE_KEYS.REST_COLLECTIONS}`
+    try {
+      const remaining = cloneDeep(collections)
+      remaining[0].requests = [remaining[0].requests[1]]
+      await Store.set(STORE_NAMESPACE, STORE_KEYS.REST_COLLECTIONS, remaining)
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(
+          restCollectionStore.value.state[0].requests.map((req) => req.name)
+        ).toEqual(["Request B"])
+      })
+
+      const doc = workspaceTabs.getTabRef(tab.id).value.document
+      if (doc.type !== "gql-request") throw new Error("Expected a gql tab")
+      expect(doc.saveContext).toBeUndefined()
+      expect(doc.isDirty).toBe(true)
+      expect(doc.request.responses).toEqual({})
+    } finally {
+      workspaceTabs.closeTab(tab.id)
+    }
+  })
 })

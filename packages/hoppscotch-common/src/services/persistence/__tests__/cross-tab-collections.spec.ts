@@ -472,4 +472,84 @@ describe("collection persistence across browser tabs", () => {
       gqlTabs.closeTab(tab.id)
     }
   })
+
+  it("keeps save contexts on the matching request when duplicate identities exist", async () => {
+    const { collections, requestA } = makeGQLCollectionsWithRequests()
+    const duplicate = {
+      ...cloneDeep(requestA),
+      name: "Request A - Duplicate",
+    }
+    collections[0].requests = [requestA, duplicate]
+    setGraphqlCollections(collections)
+
+    await vi.waitFor(async () => {
+      const stored = await Store.get<typeof GQL_COLLECTIONS_MOCK>(
+        STORE_NAMESPACE,
+        STORE_KEYS.GQL_COLLECTIONS
+      )
+      expect(E.isRight(stored)).toBe(true)
+      if (E.isRight(stored)) {
+        expect(stored.right?.[0].requests.map((req) => req.name)).toEqual([
+          "Request A",
+          "Request A - Duplicate",
+        ])
+      }
+    })
+
+    const tab = gqlTabs.createNewTab(
+      {
+        request: cloneDeep(duplicate),
+        isDirty: false,
+        saveContext: {
+          originLocation: "user-collection",
+          folderPath: "0",
+          requestIndex: 1,
+        },
+      },
+      false
+    )
+
+    const storageKey = `${STORE_NAMESPACE}:${STORE_KEYS.GQL_COLLECTIONS}`
+    try {
+      const renamed = cloneDeep(collections)
+      renamed[0].name = "Renamed Collection"
+      await Store.set(STORE_NAMESPACE, STORE_KEYS.GQL_COLLECTIONS, renamed)
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(graphqlCollectionStore.value.state[0].name).toBe(
+          "Renamed Collection"
+        )
+      })
+
+      const doc = gqlTabs.getTabRef(tab.id).value.document
+      expect(doc.saveContext).toMatchObject({
+        originLocation: "user-collection",
+        folderPath: "0",
+        requestIndex: 1,
+      })
+
+      const originalDeleted = cloneDeep(renamed)
+      originalDeleted[0].requests = [originalDeleted[0].requests[1]]
+      await Store.set(
+        STORE_NAMESPACE,
+        STORE_KEYS.GQL_COLLECTIONS,
+        originalDeleted
+      )
+      dispatchStorageEvent(storageKey, window.localStorage.getItem(storageKey))
+
+      await vi.waitFor(() => {
+        expect(
+          graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
+        ).toEqual(["Request A - Duplicate"])
+      })
+      expect(doc.saveContext).toMatchObject({
+        originLocation: "user-collection",
+        folderPath: "0",
+        requestIndex: 0,
+      })
+    } finally {
+      gqlTabs.closeTab(tab.id)
+    }
+  })
 })

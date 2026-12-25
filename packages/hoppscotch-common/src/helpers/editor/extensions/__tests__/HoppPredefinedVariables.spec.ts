@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state"
 import { EditorView, HoverTooltipSource } from "@codemirror/view"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 const hover = vi.hoisted(() => ({ source: null as HoverTooltipSource | null }))
 
@@ -27,6 +27,7 @@ const hoverOver = (doc: string, word: string) => {
       extensions: [new HoppPredefinedVariablesPlugin().extension],
     }),
   })
+  onTestFinished(() => view.destroy())
 
   return () => hover.source!(view, doc.indexOf(word) + 1, 1)
 }

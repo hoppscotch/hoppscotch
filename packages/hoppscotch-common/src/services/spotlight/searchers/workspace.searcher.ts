@@ -208,6 +208,8 @@ export class SwitchWorkspaceSpotlightSearcherService
       storeFields: ["name"],
     })
 
+    const teamsLoaded = ref(false)
+
     this.fetchMyTeams().then((teams) => {
       minisearch.addAll(
         teams.map((entry) => {
@@ -226,13 +228,14 @@ export class SwitchWorkspaceSpotlightSearcherService
           }
         })
       )
+      teamsLoaded.value = true
     })
 
     const scopeHandle = effectScope()
 
     scopeHandle.run(() => {
       watch(
-        [query],
+        [query, teamsLoaded],
         ([query]) => {
           results.value = minisearch
             .search(query, {

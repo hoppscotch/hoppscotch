@@ -57,6 +57,21 @@ describe("SwitchWorkspaceSpotlightSearcherService", () => {
     expect(state.value.results.map((r) => r.id)).toContain("workspace-12")
   })
 
+  it("finds a team when the query was typed before the teams loaded", async () => {
+    vi.mocked(platform.backend.getUserTeams).mockImplementation((async () => {
+      await flush()
+      return E.right({ myTeams: teams(1, 3) })
+    }) as any)
+
+    const { query, state } = createSession()
+    query.value = "Team 3"
+    await nextTick()
+    expect(state.value.results).toEqual([])
+
+    await flush()
+    expect(state.value.results.map((r) => r.id)).toContain("workspace-3")
+  })
+
   it("keeps the teams already fetched when a later page fails", async () => {
     vi.mocked(platform.backend.getUserTeams)
       .mockResolvedValueOnce(E.right({ myTeams: teams(1, 10) }) as any)

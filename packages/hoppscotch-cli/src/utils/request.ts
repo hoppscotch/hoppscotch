@@ -211,10 +211,11 @@ const getRequest = {
       ? req.effectiveFinalHeaders
       : req.headers,
 
+  // An empty effectiveFinalParams is valid (AWS Signature query mode sends
+  // the params in the signed URL), so fall back to the raw params only when
+  // the effective request was not built and effectiveFinalURL is empty.
   finalParams: (req: EffectiveHoppRESTRequest) =>
-    A.isNonEmpty(req.effectiveFinalParams)
-      ? req.effectiveFinalParams
-      : req.params,
+    S.isEmpty(req.effectiveFinalURL) ? req.params : req.effectiveFinalParams,
 
   finalBody: (req: EffectiveHoppRESTRequest) =>
     req.effectiveFinalBody ? req.effectiveFinalBody : req.body.body,

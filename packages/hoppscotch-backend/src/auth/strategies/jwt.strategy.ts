@@ -88,7 +88,7 @@ const extractToken = (request: Request): E.Either<Error, string> =>
     // Otherwise, return `ForbiddenException(COOKIES_NOT_FOUND)` for backwards compatibility.
     E.fromOption(() =>
       hasRefreshTokenCookie(request)
-        ? new UnauthorizedException(COOKIES_NOT_FOUND)
+        ? new UnauthorizedException()
         : new ForbiddenException(COOKIES_NOT_FOUND),
     ),
   );

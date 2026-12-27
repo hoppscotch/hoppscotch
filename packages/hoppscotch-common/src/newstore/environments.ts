@@ -636,7 +636,9 @@ export const aggregateEnvsWithCurrentValue$: Observable<
       secretEnvironmentService.persistableSecretEnvironments,
     ],
     () => localValuesChanged$.next(),
-    { deep: true, flush: "sync" }
+    // Batched flush: restoring many environments in one go triggers a single
+    // notification instead of a deep walk per environment.
+    { deep: true }
   )
 
   return combineLatest([

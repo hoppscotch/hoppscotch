@@ -68,6 +68,10 @@ const extractFromAuthHeaders = (request: Request): O.Option<string> =>
     ),
   );
 
+const hasRefreshTokenCookie = (request: Request): boolean =>
+  typeof request?.cookies?.['refresh_token'] === 'string' &&
+  request.cookies['refresh_token'].trim().length > 0;
+
 /**
  * Combines cookie and header token extraction strategies.
  * Attempts to extract from cookie first, then falls back to Authorization header.
@@ -79,11 +83,14 @@ const extractToken = (request: Request): E.Either<Error, string> =>
   pipe(
     extractFromCookie(request),
     O.alt(() => extractFromAuthHeaders(request)),
-    // Neither `Authorization` header nor `Cookie` were found with the request,
-    // `COOKIES_NOT_FOUND` for backwards compatibility.
-    E.fromOption(() => {
-      return new ForbiddenException(COOKIES_NOT_FOUND);
-    }),
+    // If a refresh_token cookie is present without an access_token or Authorization header,
+    // return 401 Unauthorized so the client can refresh instead of a terminal 403.
+    // Otherwise, return `ForbiddenException(COOKIES_NOT_FOUND)` for backwards compatibility.
+    E.fromOption(() =>
+      hasRefreshTokenCookie(request)
+        ? new UnauthorizedException(COOKIES_NOT_FOUND)
+        : new ForbiddenException(COOKIES_NOT_FOUND),
+    ),
   );
 
 @Injectable()

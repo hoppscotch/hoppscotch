@@ -32,6 +32,7 @@ const teamService = new TeamService(
 
 beforeEach(async () => {
   mockReset(mockPrisma);
+  mockPrisma.$transaction.mockImplementation(async (fn: any) => fn(mockPrisma));
 });
 
 const team: Team = {
@@ -377,6 +378,26 @@ describe('renameTeam', () => {
 });
 
 describe('updateTeamAccessRole', () => {
+  test('locks the team before counting its owners', async () => {
+    mockPrisma.teamMember.count.mockResolvedValue(2);
+    mockPrisma.teamMember.findUnique.mockResolvedValue(dbTeamMember);
+    mockPrisma.teamMember.update.mockResolvedValue(dbTeamMember);
+
+    await teamService.updateTeamAccessRole(
+      dbTeamMember.teamID,
+      dbTeamMember.userUid,
+      TeamAccessRole.EDITOR,
+    );
+
+    expect(mockPrisma.lockTeam).toHaveBeenCalledWith(
+      mockPrisma,
+      dbTeamMember.teamID,
+    );
+    expect(mockPrisma.lockTeam.mock.invocationCallOrder[0]).toBeLessThan(
+      mockPrisma.teamMember.count.mock.invocationCallOrder[0],
+    );
+  });
+
   /**
    * Test Scenario:
    * 3 users (testuid1 thru 3) having each of the roles
@@ -525,6 +546,22 @@ describe('updateTeamAccessRole', () => {
 });
 
 describe('leaveTeam', () => {
+  test('locks the team before counting its owners', async () => {
+    mockPrisma.teamMember.count.mockResolvedValue(2);
+    mockPrisma.teamMember.findUnique.mockResolvedValue(dbTeamMember);
+    mockPrisma.teamMember.delete.mockResolvedValue(dbTeamMember);
+
+    await teamService.leaveTeam(dbTeamMember.teamID, dbTeamMember.userUid);
+
+    expect(mockPrisma.lockTeam).toHaveBeenCalledWith(
+      mockPrisma,
+      dbTeamMember.teamID,
+    );
+    expect(mockPrisma.lockTeam.mock.invocationCallOrder[0]).toBeLessThan(
+      mockPrisma.teamMember.count.mock.invocationCallOrder[0],
+    );
+  });
+
   /*
     Same scenario as above:
       3 users (testuid1 thru 3) with respectively

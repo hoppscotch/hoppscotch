@@ -1,7 +1,10 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { TeamMember, TeamAccessRole, Team } from './team.model';
 import { PrismaService } from '../prisma/prisma.service';
-import { TeamMember as DbTeamMember } from 'src/generated/prisma/client';
+import {
+  Prisma,
+  TeamMember as DbTeamMember,
+} from 'src/generated/prisma/client';
 import { UserService } from '../user/user.service';
 import { UserDataHandler } from 'src/user/user.data.handler';
 import {
@@ -154,47 +157,54 @@ export class TeamService implements UserDataHandler, OnModuleInit {
     userUid: string,
     newRole: TeamAccessRole,
   ): Promise<E.Left<string> | E.Right<TeamMember>> {
-    const ownerCount = await this.prisma.teamMember.count({
-      where: {
-        teamID,
-        role: TeamAccessRole.OWNER,
-      },
-    });
+    const result = await this.prisma.$transaction(async (tx) => {
+      await this.prisma.lockTeam(tx, teamID);
 
-    const member = await this.prisma.teamMember.findUnique({
-      where: {
-        teamID_userUid: {
+      const ownerCount = await tx.teamMember.count({
+        where: {
           teamID,
-          userUid,
+          role: TeamAccessRole.OWNER,
         },
-      },
-    });
+      });
 
-    if (!member) return E.left(TEAM_MEMBER_NOT_FOUND);
-    if (
-      member.role === TeamAccessRole.OWNER &&
-      newRole != TeamAccessRole.OWNER &&
-      ownerCount === 1
-    ) {
-      return E.left(TEAM_ONLY_ONE_OWNER);
-    }
-
-    const result = await this.prisma.teamMember.update({
-      where: {
-        teamID_userUid: {
-          teamID,
-          userUid,
+      const member = await tx.teamMember.findUnique({
+        where: {
+          teamID_userUid: {
+            teamID,
+            userUid,
+          },
         },
-      },
-      data: {
-        role: newRole,
-      },
+      });
+
+      if (!member) return E.left(TEAM_MEMBER_NOT_FOUND);
+      if (
+        member.role === TeamAccessRole.OWNER &&
+        newRole != TeamAccessRole.OWNER &&
+        ownerCount === 1
+      ) {
+        return E.left(TEAM_ONLY_ONE_OWNER);
+      }
+
+      return E.right(
+        await tx.teamMember.update({
+          where: {
+            teamID_userUid: {
+              teamID,
+              userUid,
+            },
+          },
+          data: {
+            role: newRole,
+          },
+        }),
+      );
     });
+    if (E.isLeft(result)) return result;
 
     const updatedMember: TeamMember = {
-      membershipID: result.id,
-      userUid: result.userUid,
-      role: TeamAccessRole[result.role],
+      membershipID: result.right.id,
+      userUid: result.right.userUid,
+      role: TeamAccessRole[result.right.role],
     };
 
     this.pubsub.publish(`team/${teamID}/member_updated`, updatedMember);
@@ -206,33 +216,40 @@ export class TeamService implements UserDataHandler, OnModuleInit {
     teamID: string,
     userUid: string,
   ): Promise<E.Left<string> | E.Right<boolean>> {
-    const ownerCount = await this.prisma.teamMember.count({
-      where: {
-        teamID,
-        role: TeamAccessRole.OWNER,
-      },
-    });
+    const result = await this.prisma.$transaction(async (tx) => {
+      await this.prisma.lockTeam(tx, teamID);
 
-    const member = await this.getTeamMember(teamID, userUid);
-    if (!member) return E.left(TEAM_INVALID_ID_OR_USER);
-
-    if (ownerCount === 1 && member.role === TeamAccessRole.OWNER) {
-      return E.left(TEAM_ONLY_ONE_OWNER);
-    }
-
-    try {
-      await this.prisma.teamMember.delete({
+      const ownerCount = await tx.teamMember.count({
         where: {
-          teamID_userUid: {
-            userUid,
-            teamID,
-          },
+          teamID,
+          role: TeamAccessRole.OWNER,
         },
       });
-    } catch (e) {
-      // Record not found
-      return E.left(TEAM_INVALID_ID_OR_USER);
-    }
+
+      const member = await this.getTeamMember(teamID, userUid, tx);
+      if (!member) return E.left(TEAM_INVALID_ID_OR_USER);
+
+      if (ownerCount === 1 && member.role === TeamAccessRole.OWNER) {
+        return E.left(TEAM_ONLY_ONE_OWNER);
+      }
+
+      try {
+        await tx.teamMember.delete({
+          where: {
+            teamID_userUid: {
+              userUid,
+              teamID,
+            },
+          },
+        });
+      } catch (e) {
+        // Record not found
+        return E.left(TEAM_INVALID_ID_OR_USER);
+      }
+
+      return E.right(true);
+    });
+    if (E.isLeft(result)) return result;
 
     this.pubsub.publish(`team/${teamID}/member_removed`, userUid);
 
@@ -337,9 +354,10 @@ export class TeamService implements UserDataHandler, OnModuleInit {
   async getTeamMember(
     teamID: string,
     userUid: string,
+    tx: Prisma.TransactionClient = this.prisma,
   ): Promise<TeamMember | null> {
     try {
-      const teamMember = await this.prisma.teamMember.findUnique({
+      const teamMember = await tx.teamMember.findUnique({
         where: {
           teamID_userUid: {
             teamID,

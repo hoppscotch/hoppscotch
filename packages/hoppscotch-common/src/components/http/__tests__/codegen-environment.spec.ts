@@ -180,4 +180,25 @@ describe("http/Codegen environment reactivity", () => {
     expect(code).toContain("https://example.invalid/dummy-b-current")
     expect(code).toContain("X-Probe: dummy-b-current")
   })
+
+  it("regenerates the snippet when a current value changes in place", async () => {
+    mount()
+
+    await waitForCode("dummy-a-current")
+
+    // Editing a current value only updates CurrentValueService; the
+    // environments store is not dispatched for this change.
+    getService(CurrentValueService).addEnvironment("envA", [
+      {
+        key: "probe",
+        currentValue: "dummy-a-updated",
+        varIndex: 0,
+        isSecret: false,
+      },
+    ])
+
+    const code = await waitForCode("dummy-a-updated")
+    expect(code).toContain("https://example.invalid/dummy-a-updated")
+    expect(code).toContain("X-Probe: dummy-a-updated")
+  })
 })

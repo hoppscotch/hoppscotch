@@ -1159,6 +1159,33 @@ describe("Parse curl command to Hopp REST Request", () => {
     expect(customHeader.value).toBe(`-d {"fake":1}`)
   })
 
+  test("uses https for non-local hostnames that contain local IP substrings", () => {
+    const cases = [
+      "api-10.0.0.1.example.com/users",
+      "v127.0.0.1.example.com/status",
+      "foo192.168.1.1.example.com/health",
+    ]
+
+    for (const hostPath of cases) {
+      const actual = parseCurlToHoppRESTReq(`curl ${hostPath}`)
+      expect(actual.endpoint).toBe(`https://${hostPath}`)
+    }
+  })
+
+  test("keeps http for exact local and private IPv4 hosts without scheme", () => {
+    const cases = [
+      "localhost:3000/api",
+      "127.0.0.1:8080/health",
+      "192.168.1.10/status",
+      "10.0.0.5:9000/metrics",
+    ]
+
+    for (const hostPath of cases) {
+      const actual = parseCurlToHoppRESTReq(`curl ${hostPath}`)
+      expect(actual.endpoint).toBe(`http://${hostPath}`)
+    }
+  })
+
   for (const [i, { command, response }] of samples.entries()) {
     test(`for sample #${i + 1}:\n\n${command}`, () => {
       const actual = parseCurlToHoppRESTReq(command)

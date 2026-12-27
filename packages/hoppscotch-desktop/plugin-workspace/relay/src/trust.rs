@@ -229,8 +229,8 @@ pub(crate) fn normalize_pem(pem: &[u8]) -> Vec<u8> {
 }
 
 /// What a domain says about one certificate. `Defer` passes the question to
-/// the next domain down, which is what an empty trust settings array means
-/// outside the System domain and what `Unspecified` means anywhere.
+/// the next domain down, which is what a trust settings array with no SSL
+/// entry means outside the System domain and what `Unspecified` means anywhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) enum Decision {
@@ -268,11 +268,10 @@ fn resolve_by_precedence(entries: Vec<(Vec<u8>, Vec<u8>, Decision)>) -> Vec<Vec<
 /// domain gets no such exemption, ∵ Apple ships those settings beside roots
 /// issued for code signing, timestamping and S/MIME, and an entry stating no
 /// server authentication usage is not a TLS anchor whatever the shipped
-/// setting says. An empty settings array means trusted in System and defer
-/// elsewhere. An Admin or User setting this process could not read denies,
-/// ∵ it may be the denial of a root System trusts, and a deferral would let
-/// the System entry decide it. A System setting that could not read defers,
-/// ∵ the bundled roots stand in for the System roots.
+/// setting says. `read_platform` passes an empty array as `TrustRoot`. An Admin or User setting this process
+/// could not read denies, ∵ it may be the denial of a root System trusts, and a
+/// deferral would let the System entry decide it. A System setting that could
+/// not read defers, ∵ the bundled roots stand in for the System roots.
 #[cfg(target_os = "macos")]
 fn decide(
     is_system: bool,
@@ -296,8 +295,7 @@ fn decide(
         // `Unspecified` and `Invalid` into it as well rather than returning
         // them, so this arm is where an unspecified System entry arrives. The
         // default it means is the trust Apple ships, so the certificate is an
-        // anchor where its usage allows one. FE-1386 covers the empty settings
-        // array, which Apple documents as trust and which arrives here too.
+        // anchor where its usage allows one.
         Ok(None) if is_system => {
             if valid_for_tls(der) {
                 Decision::Trust
@@ -338,9 +336,36 @@ fn system_anchor_count(entries: &[(Vec<u8>, Vec<u8>, Decision)], system_start: u
     count
 }
 
+/// Whether the trust settings array is empty, Apple's "always trust".
+/// `tls_trust_settings_for_certificate` returns `None` for it and for no SSL
+/// entry alike.
+#[cfg(target_os = "macos")]
+fn trust_settings_empty(
+    cert: &security_framework::certificate::SecCertificate,
+    domain: security_framework::trust_settings::Domain,
+) -> bool {
+    use core_foundation::base::TCFType;
+    use core_foundation_sys::array::{CFArrayGetCount, CFArrayRef};
+    use core_foundation_sys::base::CFRelease;
+    use security_framework_sys::trust_settings::SecTrustSettingsCopyTrustSettings;
+
+    let mut array: CFArrayRef = std::ptr::null();
+    // SAFETY: `cert` is live, and the returned array is released once counted.
+    unsafe {
+        let status =
+            SecTrustSettingsCopyTrustSettings(cert.as_concrete_TypeRef(), domain.into(), &mut array);
+        if status != 0 || array.is_null() {
+            return false;
+        }
+        let count = CFArrayGetCount(array);
+        CFRelease(array.cast());
+        count == 0
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn read_platform() -> Option<TrustBundle> {
-    use security_framework::trust_settings::{Domain, TrustSettings};
+    use security_framework::trust_settings::{Domain, TrustSettings, TrustSettingsForCertificate};
 
     let mut entries: Vec<(Vec<u8>, Vec<u8>, Decision)> = Vec::new();
     let mut read = 0usize;
@@ -373,11 +398,15 @@ fn read_platform() -> Option<TrustBundle> {
             // A policy that cannot be read grants nothing, and the warning
             // names the domain, so a corporate root absent from the blob has a
             // cause to follow.
-            let setting = settings
-                .tls_trust_settings_for_certificate(&cert)
-                .map_err(|e| {
-                    tracing::warn!(error = %e, domain = ?domain, "Trust settings read failed");
-                });
+            let setting = if trust_settings_empty(&cert, domain) {
+                Ok(Some(TrustSettingsForCertificate::TrustRoot))
+            } else {
+                settings
+                    .tls_trust_settings_for_certificate(&cert)
+                    .map_err(|e| {
+                        tracing::warn!(error = %e, domain = ?domain, "Trust settings read failed");
+                    })
+            };
             let decision = decide(matches!(domain, Domain::System), setting, &der);
             entries.push((der.clone(), der, decision));
         }
@@ -904,6 +933,38 @@ mod tests {
                 Decision::Defer
             );
             assert_eq!(decide(true, Ok(None), &root("plain-system", &key(), None)), Decision::Trust);
+        }
+
+        // Ignored by default, ∵ it reads the System roots from the keychain.
+        #[test]
+        #[ignore]
+        fn a_root_with_an_empty_settings_array_is_trusted() {
+            use security_framework::trust_settings::{Domain, TrustSettings};
+
+            let settings = TrustSettings::new(Domain::System);
+            let empty: Vec<_> = settings
+                .iter()
+                .expect("the System domain enumerates")
+                .filter(|cert| trust_settings_empty(cert, Domain::System))
+                .collect();
+
+            assert!(!empty.is_empty());
+            for cert in empty {
+                let setting = settings
+                    .tls_trust_settings_for_certificate(&cert)
+                    .expect("the settings read");
+                assert!(setting.is_none());
+                assert_eq!(
+                    decide(false, Ok(Some(TrustSettingsForCertificate::TrustRoot)), &cert.to_der()),
+                    Decision::Trust
+                );
+            }
+        }
+
+        // A root installed for S/MIME alone is no TLS anchor.
+        #[test]
+        fn an_admin_entry_with_no_ssl_setting_defers() {
+            assert_eq!(decide(false, Ok(None), &root("admin-smime", &key(), None)), Decision::Defer);
         }
 
         // An administrator naming the policy has decided the question, and the

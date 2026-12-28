@@ -167,4 +167,32 @@ describe("preRequestScriptRunner - signing requests with params", () => {
     );
     expect(getHeader(result, "Authorization")).toContain('uri="/api?page=2"');
   });
+
+  test("signs the same generated values that the endpoint is sent with", async () => {
+    const challenge = vi.spyOn(axios, "request").mockResolvedValue({
+      status: 401,
+      headers: {
+        "www-authenticate": 'Digest realm="test", nonce="abc", qop="auth"',
+      },
+    });
+
+    const result = await runPreRequest(`${URL_WITHOUT_QUERY}/<<$guid>>`, [], {
+      authType: "digest",
+      authActive: true,
+      username: "user",
+      password: "passwd",
+      realm: "",
+      nonce: "",
+      algorithm: "MD5",
+      qop: "auth",
+      nc: "",
+      cnonce: "",
+      opaque: "",
+      disableRetry: false,
+    });
+
+    expect(challenge).toHaveBeenCalledWith(
+      expect.objectContaining({ url: result.effectiveFinalURL })
+    );
+  });
 });

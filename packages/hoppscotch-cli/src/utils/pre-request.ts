@@ -195,12 +195,27 @@ export async function getEffectiveRESTRequest(
   }
   const effectiveFinalBody = _effectiveFinalBody.right;
 
+  // Parsing final-endpoint with applied ENVs (environment + request variables).
+  const _effectiveFinalURL = parseTemplateStringE(
+    request.endpoint,
+    resolvedVariables
+  );
+  if (E.isLeft(_effectiveFinalURL)) {
+    return E.left(
+      error({
+        code: "PARSING_ERROR",
+        data: `${request.endpoint} (${_effectiveFinalURL.left})`,
+      })
+    );
+  }
+  const effectiveFinalURL = _effectiveFinalURL.right;
+
   // The URL as it goes on the wire, with the `params` entries appended the same
   // way `axios` does it while sending. AWS Signature, Digest and HAWK auth sign
   // the URL, so they need this rather than the bare endpoint.
   const getURLToSign = () =>
     axios.getUri({
-      url: parseTemplateString(request.endpoint, resolvedVariables),
+      url: effectiveFinalURL,
       params: getMetaDataPairs(effectiveFinalParams),
     });
 
@@ -472,21 +487,6 @@ export async function getEffectiveRESTRequest(
       description: "",
     });
   }
-
-  // Parsing final-endpoint with applied ENVs (environment + request variables).
-  const _effectiveFinalURL = parseTemplateStringE(
-    request.endpoint,
-    resolvedVariables
-  );
-  if (E.isLeft(_effectiveFinalURL)) {
-    return E.left(
-      error({
-        code: "PARSING_ERROR",
-        data: `${request.endpoint} (${_effectiveFinalURL.left})`,
-      })
-    );
-  }
-  const effectiveFinalURL = _effectiveFinalURL.right;
 
   // Secret environment variables referenced in the request endpoint should be masked
   let effectiveFinalDisplayURL;

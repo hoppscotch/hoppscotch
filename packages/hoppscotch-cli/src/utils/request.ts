@@ -216,8 +216,10 @@ const getRequest = {
       ? req.effectiveFinalParams
       : req.params,
 
+  // An empty body must not fall back to the raw one. `undefined` rather than
+  // `null`, which axios serializes as "null" for JSON content types.
   finalBody: (req: EffectiveHoppRESTRequest) =>
-    req.effectiveFinalBody ? req.effectiveFinalBody : req.body.body,
+    req.effectiveFinalBody ?? undefined,
 };
 
 /**

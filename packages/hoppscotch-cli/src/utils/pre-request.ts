@@ -32,7 +32,7 @@ import {
   generateDigestAuthHeader,
 } from "./auth/digest";
 import { isHoppCLIError } from "./checks";
-import { arrayFlatMap, arraySort, tupleToRecord } from "./functions/array";
+import { arrayFlatMap, arraySort } from "./functions/array";
 import { getEffectiveFinalMetaData, getResolvedVariables } from "./getters";
 import { buildEffectiveGQLPayload, isGQLStubRequest } from "./gql-request";
 import { stripComments } from "./jsonc";
@@ -539,8 +539,11 @@ function getFinalBodyFromRequest(
               ? O.some([key.right, value.right] as [string, string])
               : O.none
           ),
-          tupleToRecord,
-          qs.stringify
+
+          // Encoding pair by pair, since a key-value object would drop all but
+          // the last value of a repeated key.
+          A.map(([key, value]) => qs.stringify({ [key]: value })),
+          (pairs) => pairs.join("&")
         )
       ),
       E.mapLeft((e) => error({ code: "PARSING_ERROR", data: e.message }))

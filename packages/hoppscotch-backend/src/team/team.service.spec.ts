@@ -378,24 +378,36 @@ describe('renameTeam', () => {
 });
 
 describe('updateTeamAccessRole', () => {
-  test('locks the team before counting its owners', async () => {
+  test('waits for the team lock before counting its owners', async () => {
     mockPrisma.teamMember.count.mockResolvedValue(2);
     mockPrisma.teamMember.findUnique.mockResolvedValue(dbTeamMember);
     mockPrisma.teamMember.update.mockResolvedValue(dbTeamMember);
+    let releaseLock: () => void;
+    mockPrisma.lockTeam.mockReturnValue(
+      new Promise((resolve) => {
+        releaseLock = () => resolve(1);
+      }),
+    );
 
-    await teamService.updateTeamAccessRole(
+    const result = teamService.updateTeamAccessRole(
       dbTeamMember.teamID,
       dbTeamMember.userUid,
       TeamAccessRole.EDITOR,
     );
+    await new Promise(setImmediate);
 
     expect(mockPrisma.lockTeam).toHaveBeenCalledWith(
       mockPrisma,
       dbTeamMember.teamID,
     );
-    expect(mockPrisma.lockTeam.mock.invocationCallOrder[0]).toBeLessThan(
-      mockPrisma.teamMember.count.mock.invocationCallOrder[0],
-    );
+    expect(mockPrisma.teamMember.count).not.toHaveBeenCalled();
+    expect(mockPrisma.teamMember.update).not.toHaveBeenCalled();
+
+    releaseLock();
+    await result;
+
+    expect(mockPrisma.teamMember.count).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.teamMember.update).toHaveBeenCalledTimes(1);
   });
 
   /**
@@ -546,20 +558,35 @@ describe('updateTeamAccessRole', () => {
 });
 
 describe('leaveTeam', () => {
-  test('locks the team before counting its owners', async () => {
+  test('waits for the team lock before counting its owners', async () => {
     mockPrisma.teamMember.count.mockResolvedValue(2);
     mockPrisma.teamMember.findUnique.mockResolvedValue(dbTeamMember);
     mockPrisma.teamMember.delete.mockResolvedValue(dbTeamMember);
+    let releaseLock: () => void;
+    mockPrisma.lockTeam.mockReturnValue(
+      new Promise((resolve) => {
+        releaseLock = () => resolve(1);
+      }),
+    );
 
-    await teamService.leaveTeam(dbTeamMember.teamID, dbTeamMember.userUid);
+    const result = teamService.leaveTeam(
+      dbTeamMember.teamID,
+      dbTeamMember.userUid,
+    );
+    await new Promise(setImmediate);
 
     expect(mockPrisma.lockTeam).toHaveBeenCalledWith(
       mockPrisma,
       dbTeamMember.teamID,
     );
-    expect(mockPrisma.lockTeam.mock.invocationCallOrder[0]).toBeLessThan(
-      mockPrisma.teamMember.count.mock.invocationCallOrder[0],
-    );
+    expect(mockPrisma.teamMember.count).not.toHaveBeenCalled();
+    expect(mockPrisma.teamMember.delete).not.toHaveBeenCalled();
+
+    releaseLock();
+    await result;
+
+    expect(mockPrisma.teamMember.count).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.teamMember.delete).toHaveBeenCalledTimes(1);
   });
 
   /*

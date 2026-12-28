@@ -4204,7 +4204,7 @@ checksum = "7a2d987857b319362043e95f5353c0535c1f58eec5336fdfcf626430af7def58"
 [[package]]
 name = "relay"
 version = "0.1.1"
-source = "git+https://github.com/CuriousCorrelation/relay.git?rev=e53394d9cdc6ff67070ccd193bc52ef54744bf84#e53394d9cdc6ff67070ccd193bc52ef54744bf84"
+source = "git+https://github.com/CuriousCorrelation/relay.git?rev=e2f205355f07be43363aa4e6766d656fed6996c1#e2f205355f07be43363aa4e6766d656fed6996c1"
 dependencies = [
  "bytes",
  "cookie",

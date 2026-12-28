@@ -363,9 +363,22 @@ fn trust_settings_empty(
     }
 }
 
+/// An empty array is `TrustRoot`, any other is what `read` answers.
+#[cfg(target_os = "macos")]
+fn tls_setting(
+    empty: bool,
+    read: impl FnOnce() -> Result<Option<security_framework::trust_settings::TrustSettingsForCertificate>, ()>,
+) -> Result<Option<security_framework::trust_settings::TrustSettingsForCertificate>, ()> {
+    if empty {
+        Ok(Some(security_framework::trust_settings::TrustSettingsForCertificate::TrustRoot))
+    } else {
+        read()
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn read_platform() -> Option<TrustBundle> {
-    use security_framework::trust_settings::{Domain, TrustSettings, TrustSettingsForCertificate};
+    use security_framework::trust_settings::{Domain, TrustSettings};
 
     let mut entries: Vec<(Vec<u8>, Vec<u8>, Decision)> = Vec::new();
     let mut read = 0usize;
@@ -398,15 +411,13 @@ fn read_platform() -> Option<TrustBundle> {
             // A policy that cannot be read grants nothing, and the warning
             // names the domain, so a corporate root absent from the blob has a
             // cause to follow.
-            let setting = if trust_settings_empty(&cert, domain) {
-                Ok(Some(TrustSettingsForCertificate::TrustRoot))
-            } else {
+            let setting = tls_setting(trust_settings_empty(&cert, domain), || {
                 settings
                     .tls_trust_settings_for_certificate(&cert)
                     .map_err(|e| {
                         tracing::warn!(error = %e, domain = ?domain, "Trust settings read failed");
                     })
-            };
+            });
             let decision = decide(matches!(domain, Domain::System), setting, &der);
             entries.push((der.clone(), der, decision));
         }
@@ -935,36 +946,24 @@ mod tests {
             assert_eq!(decide(true, Ok(None), &root("plain-system", &key(), None)), Decision::Trust);
         }
 
+        #[test]
+        fn an_admin_root_is_decided_by_its_settings_array() {
+            let der = root("admin", &key(), None);
+            let decision = |empty, read| decide(false, tls_setting(empty, || read), &der);
+
+            assert_eq!(decision(true, Ok(None)), Decision::Trust);
+            assert_eq!(decision(false, Ok(None)), Decision::Defer);
+            assert_eq!(decision(false, Err(())), Decision::Deny);
+        }
+
         // Ignored by default, ∵ it reads the System roots from the keychain.
         #[test]
         #[ignore]
-        fn a_root_with_an_empty_settings_array_is_trusted() {
+        fn an_empty_settings_array_is_counted() {
             use security_framework::trust_settings::{Domain, TrustSettings};
 
-            let settings = TrustSettings::new(Domain::System);
-            let empty: Vec<_> = settings
-                .iter()
-                .expect("the System domain enumerates")
-                .filter(|cert| trust_settings_empty(cert, Domain::System))
-                .collect();
-
-            assert!(!empty.is_empty());
-            for cert in empty {
-                let setting = settings
-                    .tls_trust_settings_for_certificate(&cert)
-                    .expect("the settings read");
-                assert!(setting.is_none());
-                assert_eq!(
-                    decide(false, Ok(Some(TrustSettingsForCertificate::TrustRoot)), &cert.to_der()),
-                    Decision::Trust
-                );
-            }
-        }
-
-        // A root installed for S/MIME alone is no TLS anchor.
-        #[test]
-        fn an_admin_entry_with_no_ssl_setting_defers() {
-            assert_eq!(decide(false, Ok(None), &root("admin-smime", &key(), None)), Decision::Defer);
+            let mut roots = TrustSettings::new(Domain::System).iter().expect("the System domain enumerates");
+            assert!(roots.any(|cert| trust_settings_empty(&cert, Domain::System)));
         }
 
         // An administrator naming the policy has decided the question, and the

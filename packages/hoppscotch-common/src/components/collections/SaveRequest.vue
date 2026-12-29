@@ -145,6 +145,7 @@ import {
   cascadeParentCollectionForProperties,
   editGraphqlRequest,
   editRESTRequest,
+  getRequestIdentity,
   graphqlCollectionStore,
   navigateToFolderWithIndexPath,
   restCollectionStore,
@@ -289,6 +290,8 @@ const collectionsType = ref<CollectionType>({
 })
 
 const picked = ref<Picked | null>(null)
+const pickedRequestRefID = ref<string | undefined>(undefined)
+const pickedRequestName = ref<string | undefined>(undefined)
 
 const modalLoadingState = ref(false)
 
@@ -317,6 +320,23 @@ const updateCollectionType = (type: CollectionType["type"]) => {
 
 const onSelect = (pickedVal: Picked | null) => {
   picked.value = pickedVal
+  pickedRequestRefID.value = undefined
+  pickedRequestName.value = undefined
+  if (pickedVal?.pickedType === "my-request") {
+    const target = navigateToFolderWithIndexPath(
+      restCollectionStore.value.state,
+      pickedVal.folderPath.split("/").map((x) => parseInt(x))
+    )?.requests[pickedVal.requestIndex]
+    pickedRequestRefID.value = getRequestIdentity(target)
+    pickedRequestName.value = target?.name
+  } else if (pickedVal?.pickedType === "gql-my-request") {
+    const target = navigateToFolderWithIndexPath(
+      graphqlCollectionStore.value.state,
+      pickedVal.folderPath.split("/").map((x) => parseInt(x))
+    )?.requests[pickedVal.requestIndex]
+    pickedRequestRefID.value = getRequestIdentity(target)
+    pickedRequestName.value = target?.name
+  }
 }
 
 const applyTargetRequestIdentity = (
@@ -334,6 +354,18 @@ const applyTargetRequestIdentity = (
   } else {
     delete request.id
   }
+}
+
+const isPickedRequestStale = (
+  targetRequest: { _ref_id?: string; id?: string; name?: string } | undefined
+) => {
+  if (pickedRequestRefID.value) {
+    return getRequestIdentity(targetRequest) !== pickedRequestRefID.value
+  }
+  if (pickedRequestName.value) {
+    return !targetRequest || targetRequest.name !== pickedRequestName.value
+  }
+  return false
 }
 
 const saveRequestAs = async () => {
@@ -492,6 +524,11 @@ const saveRequestAs = async () => {
       picked.value.folderPath.split("/").map((x) => parseInt(x))
     )?.requests[picked.value.requestIndex]
 
+    if (isPickedRequestStale(targetRequest)) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      return
+    }
+
     // Delete rather than assign undefined — an explicit undefined key survives
     // into the store and not every sync backend tolerates it
     applyTargetRequestIdentity(requestUpdated, targetRequest)
@@ -601,6 +638,11 @@ const saveRequestAs = async () => {
       graphqlCollectionStore.value.state,
       picked.value.folderPath.split("/").map((x) => parseInt(x))
     )?.requests[picked.value.requestIndex]
+
+    if (isPickedRequestStale(targetRequest)) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      return
+    }
 
     // Overwrite keeps the target's identity so the tab stays bound to the
     // request it replaced rather than the source it was copied from.

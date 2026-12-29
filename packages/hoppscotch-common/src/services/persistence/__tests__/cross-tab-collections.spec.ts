@@ -19,6 +19,8 @@ import {
   editGraphqlRequest,
   editRESTRequest,
   graphqlCollectionStore,
+  removeGraphqlRequest,
+  removeRESTRequest,
   restCollectionStore,
   setGraphqlCollections,
   setRESTCollections,
@@ -968,5 +970,129 @@ describe("collection persistence across browser tabs", () => {
     } finally {
       gqlTabs.closeTab(tab.id)
     }
+  })
+
+  it("deletes the intended REST request when indices shift in another tab", async () => {
+    const { collections } = makeRESTCollectionsWithRequests()
+    const template = collections[0].requests[0]
+    const requestC = { ...template, name: "Request C", _ref_id: "req_c" }
+    collections[0].requests = [...collections[0].requests, requestC]
+    setRESTCollections(collections)
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request B", "Request C"])
+    })
+
+    // Another tab removes A, shifting B from index 1 to index 0.
+    removeRESTRequest("0", 0, "req_a")
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request B", "Request C"])
+    })
+
+    // The delete confirmation captured B at index 1 with its identity.
+    removeRESTRequest("0", 1, "req_b")
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request C"])
+    })
+  })
+
+  it("does not delete a different REST request when the intended one is already gone", async () => {
+    const { collections } = makeRESTCollectionsWithRequests()
+    const template = collections[0].requests[0]
+    const requestC = { ...template, name: "Request C", _ref_id: "req_c" }
+    collections[0].requests = [...collections[0].requests, requestC]
+    setRESTCollections(collections)
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request B", "Request C"])
+    })
+
+    // Another tab removes B first.
+    removeRESTRequest("0", 1, "req_b")
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request C"])
+    })
+
+    // The stale confirmation for B must not delete C at index 1.
+    removeRESTRequest("0", 1, "req_b")
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request C"])
+    })
+  })
+
+  it("deletes the intended GQL request when indices shift in another tab", async () => {
+    const { collections } = makeGQLCollectionsWithRequests()
+    const template = collections[0].requests[0]
+    const requestC = { ...template, name: "Request C", _ref_id: "gql_req_c" }
+    collections[0].requests = [...collections[0].requests, requestC]
+    setGraphqlCollections(collections)
+
+    await vi.waitFor(() => {
+      expect(
+        graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request B", "Request C"])
+    })
+
+    removeGraphqlRequest("0", 0, "gql_req_a")
+
+    await vi.waitFor(() => {
+      expect(
+        graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request B", "Request C"])
+    })
+
+    removeGraphqlRequest("0", 1, "gql_req_b")
+
+    await vi.waitFor(() => {
+      expect(
+        graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request C"])
+    })
+  })
+
+  it("does not delete a different GQL request when the intended one is already gone", async () => {
+    const { collections } = makeGQLCollectionsWithRequests()
+    const template = collections[0].requests[0]
+    const requestC = { ...template, name: "Request C", _ref_id: "gql_req_c" }
+    collections[0].requests = [...collections[0].requests, requestC]
+    setGraphqlCollections(collections)
+
+    await vi.waitFor(() => {
+      expect(
+        graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request B", "Request C"])
+    })
+
+    removeGraphqlRequest("0", 1, "gql_req_b")
+
+    await vi.waitFor(() => {
+      expect(
+        graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request C"])
+    })
+
+    removeGraphqlRequest("0", 1, "gql_req_b")
+
+    await vi.waitFor(() => {
+      expect(
+        graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request C"])
+    })
   })
 })

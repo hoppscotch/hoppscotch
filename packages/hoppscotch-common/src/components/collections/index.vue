@@ -387,6 +387,8 @@ import {
   editRESTCollection,
   editRESTFolder,
   editRESTRequest,
+  findRequestIndexByIdentity,
+  getRequestIdentity,
   moveRESTFolder,
   moveRESTRequest,
   navigateToFolderWithIndexPath,
@@ -480,6 +482,7 @@ const editingResponseName = ref("")
 const editingResponseOldName = ref("")
 const editingRequestIndex = ref<number | null>(null)
 const editingRequestID = ref<string | null>(null)
+const editingRequestRefID = ref<string | undefined>(undefined)
 
 const editingResponseID = ref<string | null>(null)
 const showAddExampleModal = ref(false)
@@ -2414,7 +2417,14 @@ const removeRequest = (payload: {
   if (collectionsType.value.type === "my-collections" && folderPath) {
     editingFolderPath.value = folderPath
     editingRequestIndex.value = parseInt(requestIndex)
+    const capturedRequest = navigateToFolderWithIndexPath(
+      restCollectionStore.value.state,
+      folderPath.split("/").map((i) => parseInt(i))
+    )?.requests[parseInt(requestIndex)]
+    editingRequestRefID.value = getRequestIdentity(capturedRequest)
+    editingRequestName.value = capturedRequest?.name ?? editingRequestName.value
   } else {
+    editingRequestRefID.value = undefined
     editingRequestID.value = requestIndex
   }
   confirmModalTitle.value = `${t("confirm.remove_request")}`
@@ -2426,9 +2436,36 @@ const onRemoveRequest = async () => {
     const isValidToken = await handleTokenValidation()
     if (!isValidToken) return
     const folderPath = editingFolderPath.value
-    const requestIndex = editingRequestIndex.value
+    let requestIndex = editingRequestIndex.value
 
     if (folderPath === null || requestIndex === null) return
+
+    const folderRequests = navigateToFolderWithIndexPath(
+      restCollectionStore.value.state,
+      folderPath.split("/").map((i) => parseInt(i))
+    )?.requests
+
+    let resolvedIndex = requestIndex
+    if (editingRequestRefID.value) {
+      resolvedIndex = findRequestIndexByIdentity(
+        folderRequests ?? [],
+        editingRequestRefID.value
+      )
+    } else if (editingRequestName.value) {
+      const atIndex = folderRequests?.[requestIndex]
+      if (!atIndex || atIndex.name !== editingRequestName.value) {
+        resolvedIndex = -1
+      }
+    }
+
+    if (!folderRequests || resolvedIndex === -1) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      displayConfirmModal(false)
+      editingRequestRefID.value = undefined
+      return
+    }
+
+    requestIndex = resolvedIndex
 
     if (
       isSelected({
@@ -2465,7 +2502,11 @@ const onRemoveRequest = async () => {
       folderPath.split("/").map((i) => parseInt(i))
     )?.requests[requestIndex]
 
-    removeRESTRequest(folderPath, requestIndex, requestToRemove?.id)
+    removeRESTRequest(
+      folderPath,
+      requestIndex,
+      editingRequestRefID.value ?? requestToRemove?.id
+    )
 
     // the same function is used to reorder requests since after removing, it's basically doing reorder
     resolveSaveContextOnRequestReorder({
@@ -2475,6 +2516,7 @@ const onRemoveRequest = async () => {
       length: getRequestsByPath(myCollections.value, folderPath).length,
     })
 
+    editingRequestRefID.value = undefined
     toast.success(t("state.deleted"))
     displayConfirmModal(false)
   } else if (hasTeamWriteAccess.value) {

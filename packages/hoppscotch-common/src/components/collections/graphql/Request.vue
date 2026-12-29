@@ -223,8 +223,18 @@ const dragStart = ({ dataTransfer }: any) => {
 }
 
 const removeRequest = async () => {
+  const capturedRequestID =
+    (props.request as { _ref_id?: string })._ref_id ?? props.request.id
   const isValidToken = await handleTokenValidation()
   if (!isValidToken) return
+  if (
+    capturedRequestID &&
+    ((props.request as { _ref_id?: string })._ref_id ?? props.request.id) !==
+      capturedRequestID
+  ) {
+    toast.error(`${t("error.request_changed_in_another_tab")}`)
+    return
+  }
   // Cancel pick if the picked request is deleted
   if (
     props.picked &&
@@ -247,7 +257,11 @@ const removeRequest = async () => {
     possibleTab.value.document.isDirty = true
   }
 
-  removeGraphqlRequest(props.folderPath, props.requestIndex, props.request.id)
+  removeGraphqlRequest(
+    props.folderPath,
+    props.requestIndex,
+    capturedRequestID ?? props.request.id
+  )
   toast.success(`${t("state.deleted")}`)
 }
 </script>

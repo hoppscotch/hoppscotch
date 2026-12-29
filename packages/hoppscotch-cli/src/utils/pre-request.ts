@@ -12,6 +12,7 @@ import {
 } from "@hoppscotch/data";
 import { runPreRequestScript } from "@hoppscotch/js-sandbox/node";
 import { AwsV4Signer } from "aws4fetch";
+import axios from "axios";
 import * as A from "fp-ts/Array";
 import * as E from "fp-ts/Either";
 import * as O from "fp-ts/Option";
@@ -33,7 +34,11 @@ import {
 } from "./auth/digest";
 import { isHoppCLIError } from "./checks";
 import { arrayFlatMap, arraySort, tupleToRecord } from "./functions/array";
-import { getEffectiveFinalMetaData, getResolvedVariables } from "./getters";
+import {
+  getEffectiveFinalMetaData,
+  getMetaDataPairs,
+  getResolvedVariables,
+} from "./getters";
 import { buildEffectiveGQLPayload, isGQLStubRequest } from "./gql-request";
 import { stripComments } from "./jsonc";
 import { toFormData } from "./mutators";
@@ -202,11 +207,13 @@ export async function getEffectiveRESTRequest(
 
   const urlWithParams = (() => {
     try {
-      const url = new URL(effectiveFinalURL);
-      effectiveFinalParams.forEach(({ key, value }) => {
-        if (key !== "") url.searchParams.append(key, value);
+      // Build it with axios itself (the serializer requestRunner sends with):
+      // URLSearchParams encoding differs for characters like ! or ~, and the
+      // params object also collapses repeated keys exactly as sent.
+      return axios.getUri({
+        url: effectiveFinalURL,
+        params: getMetaDataPairs(effectiveFinalParams),
       });
-      return url.toString();
     } catch {
       return effectiveFinalURL;
     }

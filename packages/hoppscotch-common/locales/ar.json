@@ -479,8 +479,8 @@
     "import_summary_pre_request_scripts_title": "نصوص ما قبل الطلب",
     "import_summary_post_request_scripts_title": "نصوص ما بعد الطلب",
     "import_summary_not_supported_by_hoppscotch_import": "لا ندعم استيراد {featureLabel} من هذا المصدر في الوقت الحالي.",
-    "import_summary_script_found": "تم العثور على نص برمجي لكنه لم يُستورد",
-    "import_summary_scripts_found": "تم العثور على نصوص برمجية لكنها لم تُستورد",
+    "import_summary_script_found": "نص برمجي موجود لكنه لم يُستورد",
+    "import_summary_scripts_found": "نصوص برمجية موجودة لكنها لم تُستورد",
     "import_summary_enable_experimental_sandbox": "لاستيراد نصوص Postman البرمجية، فعّل «بيئة التشغيل التجريبية للنصوص» من الإعدادات. ملاحظة: هذه الميزة تجريبية."
   },
   "inspections": {

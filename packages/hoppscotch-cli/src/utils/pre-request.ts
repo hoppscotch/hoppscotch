@@ -44,6 +44,36 @@ import { stripComments } from "./jsonc";
 import { toFormData } from "./mutators";
 import { combineScriptsWithIIFE, filterValidScripts } from "@hoppscotch/js-sandbox/scripting";
 
+// Query params `AwsV4Signer` writes itself when it signs the query
+const AWS_SIGNER_QUERY_PARAMS = [
+  "X-Amz-Algorithm",
+  "X-Amz-Credential",
+  "X-Amz-Date",
+  "X-Amz-SignedHeaders",
+  "X-Amz-Signature",
+];
+
+// Drops the query params named in `keys`, leaving the rest of the URL as written
+const removeQueryParams = (url: string, keys: string[]) => {
+  const [beforeHash, ...hash] = url.split("#");
+  const [base, ...query] = beforeHash.split("?");
+
+  if (query.length === 0) {
+    return url;
+  }
+
+  const kept = query
+    .join("?")
+    .split("&")
+    .filter((pair) => {
+      const [key] = new URLSearchParams(pair).keys();
+      return !keys.includes(key);
+    })
+    .join("&");
+
+  return [kept ? `${base}?${kept}` : base, ...hash].join("#");
+};
+
 /**
  * Runs pre-request-script runner over given request which extracts set ENVs and
  * applies them on current request to generate updated request.
@@ -183,7 +213,7 @@ export async function getEffectiveRESTRequest(
   if (E.isLeft(_effectiveFinalParams)) {
     return _effectiveFinalParams;
   }
-  const effectiveFinalParams = _effectiveFinalParams.right;
+  let effectiveFinalParams = _effectiveFinalParams.right;
 
   // Parsing final-body with applied ENVs. GraphQL stubs assemble their
   // payload from the raw query/variables AFTER templating — see gql-request.ts
@@ -208,7 +238,7 @@ export async function getEffectiveRESTRequest(
       })
     );
   }
-  const effectiveFinalURL = _effectiveFinalURL.right;
+  let effectiveFinalURL = _effectiveFinalURL.right;
 
   // The URL as it goes on the wire, with the `params` entries appended the same
   // way `axios` does it while sending. AWS Signature, Digest and HAWK auth sign
@@ -289,6 +319,23 @@ export async function getEffectiveRESTRequest(
       const currentDate = new Date();
       const amzDate = currentDate.toISOString().replace(/[:-]|\.\d{3}/g, "");
       const { method } = request;
+      const sessionToken =
+        request.auth.serviceToken &&
+        parseTemplateString(request.auth.serviceToken, resolvedVariables);
+
+      // A copy of a signer field left in the request (say, from a pasted
+      // presigned URL) would be sent instead of the signed value
+      if (addTo === "QUERY_PARAMS") {
+        const signerKeys = sessionToken
+          ? [...AWS_SIGNER_QUERY_PARAMS, "X-Amz-Security-Token"]
+          : AWS_SIGNER_QUERY_PARAMS;
+
+        effectiveFinalURL = removeQueryParams(effectiveFinalURL, signerKeys);
+        effectiveFinalParams = effectiveFinalParams.filter(
+          ({ key }) => !signerKeys.includes(key)
+        );
+      }
+
       const urlToSign = getURLToSign();
 
       const signer = new AwsV4Signer({
@@ -313,9 +360,7 @@ export async function getEffectiveRESTRequest(
           resolvedVariables
         ),
         url: urlToSign,
-        sessionToken:
-          request.auth.serviceToken &&
-          parseTemplateString(request.auth.serviceToken, resolvedVariables),
+        sessionToken,
       });
 
       const sign = await signer.sign();

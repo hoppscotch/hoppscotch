@@ -4,6 +4,7 @@ import * as E from "fp-ts/Either";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { preRequestScriptRunner } from "../../utils/pre-request";
+import { createRequest } from "../../utils/request";
 
 const URL_WITHOUT_QUERY = "https://example.com/api";
 const URL_WITH_QUERY = "https://example.com/api?page=2";
@@ -58,6 +59,9 @@ const runPreRequest = async (
   return result.right.effectiveRequest;
 };
 
+const getSentURL = (request: Awaited<ReturnType<typeof runPreRequest>>) =>
+  new URL(axios.getUri(createRequest(request)));
+
 const getHeader = (
   request: Awaited<ReturnType<typeof runPreRequest>>,
   name: string
@@ -101,17 +105,54 @@ describe("preRequestScriptRunner - signing requests with params", () => {
         addTo: "QUERY_PARAMS",
       });
 
-      const sentURL = new URL(
-        axios.getUri({
-          url: result.effectiveFinalURL,
-          params: Object.fromEntries(
-            result.effectiveFinalParams.map(({ key, value }) => [key, value])
-          ),
-        })
-      );
+      const sentURL = getSentURL(result);
+      const paramKeys = result.effectiveFinalParams.map(({ key }) => key);
 
+      expect(paramKeys).toEqual([...new Set(paramKeys)]);
       expect(sentURL.searchParams.getAll("page")).toEqual(["2"]);
       expect(sentURL.searchParams.getAll("X-Amz-Signature")).toHaveLength(1);
+    }
+  );
+
+  const STALE_FIELDS = {
+    "X-Amz-Date": "20200101T000000Z",
+    "X-Amz-Security-Token": "stale-token",
+    "X-Amz-Signature": "stale-signature",
+  };
+
+  test.each([
+    [
+      "the params",
+      URL_WITHOUT_QUERY,
+      [
+        PAGE_PARAM,
+        ...Object.entries(STALE_FIELDS).map(([key, value]) => ({
+          ...PAGE_PARAM,
+          key,
+          value,
+        })),
+      ],
+    ],
+    [
+      "the endpoint",
+      `${URL_WITH_QUERY}&${new URLSearchParams(STALE_FIELDS)}`,
+      [],
+    ],
+  ])(
+    "AWS Signature query params replace signer fields left in %s",
+    async (_, endpoint, params) => {
+      const auth = {
+        ...AWS_AUTH,
+        serviceToken: "session-token",
+        addTo: "QUERY_PARAMS" as const,
+      };
+
+      const stale = await runPreRequest(endpoint, params, auth);
+      const clean = await runPreRequest(URL_WITH_QUERY, [], auth);
+
+      expect([...getSentURL(stale).searchParams].sort()).toEqual(
+        [...getSentURL(clean).searchParams].sort()
+      );
     }
   );
 

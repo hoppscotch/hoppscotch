@@ -1704,7 +1704,8 @@ export const getRequestIdentity = (
 export const findRequestIndexByIdentity = (
   requests: ReadonlyArray<{ _ref_id?: string; id?: string }>,
   identity: string | undefined,
-  preferredIndex?: number
+  preferredIndex?: number,
+  capturedMatchCount: number = 1
 ): number => {
   if (!identity) return -1
   const matches = (req: { _ref_id?: string; id?: string }) =>
@@ -1721,7 +1722,19 @@ export const findRequestIndexByIdentity = (
   requests.forEach((req, index) => {
     if (matches(req)) found.push(index)
   })
-  return found.length === 1 ? found[0] : -1
+  if (found.length !== 1) return -1
+  if (capturedMatchCount > 1) return -1
+  return found[0]
+}
+
+export const countRequestIdentityMatches = (
+  requests: ReadonlyArray<{ _ref_id?: string; id?: string }>,
+  identity: string | undefined
+): number => {
+  if (!identity) return 0
+  return requests.filter(
+    (req) => req._ref_id === identity || req.id === identity
+  ).length
 }
 
 export const restCollectionStore = new DispatchingStore(

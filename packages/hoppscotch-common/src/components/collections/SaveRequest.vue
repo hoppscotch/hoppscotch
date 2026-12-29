@@ -147,6 +147,7 @@ import {
   editRESTRequest,
   findRequestIndexByIdentity,
   getRequestIdentity,
+  countRequestIdentityMatches,
   graphqlCollectionStore,
   navigateToFolderWithIndexPath,
   restCollectionStore,
@@ -293,6 +294,7 @@ const collectionsType = ref<CollectionType>({
 const picked = ref<Picked | null>(null)
 const pickedRequestRefID = ref<string | undefined>(undefined)
 const pickedRequestName = ref<string | undefined>(undefined)
+const pickedRequestIdentityCount = ref(0)
 
 const modalLoadingState = ref(false)
 
@@ -323,19 +325,46 @@ const onSelect = (pickedVal: Picked | null) => {
   picked.value = pickedVal
   pickedRequestRefID.value = undefined
   pickedRequestName.value = undefined
+  pickedRequestIdentityCount.value = 0
   if (pickedVal?.pickedType === "my-request") {
-    const target = navigateToFolderWithIndexPath(
+    const folderRequests = navigateToFolderWithIndexPath(
       restCollectionStore.value.state,
       pickedVal.folderPath.split("/").map((x) => parseInt(x))
-    )?.requests[pickedVal.requestIndex]
-    pickedRequestRefID.value = getRequestIdentity(target)
+    )?.requests
+    const target = folderRequests?.[pickedVal.requestIndex]
+    let identity = getRequestIdentity(target)
+    if (!identity && target) {
+      const newId = generateUniqueRefId("req")
+      editRESTRequest(pickedVal.folderPath, pickedVal.requestIndex, {
+        ...target,
+        _ref_id: newId,
+      })
+      identity = newId
+    }
+    pickedRequestRefID.value = identity
+    pickedRequestIdentityCount.value = identity
+      ? countRequestIdentityMatches(folderRequests ?? [], identity)
+      : 0
     pickedRequestName.value = target?.name
   } else if (pickedVal?.pickedType === "gql-my-request") {
-    const target = navigateToFolderWithIndexPath(
+    const folderRequests = navigateToFolderWithIndexPath(
       graphqlCollectionStore.value.state,
       pickedVal.folderPath.split("/").map((x) => parseInt(x))
-    )?.requests[pickedVal.requestIndex]
-    pickedRequestRefID.value = getRequestIdentity(target)
+    )?.requests
+    const target = folderRequests?.[pickedVal.requestIndex]
+    let identity = getRequestIdentity(target)
+    if (!identity && target) {
+      const newId = generateUniqueRefId("req")
+      editGraphqlRequest(pickedVal.folderPath, pickedVal.requestIndex, {
+        ...target,
+        _ref_id: newId,
+      } as HoppGQLRequest)
+      identity = newId
+    }
+    pickedRequestRefID.value = identity
+    pickedRequestIdentityCount.value = identity
+      ? countRequestIdentityMatches(folderRequests ?? [], identity)
+      : 0
     pickedRequestName.value = target?.name
   }
 }
@@ -375,7 +404,8 @@ const resolvePickedRequestIndex = (
     const resolved = findRequestIndexByIdentity(
       folderRequests,
       pickedRequestRefID.value,
-      pickedIndex
+      pickedIndex,
+      pickedRequestIdentityCount.value
     )
     return resolved === -1 ? null : resolved
   }

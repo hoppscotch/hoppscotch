@@ -383,6 +383,7 @@ import {
   addRESTCollection,
   addRESTFolder,
   cascadeParentCollectionForProperties,
+  countRequestIdentityMatches,
   duplicateRESTCollection,
   editRESTCollection,
   editRESTFolder,
@@ -483,6 +484,7 @@ const editingResponseOldName = ref("")
 const editingRequestIndex = ref<number | null>(null)
 const editingRequestID = ref<string | null>(null)
 const editingRequestRefID = ref<string | undefined>(undefined)
+const editingRequestIdentityCount = ref(0)
 
 const editingResponseID = ref<string | null>(null)
 const showAddExampleModal = ref(false)
@@ -2417,14 +2419,28 @@ const removeRequest = (payload: {
   if (collectionsType.value.type === "my-collections" && folderPath) {
     editingFolderPath.value = folderPath
     editingRequestIndex.value = parseInt(requestIndex)
-    const capturedRequest = navigateToFolderWithIndexPath(
+    const folderRequests = navigateToFolderWithIndexPath(
       restCollectionStore.value.state,
       folderPath.split("/").map((i) => parseInt(i))
-    )?.requests[parseInt(requestIndex)]
-    editingRequestRefID.value = getRequestIdentity(capturedRequest)
+    )?.requests
+    const capturedRequest = folderRequests?.[parseInt(requestIndex)]
+    let identity = getRequestIdentity(capturedRequest)
+    if (!identity && capturedRequest) {
+      const newId = generateUniqueRefId("req")
+      editRESTRequest(folderPath, parseInt(requestIndex), {
+        ...capturedRequest,
+        _ref_id: newId,
+      })
+      identity = newId
+    }
+    editingRequestRefID.value = identity
+    editingRequestIdentityCount.value = identity
+      ? countRequestIdentityMatches(folderRequests ?? [], identity)
+      : 0
     editingRequestName.value = capturedRequest?.name ?? editingRequestName.value
   } else {
     editingRequestRefID.value = undefined
+    editingRequestIdentityCount.value = 0
     editingRequestID.value = requestIndex
   }
   confirmModalTitle.value = `${t("confirm.remove_request")}`
@@ -2448,13 +2464,15 @@ const onRemoveRequest = async () => {
     const resolvedIndex = findRequestIndexByIdentity(
       folderRequests ?? [],
       editingRequestRefID.value,
-      requestIndex
+      requestIndex,
+      editingRequestIdentityCount.value
     )
 
     if (!folderRequests || resolvedIndex === -1) {
       toast.error(`${t("error.request_changed_in_another_tab")}`)
       displayConfirmModal(false)
       editingRequestRefID.value = undefined
+      editingRequestIdentityCount.value = 0
       return
     }
 
@@ -2510,6 +2528,7 @@ const onRemoveRequest = async () => {
     })
 
     editingRequestRefID.value = undefined
+    editingRequestIdentityCount.value = 0
     toast.success(t("state.deleted"))
     displayConfirmModal(false)
   } else if (hasTeamWriteAccess.value) {

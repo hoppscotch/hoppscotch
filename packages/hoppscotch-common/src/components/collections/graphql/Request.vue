@@ -137,8 +137,9 @@ import IconTrash2 from "~icons/lucide/trash-2"
 import { PropType, computed, ref } from "vue"
 import { useI18n } from "@composables/i18n"
 import { useToast } from "@composables/toast"
-import { HoppGQLRequest } from "@hoppscotch/data"
+import { generateUniqueRefId, HoppGQLRequest } from "@hoppscotch/data"
 import {
+  editGraphqlRequest,
   getRequestIdentity,
   removeGraphqlRequest,
 } from "~/newstore/collections"
@@ -192,7 +193,16 @@ const dragging = ref(false)
 const confirmRemove = ref(false)
 const capturedRemoveID = ref<string | undefined>(undefined)
 const openRemoveConfirmation = () => {
-  capturedRemoveID.value = getRequestIdentity(props.request)
+  let identity = getRequestIdentity(props.request)
+  if (!identity) {
+    const newId = generateUniqueRefId("req")
+    editGraphqlRequest(props.folderPath, props.requestIndex, {
+      ...props.request,
+      _ref_id: newId,
+    })
+    identity = newId
+  }
+  capturedRemoveID.value = identity
   confirmRemove.value = true
 }
 

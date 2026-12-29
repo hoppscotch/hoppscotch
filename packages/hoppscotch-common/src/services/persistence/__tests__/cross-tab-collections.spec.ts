@@ -20,6 +20,8 @@ import {
   editRESTRequest,
   graphqlCollectionStore,
   getRequestIdentity,
+  countRequestIdentityMatches,
+  findRequestIndexByIdentity,
   removeGraphqlRequest,
   removeRESTRequest,
   restCollectionStore,
@@ -1238,5 +1240,30 @@ describe("collection persistence across browser tabs", () => {
         restCollectionStore.value.state[0].requests.map((req) => req.name)
       ).toEqual(["Request C"])
     })
+  })
+
+  it("treats a moved duplicate capture as ambiguous when the preferred copy is gone", () => {
+    const folder = [
+      { _ref_id: "dup", name: "Orig" },
+      { _ref_id: "req_c", name: "C" },
+    ]
+    expect(countRequestIdentityMatches(folder, "dup")).toBe(1)
+    expect(findRequestIndexByIdentity(folder, "dup", 1, 2)).toBe(-1)
+  })
+
+  it("resolves a uniquely captured request that moved", () => {
+    const folder = [
+      { _ref_id: "req_c", name: "C" },
+      { _ref_id: "dup", name: "Dup" },
+    ]
+    expect(findRequestIndexByIdentity(folder, "dup", 0, 1)).toBe(1)
+  })
+
+  it("keeps the preferred copy when duplicates exist", () => {
+    const folder = [
+      { _ref_id: "dup", name: "Orig" },
+      { _ref_id: "dup", name: "Copy" },
+    ]
+    expect(findRequestIndexByIdentity(folder, "dup", 1, 2)).toBe(1)
   })
 })

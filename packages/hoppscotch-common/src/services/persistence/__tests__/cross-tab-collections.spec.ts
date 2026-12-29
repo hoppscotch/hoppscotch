@@ -19,6 +19,7 @@ import {
   editGraphqlRequest,
   editRESTRequest,
   graphqlCollectionStore,
+  getRequestIdentity,
   removeGraphqlRequest,
   removeRESTRequest,
   restCollectionStore,
@@ -1093,6 +1094,149 @@ describe("collection persistence across browser tabs", () => {
       expect(
         graphqlCollectionStore.value.state[0].requests.map((req) => req.name)
       ).toEqual(["Request A", "Request C"])
+    })
+  })
+
+  it("prefers a non-empty _ref_id and falls back to id for identity", () => {
+    expect(getRequestIdentity({ _ref_id: "ref_x", id: "srv_x" })).toEqual(
+      "ref_x"
+    )
+    expect(getRequestIdentity({ _ref_id: "", id: "srv_x" })).toEqual("srv_x")
+    expect(getRequestIdentity({ _ref_id: "", id: "" })).toEqual(undefined)
+    expect(getRequestIdentity({ _ref_id: "", id: undefined })).toEqual(
+      undefined
+    )
+    expect(getRequestIdentity(undefined)).toEqual(undefined)
+  })
+
+  it("deletes a request with empty _ref_id by its server id after a shift", async () => {
+    const { collections } = makeRESTCollectionsWithRequests()
+    const template = collections[0].requests[0]
+    const requestC = { ...template, name: "Request C", _ref_id: "req_c" }
+    collections[0].requests[0] = {
+      ...collections[0].requests[0],
+      _ref_id: "",
+      id: "srv_a",
+    }
+    collections[0].requests[1] = {
+      ...collections[0].requests[1],
+      _ref_id: "",
+      id: "srv_b",
+    }
+    collections[0].requests = [...collections[0].requests, requestC]
+    setRESTCollections(collections)
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request B", "Request C"])
+    })
+
+    removeRESTRequest("0", 0, "srv_a")
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request B", "Request C"])
+    })
+
+    removeRESTRequest("0", 1, "srv_b")
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request C"])
+    })
+  })
+
+  it("deletes the selected copy when duplicate requests share an identity", async () => {
+    const { collections } = makeRESTCollectionsWithRequests()
+    collections[0].requests[0] = {
+      ...collections[0].requests[0],
+      _ref_id: "dup_ref",
+    }
+    collections[0].requests[1] = {
+      ...collections[0].requests[1],
+      _ref_id: "dup_ref",
+    }
+    setRESTCollections(collections)
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request B"])
+    })
+
+    removeRESTRequest("0", 1, "dup_ref")
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A"])
+    })
+  })
+
+  it("does not delete when a duplicated identity is ambiguous", async () => {
+    const { collections } = makeRESTCollectionsWithRequests()
+    const template = collections[0].requests[0]
+    const requestC = { ...template, name: "Request C", _ref_id: "req_c" }
+    collections[0].requests[0] = {
+      ...collections[0].requests[0],
+      _ref_id: "dup_ref",
+    }
+    collections[0].requests[1] = {
+      ...collections[0].requests[1],
+      _ref_id: "dup_ref",
+    }
+    collections[0].requests = [...collections[0].requests, requestC]
+    setRESTCollections(collections)
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request B", "Request C"])
+    })
+
+    removeRESTRequest("0", 2, "dup_ref")
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request B", "Request C"])
+    })
+  })
+
+  it("deletes by server id when the request also has a local identity", async () => {
+    const { collections } = makeRESTCollectionsWithRequests()
+    const template = collections[0].requests[0]
+    const requestC = { ...template, name: "Request C", _ref_id: "req_c" }
+    collections[0].requests[1] = {
+      ...collections[0].requests[1],
+      id: "srv_b",
+    }
+    collections[0].requests = [...collections[0].requests, requestC]
+    setRESTCollections(collections)
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request A", "Request B", "Request C"])
+    })
+
+    removeRESTRequest("0", 0, "req_a")
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request B", "Request C"])
+    })
+
+    removeRESTRequest("0", 1, "srv_b")
+
+    await vi.waitFor(() => {
+      expect(
+        restCollectionStore.value.state[0].requests.map((req) => req.name)
+      ).toEqual(["Request C"])
     })
   })
 })

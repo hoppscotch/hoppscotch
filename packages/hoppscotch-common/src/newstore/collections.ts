@@ -878,7 +878,8 @@ const restCollectionDispatchers = defineDispatchers({
     if (requestID) {
       resolvedIndex = findRequestIndexByIdentity(
         targetLocation.requests,
-        requestID
+        requestID,
+        requestIndex
       )
       if (resolvedIndex === -1) {
         console.log(
@@ -1610,7 +1611,8 @@ const gqlCollectionDispatchers = defineDispatchers({
     if (requestID) {
       resolvedIndex = findRequestIndexByIdentity(
         targetLocation.requests,
-        requestID
+        requestID,
+        requestIndex
       )
       if (resolvedIndex === -1) {
         console.log(
@@ -1696,16 +1698,30 @@ const gqlCollectionDispatchers = defineDispatchers({
 
 export const getRequestIdentity = (
   request: { _ref_id?: string; id?: string } | null | undefined
-): string | undefined => request?._ref_id ?? request?.id
+): string | undefined =>
+  request?._ref_id ? request._ref_id : request?.id || undefined
 
 export const findRequestIndexByIdentity = (
   requests: ReadonlyArray<{ _ref_id?: string; id?: string }>,
-  identity: string | undefined
+  identity: string | undefined,
+  preferredIndex?: number
 ): number => {
   if (!identity) return -1
-  const byRefID = requests.findIndex((req) => req._ref_id === identity)
-  if (byRefID !== -1) return byRefID
-  return requests.findIndex((req) => req.id === identity)
+  const matches = (req: { _ref_id?: string; id?: string }) =>
+    req._ref_id === identity || req.id === identity
+  if (
+    preferredIndex !== undefined &&
+    preferredIndex >= 0 &&
+    preferredIndex < requests.length &&
+    matches(requests[preferredIndex])
+  ) {
+    return preferredIndex
+  }
+  const found: number[] = []
+  requests.forEach((req, index) => {
+    if (matches(req)) found.push(index)
+  })
+  return found.length === 1 ? found[0] : -1
 }
 
 export const restCollectionStore = new DispatchingStore(

@@ -145,6 +145,7 @@ import {
   cascadeParentCollectionForProperties,
   editGraphqlRequest,
   editRESTRequest,
+  findRequestIndexByIdentity,
   getRequestIdentity,
   graphqlCollectionStore,
   navigateToFolderWithIndexPath,
@@ -356,16 +357,34 @@ const applyTargetRequestIdentity = (
   }
 }
 
-const isPickedRequestStale = (
-  targetRequest: { _ref_id?: string; id?: string; name?: string } | undefined
-) => {
+const resolvePickedRequestIndex = (
+  folderRequests:
+    ReadonlyArray<{ _ref_id?: string; id?: string; name?: string }> | undefined
+): number | null => {
+  const pickedVal = picked.value
+  if (
+    !folderRequests ||
+    !pickedVal ||
+    (pickedVal.pickedType !== "my-request" &&
+      pickedVal.pickedType !== "gql-my-request")
+  ) {
+    return null
+  }
+  const pickedIndex = pickedVal.requestIndex
   if (pickedRequestRefID.value) {
-    return getRequestIdentity(targetRequest) !== pickedRequestRefID.value
+    const resolved = findRequestIndexByIdentity(
+      folderRequests,
+      pickedRequestRefID.value,
+      pickedIndex
+    )
+    return resolved === -1 ? null : resolved
   }
   if (pickedRequestName.value) {
-    return !targetRequest || targetRequest.name !== pickedRequestName.value
+    return folderRequests[pickedIndex]?.name === pickedRequestName.value
+      ? pickedIndex
+      : null
   }
-  return false
+  return null
 }
 
 const saveRequestAs = async () => {
@@ -519,25 +538,25 @@ const saveRequestAs = async () => {
     // Overwriting replaces the target's content, not its identity — keep the
     // target's own `_ref_id` and backend `id` so its tabs stay bound to it and
     // the source doesn't share identity with the copy
-    const targetRequest = navigateToFolderWithIndexPath(
+    const folderRequests = navigateToFolderWithIndexPath(
       restCollectionStore.value.state,
       picked.value.folderPath.split("/").map((x) => parseInt(x))
-    )?.requests[picked.value.requestIndex]
+    )?.requests
 
-    if (isPickedRequestStale(targetRequest)) {
+    const resolvedIndex = resolvePickedRequestIndex(folderRequests)
+
+    if (resolvedIndex === null) {
       toast.error(`${t("error.request_changed_in_another_tab")}`)
       return
     }
+
+    const targetRequest = folderRequests?.[resolvedIndex]
 
     // Delete rather than assign undefined — an explicit undefined key survives
     // into the store and not every sync backend tolerates it
     applyTargetRequestIdentity(requestUpdated, targetRequest)
 
-    editRESTRequest(
-      picked.value.folderPath,
-      picked.value.requestIndex,
-      requestUpdated
-    )
+    editRESTRequest(picked.value.folderPath, resolvedIndex, requestUpdated)
 
     if (isGQLRequest(requestUpdated)) {
       workspaceTabs.currentActiveTab.value.document = {
@@ -548,7 +567,7 @@ const saveRequestAs = async () => {
         saveContext: {
           originLocation: "user-collection",
           folderPath: picked.value.folderPath,
-          requestIndex: picked.value.requestIndex,
+          requestIndex: resolvedIndex,
           requestRefID: requestUpdated._ref_id ?? requestUpdated.id,
         },
         inheritedProperties: cascadeParentCollectionForProperties(
@@ -564,7 +583,7 @@ const saveRequestAs = async () => {
         saveContext: {
           originLocation: "user-collection",
           folderPath: picked.value.folderPath,
-          requestIndex: picked.value.requestIndex,
+          requestIndex: resolvedIndex,
           requestRefID: requestUpdated._ref_id ?? requestUpdated.id,
         },
       }
@@ -634,15 +653,19 @@ const saveRequestAs = async () => {
       )
     )()
   } else if (picked.value.pickedType === "gql-my-request") {
-    const targetRequest = navigateToFolderWithIndexPath(
+    const folderRequests = navigateToFolderWithIndexPath(
       graphqlCollectionStore.value.state,
       picked.value.folderPath.split("/").map((x) => parseInt(x))
-    )?.requests[picked.value.requestIndex]
+    )?.requests
 
-    if (isPickedRequestStale(targetRequest)) {
+    const resolvedIndex = resolvePickedRequestIndex(folderRequests)
+
+    if (resolvedIndex === null) {
       toast.error(`${t("error.request_changed_in_another_tab")}`)
       return
     }
+
+    const targetRequest = folderRequests?.[resolvedIndex]
 
     // Overwrite keeps the target's identity so the tab stays bound to the
     // request it replaced rather than the source it was copied from.
@@ -653,7 +676,7 @@ const saveRequestAs = async () => {
 
     editGraphqlRequest(
       picked.value.folderPath,
-      picked.value.requestIndex,
+      resolvedIndex,
       requestUpdated as HoppGQLRequest
     )
 
@@ -664,7 +687,7 @@ const saveRequestAs = async () => {
       saveContext: {
         originLocation: "user-collection",
         folderPath: picked.value.folderPath,
-        requestIndex: picked.value.requestIndex,
+        requestIndex: resolvedIndex,
         ...(requestRefID ? { requestRefID } : {}),
       },
     }

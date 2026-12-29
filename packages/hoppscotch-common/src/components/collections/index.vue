@@ -2445,18 +2445,11 @@ const onRemoveRequest = async () => {
       folderPath.split("/").map((i) => parseInt(i))
     )?.requests
 
-    let resolvedIndex = requestIndex
-    if (editingRequestRefID.value) {
-      resolvedIndex = findRequestIndexByIdentity(
-        folderRequests ?? [],
-        editingRequestRefID.value
-      )
-    } else if (editingRequestName.value) {
-      const atIndex = folderRequests?.[requestIndex]
-      if (!atIndex || atIndex.name !== editingRequestName.value) {
-        resolvedIndex = -1
-      }
-    }
+    const resolvedIndex = findRequestIndexByIdentity(
+      folderRequests ?? [],
+      editingRequestRefID.value,
+      requestIndex
+    )
 
     if (!folderRequests || resolvedIndex === -1) {
       toast.error(`${t("error.request_changed_in_another_tab")}`)
@@ -2505,7 +2498,7 @@ const onRemoveRequest = async () => {
     removeRESTRequest(
       folderPath,
       requestIndex,
-      editingRequestRefID.value ?? requestToRemove?.id
+      requestToRemove?.id || editingRequestRefID.value
     )
 
     // the same function is used to reorder requests since after removing, it's basically doing reorder

@@ -107,7 +107,7 @@
                   :shortcut="['⌫']"
                   @click="
                     () => {
-                      confirmRemove = true
+                      openRemoveConfirmation()
                       hide()
                     }
                   "
@@ -138,7 +138,10 @@ import { PropType, computed, ref } from "vue"
 import { useI18n } from "@composables/i18n"
 import { useToast } from "@composables/toast"
 import { HoppGQLRequest } from "@hoppscotch/data"
-import { removeGraphqlRequest } from "~/newstore/collections"
+import {
+  getRequestIdentity,
+  removeGraphqlRequest,
+} from "~/newstore/collections"
 import { handleTokenValidation } from "~/helpers/handleTokenValidation"
 import { useService } from "dioc/vue"
 import { GQLTabService } from "~/services/tab/graphql"
@@ -187,6 +190,11 @@ const emit = defineEmits([
 
 const dragging = ref(false)
 const confirmRemove = ref(false)
+const capturedRemoveID = ref<string | undefined>(undefined)
+const openRemoveConfirmation = () => {
+  capturedRemoveID.value = getRequestIdentity(props.request)
+  confirmRemove.value = true
+}
 
 const isSelected = computed(
   () =>
@@ -223,15 +231,10 @@ const dragStart = ({ dataTransfer }: any) => {
 }
 
 const removeRequest = async () => {
-  const capturedRequestID =
-    (props.request as { _ref_id?: string })._ref_id ?? props.request.id
+  const expectedID = capturedRemoveID.value || getRequestIdentity(props.request)
   const isValidToken = await handleTokenValidation()
   if (!isValidToken) return
-  if (
-    capturedRequestID &&
-    ((props.request as { _ref_id?: string })._ref_id ?? props.request.id) !==
-      capturedRequestID
-  ) {
+  if (!expectedID || getRequestIdentity(props.request) !== expectedID) {
     toast.error(`${t("error.request_changed_in_another_tab")}`)
     return
   }
@@ -260,7 +263,7 @@ const removeRequest = async () => {
   removeGraphqlRequest(
     props.folderPath,
     props.requestIndex,
-    capturedRequestID ?? props.request.id
+    props.request.id || expectedID
   )
   toast.success(`${t("state.deleted")}`)
 }

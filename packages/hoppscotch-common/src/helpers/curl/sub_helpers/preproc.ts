@@ -57,6 +57,61 @@ const prescreenXArgs = flow(
 )
 
 /**
+ * Remove curl output/display flags (-s, -S, -v, -i, -sS, --silent, etc.) that don't
+ * affect the HTTP request. Only strips when outside quotes so header/data/URL
+ * content is never touched.
+ */
+const OUTPUT_FLAG_PATTERNS = [
+  // short flags, alone or combined: -s, -S, -v, -i, -sS, -sSv ...
+  /^\s+-[sSvi]+(?=\s|$)/,
+  // long output/display flags
+  /^\s+--(?:silent|show-error|verbose|include|progress-bar|no-progress-meter)(?=\s|$)/,
+]
+
+const removeCurlOutputFlags = (curlCmd: string): string => {
+  let i = 0
+  let out = ""
+  let inQuote: "'" | '"' | null = null
+
+  while (i < curlCmd.length) {
+    const ch = curlCmd[i]
+
+    if (inQuote === null) {
+      const rest = curlCmd.slice(i)
+      const flag = OUTPUT_FLAG_PATTERNS.map((re) => rest.match(re)).find(
+        (m) => m !== null
+      )
+      if (flag) {
+        // Replace the whole match (any amount of whitespace + flag) with one space
+        out += " "
+        i += flag[0].length
+        continue
+      }
+      if (ch === "\\" && i + 1 < curlCmd.length) {
+        // Escaped character outside quotes (e.g. "\ "): copy both verbatim so
+        // an escaped space is never treated as a flag boundary
+        out += ch + curlCmd[i + 1]
+        i += 2
+        continue
+      }
+      if (ch === "'" || ch === '"') inQuote = ch
+    } else if (inQuote === '"' && ch === "\\" && i + 1 < curlCmd.length) {
+      // Escaped character inside double quotes: copy both verbatim
+      out += ch + curlCmd[i + 1]
+      i += 2
+      continue
+    } else if (ch === inQuote) {
+      inQuote = null
+    }
+
+    out += ch
+    i += 1
+  }
+
+  return out
+}
+
+/**
  * Sanitizes and makes curl string processable
  * @param curlCommand Raw curl command string
  * @returns Processed curl command string
@@ -65,7 +120,14 @@ export const preProcessCurlCommand = (curlCommand: string) =>
   pipe(
     curlCommand,
     O.fromPredicate((curlCmd) => curlCmd.length > 0),
-    O.map(flow(paperCuts, replaceLongOptions, prescreenXArgs)),
+    O.map(
+      flow(
+        paperCuts,
+        replaceLongOptions,
+        prescreenXArgs,
+        removeCurlOutputFlags
+      )
+    ),
     O.getOrElse(() => "")
   )
 

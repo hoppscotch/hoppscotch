@@ -752,6 +752,8 @@ version = "0.1.1"
 dependencies = [
  "bytes",
  "cookie",
+ "core-foundation",
+ "core-foundation-sys",
  "curl",
  "curl-sys",
  "dashmap",
@@ -767,6 +769,7 @@ dependencies = [
  "openssl-probe",
  "openssl-sys",
  "security-framework",
+ "security-framework-sys",
  "serde",
  "serde_json",
  "strum",

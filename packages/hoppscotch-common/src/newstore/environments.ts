@@ -5,8 +5,9 @@ import {
   HOPP_SUPPORTED_PREDEFINED_VARIABLES,
 } from "@hoppscotch/data"
 import { cloneDeep, isEqual } from "lodash-es"
-import { combineLatest, Observable } from "rxjs"
-import { distinctUntilChanged, map, pluck } from "rxjs/operators"
+import { combineLatest, Observable, Subject } from "rxjs"
+import { distinctUntilChanged, map, pluck, startWith } from "rxjs/operators"
+import { watch } from "vue"
 import { uniqueID } from "~/helpers/utils/uniqueID"
 import { getService } from "~/modules/dioc"
 import DispatchingStore, {
@@ -624,7 +625,27 @@ export const aggregateEnvsWithCurrentValue$: Observable<
   const secretEnvironmentService = getService(SecretEnvironmentService)
   const currentEnvironmentValueService = getService(CurrentValueService)
 
-  return combineLatest([currentEnvironment$, globalEnv$]).pipe(
+  // Current values and secrets live in Vue-reactive maps, not in the RxJS
+  // environments store. Edits that only touch those stores (e.g. editing a
+  // current value without replacing the environment) therefore need to be
+  // bridged into this stream explicitly, or consumers would keep stale values.
+  const localValuesChanged$ = new Subject<void>()
+  watch(
+    [
+      currentEnvironmentValueService.persistableEnvironments,
+      secretEnvironmentService.persistableSecretEnvironments,
+    ],
+    () => localValuesChanged$.next(),
+    // Batched flush: restoring many environments in one go triggers a single
+    // notification instead of a deep walk per environment.
+    { deep: true }
+  )
+
+  return combineLatest([
+    currentEnvironment$,
+    globalEnv$,
+    localValuesChanged$.pipe(startWith(undefined)),
+  ]).pipe(
     map(([selectedEnv, globalEnv]) => {
       const results: AggregateEnvironment[] = []
 

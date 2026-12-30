@@ -109,6 +109,7 @@
 <script setup lang="ts">
 import { useCodemirror } from "@composables/codemirror"
 import { useI18n } from "@composables/i18n"
+import { useReadonlyStream } from "@composables/stream"
 import {
   Environment,
   HoppRESTAuth,
@@ -131,7 +132,10 @@ import {
   getEffectiveRESTRequest,
   resolvesEnvsInBody,
 } from "~/helpers/utils/EffectiveURL"
-import { getAggregateEnvsWithCurrentValue } from "~/newstore/environments"
+import {
+  aggregateEnvsWithCurrentValue$,
+  getAggregateEnvsWithCurrentValue,
+} from "~/newstore/environments"
 import {
   getEffectiveVariablesForRequest,
   filterNonEmptyEnvironmentVariables,
@@ -220,18 +224,26 @@ const getFinalURL = (input: string): string => {
   return url
 }
 
+// Subscribe to the reactive aggregate environment stream so switching the
+// active environment or editing a current value re-runs `requestCode` below.
+// `getAggregateEnvsWithCurrentValue()` reads the RxJS store synchronously,
+// which Vue cannot track from inside a computed.
+const aggregateEnvs = useReadonlyStream(
+  aggregateEnvsWithCurrentValue$,
+  getAggregateEnvsWithCurrentValue()
+)
+
 /**
  * Combines all environment variables into a single environment object
  */
 const buildFinalEnvironment = (): Environment => {
-  const aggregateEnvs = getAggregateEnvsWithCurrentValue()
   const inheritedVariables =
     currentActiveTabDocument.value.inheritedProperties?.variables || []
 
   const resolvedEnvs = getEffectiveVariablesForRequest(
     currentActiveRequest.value?.requestVariables,
     inheritedVariables,
-    aggregateEnvs
+    aggregateEnvs.value
   )
 
   const filteredVariables = filterNonEmptyEnvironmentVariables(resolvedEnvs)

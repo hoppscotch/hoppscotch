@@ -13,6 +13,12 @@
     "name": "عربى"
   },
   {
+    "code": "be",
+    "file": "be.json",
+    "iso": "be-BY",
+    "name": "Беларуская"
+  },
+  {
     "code": "ca",
     "file": "ca.json",
     "iso": "ca-CA",

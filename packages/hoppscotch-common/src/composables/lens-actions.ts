@@ -4,6 +4,7 @@ import { refAutoReset } from "@vueuse/core"
 import { computed, ComputedRef, ref, Ref, watch } from "vue"
 
 import jsonToLanguage from "~/helpers/utils/json-to-language"
+import { decodeResponseBody } from "~/helpers/utils/responseBody"
 import { platform } from "~/platform"
 import IconCheck from "~icons/lucide/check"
 import IconCopy from "~icons/lucide/copy"
@@ -173,17 +174,28 @@ export function useResponseBody(
       )
         return ""
     }
-    return getResponseBodyText(response.body)
+    return getResponseBodyText(
+      response.body,
+      "headers" in response ? getResponseContentType(response) : undefined
+    )
   })
   return {
     responseBodyText,
   }
 }
 
-export function getResponseBodyText(body: ArrayBuffer | string): string {
+const getResponseContentType = (response: {
+  headers?: { key: string; value: string }[]
+}): string | undefined =>
+  response.headers?.find((h) => h.key.toLowerCase() === "content-type")?.value
+
+export function getResponseBodyText(
+  body: ArrayBuffer | string,
+  contentType?: string | null
+): string {
   if (typeof body === "string") return body
 
-  const res = new TextDecoder("utf-8").decode(body)
+  const res = decodeResponseBody(body, contentType)
   // HACK: Temporary trailing null character issue from the extension fix
   return res.replace(/\0+$/, "")
 }

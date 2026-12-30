@@ -435,9 +435,13 @@ export const preProcessRequest = (
   if (parentHeaders?.length) {
     // Filter out header entries present in the parent (folder/collection) under the same name
     // This ensures the child headers take precedence over the parent headers
+    // Only active child headers override the parent; a disabled child header
+    // must not hide an active inherited header with the same name
     const filteredEntries = parentHeaders.filter((parentHeaderEntries) => {
       return !tempRequest.headers.some(
-        (reqHeaderEntries) => reqHeaderEntries.key === parentHeaderEntries.key
+        (reqHeaderEntries) =>
+          reqHeaderEntries.active &&
+          reqHeaderEntries.key === parentHeaderEntries.key
       );
     });
     tempRequest.headers.push(...filteredEntries);

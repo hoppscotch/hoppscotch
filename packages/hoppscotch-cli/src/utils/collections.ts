@@ -180,10 +180,13 @@ const processCollection = async (
     if (collection.headers.length) {
       // Filter out header entries present in the parent collection under the same name
       // This ensures the folder headers take precedence over the collection headers
+      // Only active folder headers override the parent; a disabled folder header
+      // must not hide an active inherited collection header with the same name
       const filteredHeaders = collection.headers.filter(
         (collectionHeaderEntries) => {
           return !updatedFolder.headers.some(
             (folderHeaderEntries) =>
+              folderHeaderEntries.active &&
               folderHeaderEntries.key === collectionHeaderEntries.key
           );
         }

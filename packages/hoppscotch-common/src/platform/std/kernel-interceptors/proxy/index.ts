@@ -459,9 +459,9 @@ export class ProxyKernelInterceptorService
                     statusText: parsedProxyResponse.statusText,
                     headers: parsedProxyResponse.headers,
                     body: {
-                      body: new TextEncoder().encode(
-                        JSON.stringify(jsonResult.value)
-                      ),
+                      // Re-serializing the parsed value would change the bytes
+                      // (large integers, trailing zeros, whitespace).
+                      body: decodedData,
                       mediaType: "application/json",
                     },
                   })

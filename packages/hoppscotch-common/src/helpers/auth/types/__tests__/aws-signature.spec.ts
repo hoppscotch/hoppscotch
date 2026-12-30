@@ -5,6 +5,9 @@ import {
   generateAwsSignatureAuthParams,
 } from "../aws-signature"
 import { createBaseRequest } from "./test-utils"
+import { AwsV4Signer } from "aws4fetch"
+import { getFinalBodyFromRequest } from "~/helpers/utils/EffectiveURL"
+import { File as NodeFile } from "node:buffer"
 
 vi.mock("aws4fetch", () => ({
   AwsV4Signer: vi.fn().mockImplementation(function (config) {
@@ -190,6 +193,26 @@ describe("AWS Signature Auth", () => {
       expect(result).toHaveLength(3)
     })
   })
+
+    test("should sign the bytes of a binary file body instead of its stringification", async () => {
+      const auth = createBaseAuth({ serviceName: "execute-api" })
+      const bytes = new Uint8Array([1, 2, 3, 4])
+      const file = new NodeFile([bytes], "payload.bin", {
+        type: "application/octet-stream",
+      })
+      const request = await createBaseRequest({
+        method: "PUT",
+        body: { contentType: "application/octet-stream", body: file },
+      })
+      vi.mocked(getFinalBodyFromRequest).mockReturnValueOnce(file)
+
+      await generateAwsSignatureAuthHeaders(auth, request, mockEnvVars)
+
+      const config = vi.mocked(AwsV4Signer).mock.calls.at(-1)![0]
+      // The buffer comes from the node realm under the jsdom test env, so a
+      // cross-realm instanceof check is unreliable; assert the bytes.
+      expect(new Uint8Array(config.body as ArrayBuffer)).toEqual(bytes)
+    })
 
   describe("generateAwsSignatureAuthParams", () => {
     test("should return empty array when addTo is not QUERY_PARAMS", async () => {

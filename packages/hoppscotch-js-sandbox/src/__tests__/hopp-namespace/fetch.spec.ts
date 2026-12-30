@@ -1514,6 +1514,176 @@ describe("hopp.fetch() and global fetch()", () => {
         })
       )
     })
+
+    test("Headers.forEach() should call back with value, key and the headers", async () => {
+      await expect(
+        runTest(
+          `
+            const headers = new Headers({ "X-B": "2", "X-A": "1" })
+            const seen = []
+            const context = { marker: "ctx" }
+
+            headers.forEach(function (value, key, parent) {
+              seen.push(key + "=" + value)
+              pw.expect(parent === headers).toBe(true)
+              pw.expect(this.marker).toBe("ctx")
+            }, context)
+
+            pw.expect(seen.join(",")).toBe("x-a=1,x-b=2")
+          `,
+          { global: [], selected: [] },
+          undefined,
+          undefined,
+          undefined
+        )()
+      ).resolves.toEqualRight([
+        expect.objectContaining({
+          expectResults: [
+            { status: "pass", message: "Expected 'true' to be 'true'" },
+            { status: "pass", message: "Expected 'ctx' to be 'ctx'" },
+            { status: "pass", message: "Expected 'true' to be 'true'" },
+            { status: "pass", message: "Expected 'ctx' to be 'ctx'" },
+            {
+              status: "pass",
+              message: "Expected 'x-a=1,x-b=2' to be 'x-a=1,x-b=2'",
+            },
+          ],
+        }),
+      ])
+    })
+
+    test("Headers.forEach() should see changes made during the loop and reject a non-function callback", async () => {
+      await expect(
+        runTest(
+          `
+            const headers = new Headers({ "X-A": "1", "X-B": "2", "X-C": "3" })
+            const seen = []
+
+            headers.forEach(function (value, key) {
+              seen.push(key + "=" + value)
+              if (key === "x-a") {
+                headers.delete("X-B")
+                headers.set("X-C", "changed")
+              }
+            })
+
+            let threw = false
+            try {
+              new Headers().forEach("not a function")
+            } catch (e) {
+              threw = e instanceof TypeError
+            }
+
+            pw.expect(seen.join(",")).toBe("x-a=1,x-c=changed")
+            pw.expect(threw).toBe(true)
+          `,
+          { global: [], selected: [] },
+          undefined,
+          undefined,
+          undefined
+        )()
+      ).resolves.toEqualRight([
+        expect.objectContaining({
+          expectResults: [
+            {
+              status: "pass",
+              message: "Expected 'x-a=1,x-c=changed' to be 'x-a=1,x-c=changed'",
+            },
+            { status: "pass", message: "Expected 'true' to be 'true'" },
+          ],
+        }),
+      ])
+    })
+
+    test("Headers should be iterable with for...of", async () => {
+      await expect(
+        runTest(
+          `
+            const headers = new Headers({ "X-A": "1", "X-B": "2" })
+            const seen = []
+
+            for (const [key, value] of headers) {
+              seen.push(key + "=" + value)
+            }
+
+            pw.expect(seen.join(",")).toBe("x-a=1,x-b=2")
+          `,
+          { global: [], selected: [] },
+          undefined,
+          undefined,
+          undefined
+        )()
+      ).resolves.toEqualRight([
+        expect.objectContaining({
+          expectResults: [
+            {
+              status: "pass",
+              message: "Expected 'x-a=1,x-b=2' to be 'x-a=1,x-b=2'",
+            },
+          ],
+        }),
+      ])
+    })
+
+    test("new Headers(headers) should copy the entries independently", async () => {
+      await expect(
+        runTest(
+          `
+            const original = new Headers({ "X-Custom": "value" })
+            const copy = new Headers(original)
+            copy.set("X-Other", "other")
+
+            pw.expect(copy.get("X-Custom")).toBe("value")
+            pw.expect(Array.from(copy.keys()).join(",")).toBe("x-custom,x-other")
+            pw.expect(Array.from(original.keys()).join(",")).toBe("x-custom")
+
+            const fromPairs = new Headers([["X-Pair", "pair"]])
+            pw.expect(fromPairs.get("X-Pair")).toBe("pair")
+          `,
+          { global: [], selected: [] },
+          undefined,
+          undefined,
+          undefined
+        )()
+      ).resolves.toEqualRight([
+        expect.objectContaining({
+          expectResults: [
+            { status: "pass", message: "Expected 'value' to be 'value'" },
+            {
+              status: "pass",
+              message: "Expected 'x-custom,x-other' to be 'x-custom,x-other'",
+            },
+            { status: "pass", message: "Expected 'x-custom' to be 'x-custom'" },
+            { status: "pass", message: "Expected 'pair' to be 'pair'" },
+          ],
+        }),
+      ])
+    })
+
+    test("new Headers(record) should not treat a record with an entries member as headers", async () => {
+      await expect(
+        runTest(
+          `
+            const headers = new Headers({ entries: () => undefined, "X-A": "1" })
+            pw.expect(headers.get("X-A")).toBe("1")
+
+            const map = new Headers(new Map([["X-M", "m"]]))
+            pw.expect(map.get("X-M")).toBe("m")
+          `,
+          { global: [], selected: [] },
+          undefined,
+          undefined,
+          undefined
+        )()
+      ).resolves.toEqualRight([
+        expect.objectContaining({
+          expectResults: [
+            { status: "pass", message: "Expected '1' to be '1'" },
+            { status: "pass", message: "Expected 'm' to be 'm'" },
+          ],
+        }),
+      ])
+    })
   })
 
   describe("AbortController", () => {

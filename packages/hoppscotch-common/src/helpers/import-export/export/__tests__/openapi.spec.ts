@@ -1677,6 +1677,38 @@ describe("hoppCollectionToOpenAPI", () => {
   })
 
   describe("parameter de-duplication", () => {
+    it("issue #6947: preserves case-distinct path params and omits unrelated request variables", () => {
+      const { doc } = hoppCollectionToOpenAPI(
+        buildCollection({
+          requests: [
+            buildRequest({
+              endpoint:
+                "https://api.example.com/<<id>>/items/<<ID>>?q=first&Q=second",
+              params: [
+                { key: "q", value: "first", active: true, description: "" },
+                { key: "Q", value: "second", active: true, description: "" },
+              ],
+              requestVariables: [
+                { key: "id", value: "42", active: true },
+                { key: "unused", value: "test", active: true },
+              ],
+            }),
+          ],
+        })
+      )
+
+      const params = doc.paths!["/{id}/items/{ID}"]!.get!.parameters as Array<{
+        in: string
+        name: string
+      }>
+      const pathParams = params.filter((p) => p.in === "path")
+      const queryParams = params.filter((p) => p.in === "query")
+
+      expect(pathParams.map((p) => p.name).sort()).toEqual(["ID", "id"])
+      expect(pathParams.some((p) => p.name === "unused")).toBe(false)
+      expect(queryParams.map((p) => p.name).sort()).toEqual(["Q", "q"])
+    })
+
     it("dedupes duplicate query params (first wins)", () => {
       const collection = buildCollection({
         requests: [

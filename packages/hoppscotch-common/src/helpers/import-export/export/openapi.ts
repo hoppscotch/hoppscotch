@@ -912,7 +912,10 @@ export function hoppCollectionToOpenAPI(collection: HoppCollection): {
       // for inherited headers).
       const seenParamKeys = new Set<string>()
       const pushParam = (param: OpenAPIV3_1.ParameterObject) => {
-        const key = `${param.in}::${param.name.toLowerCase()}`
+        // Only HTTP header names are case-insensitive.
+        const name =
+          param.in === "header" ? param.name.toLowerCase() : param.name
+        const key = `${param.in}::${name}`
         if (seenParamKeys.has(key)) return
         seenParamKeys.add(key)
         parameters.push(param)
@@ -978,11 +981,14 @@ export function hoppCollectionToOpenAPI(collection: HoppCollection): {
         }
       }
 
-      // Path variables from requestVariables
-      const definedPathParams = new Set<string>()
+      // Request variables can also be used outside the path. Only emit
+      // parameters for placeholders in the final OpenAPI path.
+      const remainingPathParams = new Set(
+        Array.from(path.matchAll(/\{([a-zA-Z0-9_.-]+)\}/g), (match) => match[1])
+      )
       for (const variable of request.requestVariables) {
-        if (!variable.active || !variable.key) continue
-        definedPathParams.add(variable.key)
+        if (!variable.active || !remainingPathParams.delete(variable.key))
+          continue
         pushParam({
           name: variable.key,
           in: "path",
@@ -996,12 +1002,8 @@ export function hoppCollectionToOpenAPI(collection: HoppCollection): {
         })
       }
 
-      // Auto-generate path params for any {var} in the path not already defined
-      const pathParamMatches = path.matchAll(/\{([a-zA-Z0-9_.-]+)\}/g)
-      for (const match of pathParamMatches) {
-        const paramName = match[1]
-        if (definedPathParams.has(paramName)) continue
-        definedPathParams.add(paramName)
+      // Auto-generate parameters for placeholders without an active variable.
+      for (const paramName of remainingPathParams) {
         pushParam({
           name: paramName,
           in: "path",

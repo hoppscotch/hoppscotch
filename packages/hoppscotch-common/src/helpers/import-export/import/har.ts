@@ -17,21 +17,22 @@ export const harImporter = (
   content: string[]
 ): E.Either<"INVALID_HAR" | "SOMETHING_WENT_WRONG", HoppCollection[]> => {
   try {
-    const harObject = JSON.parse(content[0])
-    const res = harSchema.safeParse(harObject)
+    if (content.length === 0) return E.left("INVALID_HAR")
 
-    if (!res.success) {
-      return E.left("INVALID_HAR")
+    const requests: HoppRESTRequest[] = []
+    for (const file of content) {
+      const res = harSchema.safeParse(JSON.parse(file))
+      if (!res.success) return E.left("INVALID_HAR")
+
+      for (const request of harToHoppscotchRequestConverter(res.data)) {
+        requests.push(request)
+      }
     }
-
-    const har = res.data
-
-    const requests = harToHoppscotchRequestConverter(har)
 
     const collection = makeCollection({
       name: "Imported from HAR",
       folders: [],
-      requests: requests,
+      requests,
       auth: {
         authType: "none",
         authActive: true,

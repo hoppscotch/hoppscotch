@@ -12,6 +12,7 @@ import {
 } from "@hoppscotch/data";
 import { runPreRequestScript } from "@hoppscotch/js-sandbox/node";
 import { AwsV4Signer } from "aws4fetch";
+import axios from "axios";
 import * as A from "fp-ts/Array";
 import * as E from "fp-ts/Either";
 import * as O from "fp-ts/Option";
@@ -33,11 +34,45 @@ import {
 } from "./auth/digest";
 import { isHoppCLIError } from "./checks";
 import { arrayFlatMap, arraySort, tupleToRecord } from "./functions/array";
-import { getEffectiveFinalMetaData, getResolvedVariables } from "./getters";
+import {
+  getEffectiveFinalMetaData,
+  getMetaDataPairs,
+  getResolvedVariables,
+} from "./getters";
 import { buildEffectiveGQLPayload, isGQLStubRequest } from "./gql-request";
 import { stripComments } from "./jsonc";
 import { toFormData } from "./mutators";
 import { combineScriptsWithIIFE, filterValidScripts } from "@hoppscotch/js-sandbox/scripting";
+
+// Query params `AwsV4Signer` writes itself when it signs the query
+const AWS_SIGNER_QUERY_PARAMS = [
+  "X-Amz-Algorithm",
+  "X-Amz-Credential",
+  "X-Amz-Date",
+  "X-Amz-SignedHeaders",
+  "X-Amz-Signature",
+];
+
+// Drops the query params named in `keys`, leaving the rest of the URL as written
+const removeQueryParams = (url: string, keys: string[]) => {
+  const [beforeHash, ...hash] = url.split("#");
+  const [base, ...query] = beforeHash.split("?");
+
+  if (query.length === 0) {
+    return url;
+  }
+
+  const kept = query
+    .join("?")
+    .split("&")
+    .filter((pair) => {
+      const [key] = new URLSearchParams(pair).keys();
+      return !keys.includes(key);
+    })
+    .join("&");
+
+  return [kept ? `${base}?${kept}` : base, ...hash].join("#");
+};
 
 /**
  * Runs pre-request-script runner over given request which extracts set ENVs and
@@ -178,7 +213,7 @@ export async function getEffectiveRESTRequest(
   if (E.isLeft(_effectiveFinalParams)) {
     return _effectiveFinalParams;
   }
-  const effectiveFinalParams = _effectiveFinalParams.right;
+  let effectiveFinalParams = _effectiveFinalParams.right;
 
   // Parsing final-body with applied ENVs. GraphQL stubs assemble their
   // payload from the raw query/variables AFTER templating — see gql-request.ts
@@ -189,6 +224,30 @@ export async function getEffectiveRESTRequest(
     return _effectiveFinalBody;
   }
   const effectiveFinalBody = _effectiveFinalBody.right;
+
+  // Parsing final-endpoint with applied ENVs (environment + request variables).
+  const _effectiveFinalURL = parseTemplateStringE(
+    request.endpoint,
+    resolvedVariables
+  );
+  if (E.isLeft(_effectiveFinalURL)) {
+    return E.left(
+      error({
+        code: "PARSING_ERROR",
+        data: `${request.endpoint} (${_effectiveFinalURL.left})`,
+      })
+    );
+  }
+  let effectiveFinalURL = _effectiveFinalURL.right;
+
+  // The URL as it goes on the wire, with the `params` entries appended the same
+  // way `axios` does it while sending. AWS Signature, Digest and HAWK auth sign
+  // the URL, so they need this rather than the bare endpoint.
+  const getURLToSign = () =>
+    axios.getUri({
+      url: effectiveFinalURL,
+      params: getMetaDataPairs(effectiveFinalParams),
+    });
 
   // Authentication
   if (request.auth.authActive) {
@@ -259,7 +318,25 @@ export async function getEffectiveRESTRequest(
 
       const currentDate = new Date();
       const amzDate = currentDate.toISOString().replace(/[:-]|\.\d{3}/g, "");
-      const { method, endpoint } = request;
+      const { method } = request;
+      const sessionToken =
+        request.auth.serviceToken &&
+        parseTemplateString(request.auth.serviceToken, resolvedVariables);
+
+      // A copy of a signer field left in the request (say, from a pasted
+      // presigned URL) would be sent instead of the signed value
+      if (addTo === "QUERY_PARAMS") {
+        const signerKeys = sessionToken
+          ? [...AWS_SIGNER_QUERY_PARAMS, "X-Amz-Security-Token"]
+          : AWS_SIGNER_QUERY_PARAMS;
+
+        effectiveFinalURL = removeQueryParams(effectiveFinalURL, signerKeys);
+        effectiveFinalParams = effectiveFinalParams.filter(
+          ({ key }) => !signerKeys.includes(key)
+        );
+      }
+
+      const urlToSign = getURLToSign();
 
       const signer = new AwsV4Signer({
         method,
@@ -282,10 +359,8 @@ export async function getEffectiveRESTRequest(
           request.auth.serviceName,
           resolvedVariables
         ),
-        url: parseTemplateString(endpoint, resolvedVariables),
-        sessionToken:
-          request.auth.serviceToken &&
-          parseTemplateString(request.auth.serviceToken, resolvedVariables),
+        url: urlToSign,
+        sessionToken,
       });
 
       const sign = await signer.sign();
@@ -300,7 +375,14 @@ export async function getEffectiveRESTRequest(
           });
         });
       } else if (addTo === "QUERY_PARAMS") {
+        // Append only what the signer added, the rest is already being sent
+        const sentParams = new URL(urlToSign).searchParams;
+
         sign.url.searchParams.forEach((value, key) => {
+          if (sentParams.has(key)) {
+            return;
+          }
+
           effectiveFinalParams.push({
             active: true,
             key,
@@ -310,11 +392,12 @@ export async function getEffectiveRESTRequest(
         });
       }
     } else if (request.auth.authType === "digest") {
-      const { method, endpoint } = request as HoppRESTRequest;
+      const { method } = request as HoppRESTRequest;
+      const urlToSign = getURLToSign();
 
       // Step 1: Fetch the initial auth info (nonce, realm, etc.)
       const authInfo = await fetchInitialDigestAuthInfo(
-        parseTemplateString(endpoint, resolvedVariables),
+        urlToSign,
         method,
         request.auth.disableRetry
       );
@@ -329,7 +412,7 @@ export async function getEffectiveRESTRequest(
         nonce: request.auth.nonce
           ? parseTemplateString(authInfo.nonce, resolvedVariables)
           : authInfo.nonce,
-        endpoint: parseTemplateString(endpoint, resolvedVariables),
+        endpoint: urlToSign,
         method,
         algorithm: request.auth.algorithm ?? authInfo.algorithm,
         qop: request.auth.qop
@@ -352,10 +435,10 @@ export async function getEffectiveRESTRequest(
         description: "",
       });
     } else if (request.auth.authType === "hawk") {
-      const { method, endpoint } = request;
+      const { method } = request;
 
       const hawkHeader = await calculateHawkHeader({
-        url: parseTemplateString(endpoint, resolvedVariables), // URL
+        url: getURLToSign(), // URL
         method: method, // HTTP method
         id: parseTemplateString(request.auth.authId, resolvedVariables),
         key: parseTemplateString(request.auth.authKey, resolvedVariables),
@@ -449,21 +532,6 @@ export async function getEffectiveRESTRequest(
       description: "",
     });
   }
-
-  // Parsing final-endpoint with applied ENVs (environment + request variables).
-  const _effectiveFinalURL = parseTemplateStringE(
-    request.endpoint,
-    resolvedVariables
-  );
-  if (E.isLeft(_effectiveFinalURL)) {
-    return E.left(
-      error({
-        code: "PARSING_ERROR",
-        data: `${request.endpoint} (${_effectiveFinalURL.left})`,
-      })
-    );
-  }
-  const effectiveFinalURL = _effectiveFinalURL.right;
 
   // Secret environment variables referenced in the request endpoint should be masked
   let effectiveFinalDisplayURL;

@@ -409,7 +409,8 @@ export function useCodemirror(
     ? new HoppEnvironmentPlugin(
         subscribeToStream,
         view,
-        options.envs !== undefined ? () => options.envs : undefined
+        options.envs !== undefined ? () => options.envs : undefined,
+        () => !options.extendedEditorConfig.readOnly
       )
     : null
 

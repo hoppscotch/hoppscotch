@@ -52,14 +52,18 @@ export const harImporter = (
 
 const harToHoppscotchRequestConverter = (har: HAR) => {
   return har.log.entries.map((entry): HoppRESTRequest => {
-    const headers = entry.request.headers.map((header): HoppRESTHeader => {
-      return {
-        active: true,
-        key: header.name,
-        value: header.value,
-        description: "",
-      }
-    })
+    // Browsers can include HTTP/2 pseudo-headers (`:authority`, `:path`, etc.) in
+    // HAR exports. They aren't valid header names, and XHR/fetch reject them.
+    const headers = entry.request.headers
+      .filter((header) => !header.name.startsWith(":"))
+      .map((header): HoppRESTHeader => {
+        return {
+          active: true,
+          key: header.name,
+          value: header.value,
+          description: "",
+        }
+      })
 
     const params = entry.request.queryString.map((param): HoppRESTParam => {
       return {

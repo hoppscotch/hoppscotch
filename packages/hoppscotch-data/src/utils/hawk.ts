@@ -78,13 +78,6 @@ async function hmacSign(
 }
 
 /**
- * Normalize line endings to '\n' to ensure consistent hash generation
- */
-function normalizeLineEndings(text: string): string {
-  return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n")
-}
-
-/**
  * Get the content of a payload for hash calculation
  * This function needs to exactly match the server's payload hash calculation
  */
@@ -107,7 +100,7 @@ async function getPayloadContent(
           parts.push(`${key}=${value instanceof File ? value.name : "blob"}`)
         }
       })
-      return normalizeLineEndings(parts.join("&"))
+      return parts.join("&")
     } else {
       // For url-encoded form data
       const pairs: string[] = []
@@ -116,35 +109,24 @@ async function getPayloadContent(
           pairs.push(`${key}=${encodeURIComponent(value)}`)
         }
       })
-      return normalizeLineEndings(pairs.join("&"))
+      return pairs.join("&")
     }
   }
 
   // For blob/file types
   if (payload instanceof Blob) {
     try {
-      const text = await payload.text()
-      return normalizeLineEndings(text)
+      return await payload.text()
     } catch (e) {
       console.error("Failed to read blob content", e)
       return ""
     }
   }
 
-  // Handle JSON specifically
-  if (contentType.includes("application/json") && typeof payload === "string") {
-    try {
-      // Parse and re-stringify to ensure consistent formatting
-      const jsonObj = JSON.parse(payload)
-      return normalizeLineEndings(JSON.stringify(jsonObj))
-    } catch (e) {
-      // If not valid JSON, use as-is
-      return normalizeLineEndings(payload.toString())
-    }
-  }
-
-  // Default: convert to string and normalize line endings
-  return normalizeLineEndings(payload.toString())
+  // Hawk hashes the exact payload bytes sent on the wire, so a string
+  // payload must be returned verbatim: re-stringifying JSON or normalizing
+  // line endings here produces a hash no spec-compliant server can match.
+  return payload.toString()
 }
 
 export async function calculateHawkHeader(
@@ -186,7 +168,11 @@ export async function calculateHawkHeader(
       const content = await getPayloadContent(options.payload, contentType)
 
       // Create the normalized payload string as per HAWK spec
-      const normalizedPayload = `hawk.1.payload\n${contentType}\n${content}\n`
+      const normalizedContentType = contentType
+        .split(";")[0]
+        .trim()
+        .toLowerCase()
+      const normalizedPayload = `hawk.1.payload\n${normalizedContentType}\n${content}\n`
 
       // Hash the normalized payload
       const contentHash = await hashData(normalizedPayload, options.algorithm)
@@ -201,7 +187,22 @@ export async function calculateHawkHeader(
   }
 
   // Construct the string to sign according to Hawk spec
-  const macBaseString = `hawk.1.header\n${artifacts.ts}\n${artifacts.nonce}\n${artifacts.method}\n${artifacts.resource}\n${artifacts.host}\n${artifacts.port}\n${artifacts.hash}\n${artifacts.ext}\n`
+  const macParts = [
+    "hawk.1.header",
+    artifacts.ts,
+    artifacts.nonce,
+    artifacts.method,
+    artifacts.resource,
+    artifacts.host,
+    artifacts.port,
+    artifacts.hash,
+    artifacts.ext,
+  ]
+  // Per the Hawk spec, app/dlg are part of the normalized string when app
+  // is present (dlg defaults to an empty string).
+  if (options.app) macParts.push(options.app, options.dlg || "")
+  macParts.push("")
+  const macBaseString = macParts.join("\n")
 
   // Calculate MAC
   const mac = await hmacSign(options.key, macBaseString, options.algorithm)

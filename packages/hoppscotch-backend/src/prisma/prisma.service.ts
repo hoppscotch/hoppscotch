@@ -145,6 +145,14 @@ export class PrismaService
   }
 
   /**
+   * Locks a Team row, so changes to its owners run one at a time.
+   */
+  async lockTeam(tx: Prisma.TransactionClient, teamID: string) {
+    const lockQuery = Prisma.sql`SELECT "id" FROM "Team" WHERE "id" = ${teamID} FOR NO KEY UPDATE`;
+    return tx.$executeRaw(lockQuery);
+  }
+
+  /**
    * Locks rows in TeamCollection for a specific teamId and parentID.
    */
   async lockTeamCollectionByTeamAndParent(

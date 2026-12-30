@@ -22,6 +22,46 @@ describe("insomnia import templating", () => {
     ).toBe("https://api.example.com:8443/v1/<<userId>>")
   })
 
+  it("ends path-segment variables before a query string or fragment", () => {
+    expect(replacePathVarTemplating("/users/:id?limit=1")).toBe(
+      "/users/<<id>>?limit=1"
+    )
+    expect(replacePathVarTemplating("/users/:id#top")).toBe("/users/<<id>>#top")
+    expect(replacePathVarTemplating("/users/:id:archive")).toBe(
+      "/users/<<id>>:archive"
+    )
+  })
+
+  it.each([
+    [{ type: "basic", username: "user", password: "pass" }],
+    [{ type: "bearer", token: "token" }],
+    [{ type: "oauth2", clientId: "client" }],
+  ])("keeps the disabled state of request auth: %o", async (authentication) => {
+    const request = (disabled?: boolean) => ({
+      name: "request",
+      url: "https://example.com",
+      method: "GET",
+      authentication: { ...authentication, disabled },
+    })
+
+    const result = await hoppInsomniaImporter([
+      JSON.stringify({
+        type: "collection.insomnia.rest/5.0.1",
+        name: "test-collection",
+        meta: { id: "w_1", created: 1, modified: 1 },
+        collection: [request(true), request(false), request()],
+      }),
+    ])()
+
+    if (!E.isRight(result)) {
+      throw new Error("expected the import to succeed")
+    }
+
+    expect(
+      result.right[0].requests.map((req) => (req as any).auth.authActive)
+    ).toEqual([false, true, true])
+  })
+
   it('preserves JSON null env values as the literal string "null"', async () => {
     const contents = [
       JSON.stringify({

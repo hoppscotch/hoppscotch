@@ -1164,8 +1164,12 @@ describe("Parse curl command to Hopp REST Request", () => {
       "api-10.0.0.1.example.com/users",
       "v127.0.0.1.example.com/status",
       "foo192.168.1.1.example.com/health",
+      "app-172.16.0.5.example.com/metrics",
+      "172.15.255.255/health",
+      "172.32.0.5/metrics",
       "app-0177.0.0.1.example.com/status",
       "app-0x7f.0.0.1.example.com/status",
+      "localhost.example.com/api",
     ]
 
     for (const hostPath of cases) {
@@ -1177,13 +1181,17 @@ describe("Parse curl command to Hopp REST Request", () => {
   test("keeps http for exact local and private IPv4 hosts without scheme", () => {
     const cases = [
       ["localhost:3000/api", "http://localhost:3000/api"],
+      ["LOCALHOST:3000/api", "http://localhost:3000/api"],
       ["127.0.0.1:8080/health", "http://127.0.0.1:8080/health"],
       ["127.0.0.10/status", "http://127.0.0.10/status"],
       ["192.168.1.10/status", "http://192.168.1.10/status"],
       ["192.168.1.10./status", "http://192.168.1.10/status"],
       ["192.168.1.10?x=1", "http://192.168.1.10/"],
       ["192.168.1.10#frag", "http://192.168.1.10/"],
+      ["172.16.0.5:8080/metrics", "http://172.16.0.5:8080/metrics"],
+      ["172.31.255.255/health", "http://172.31.255.255/health"],
       ["10.0.0.5:9000/metrics", "http://10.0.0.5:9000/metrics"],
+      ["0X7F.0.0.1/status", "http://127.0.0.1/status"],
     ]
 
     for (const [hostPath, expected] of cases) {

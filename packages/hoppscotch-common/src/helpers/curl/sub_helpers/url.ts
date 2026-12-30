@@ -13,7 +13,7 @@ const getProtocolFromURL = (url: string) =>
     /^([^\s:@]+:[^\s:@]+@)?([^:/?#\s]+)([:]*)/.exec(url),
     O.fromNullable,
     O.filter((burl) => burl.length > 1),
-    O.map((burl) => burl[2].replace(/\.$/, "")),
+    O.map((burl) => burl[2].replace(/\.$/, "").toLowerCase()),
     // set protocol to http for local URLs
     O.map((burl) =>
       burl === "localhost" ||
@@ -23,6 +23,9 @@ const getProtocolFromURL = (url: string) =>
       /^0177(\.0){0,2}\.1$/.test(burl) ||
       /^0x7f(\.0){0,2}\.1$/.test(burl) ||
       /^192\.168(\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)){2}$/.test(burl) ||
+      /^172\.(1[6-9]|2[0-9]|3[01])(\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)){2}$/.test(
+        burl
+      ) ||
       /^10(\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)){3}$/.test(burl)
         ? "http://" + url
         : "https://" + url

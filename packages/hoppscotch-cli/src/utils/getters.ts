@@ -107,6 +107,21 @@ export const getEffectiveFinalMetaData = (
   );
 
 /**
+ * Builds the query string for the given params, one entry at a time, so that a
+ * key present more than once is sent each time instead of only the last one.
+ * Each pair is encoded by `axios` itself, the same way as before.
+ * @param params Active and inactive request params.
+ * @returns Query string without the leading `?`.
+ */
+export const serializeParams = (params: HoppRESTParam[]) =>
+  params
+    .filter(({ active, key }) => active && !S.isEmpty(key))
+    .map(({ key, value }) =>
+      axios.getUri({ url: "", params: { [key]: value } }).slice(1)
+    )
+    .join("&");
+
+/**
  * Reduces array of HoppRESTParam or HoppRESTHeader to unique key-value
  * pair.
  * @param metaData Array of meta-data to reduce.

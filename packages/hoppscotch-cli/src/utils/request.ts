@@ -28,7 +28,11 @@ import {
   printRequestRunner,
   printTestRunner,
 } from "./display";
-import { getDurationInSeconds, getMetaDataPairs } from "./getters";
+import {
+  getDurationInSeconds,
+  getMetaDataPairs,
+  serializeParams,
+} from "./getters";
 import { preRequestScriptRunner } from "./pre-request";
 import { getTestScriptParams, hasAllTestsPassed, testRunner } from "./test";
 
@@ -85,7 +89,8 @@ export const createRequest = (req: EffectiveHoppRESTRequest): RequestConfig => {
 
   config.url = finalEndpoint(req);
   config.method = req.method as Method;
-  config.params = getMetaDataPairs(reqParams);
+  config.params = reqParams;
+  config.paramsSerializer = { serialize: serializeParams };
   config.headers = getMetaDataPairs(reqHeaders);
 
   config.data = finalBody(req);

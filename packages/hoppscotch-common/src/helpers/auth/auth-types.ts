@@ -30,7 +30,8 @@ export async function generateAuthHeaders(
   auth: HoppRESTAuth,
   request: HoppRESTRequest,
   envVars: Environment["variables"],
-  showKeyIfSecret = false
+  showKeyIfSecret = false,
+  signal?: AbortSignal
 ): Promise<HoppRESTHeader[]> {
   switch (auth.authType) {
     case "basic":
@@ -44,7 +45,13 @@ export async function generateAuthHeaders(
     case "oauth-2":
       return generateOAuth2AuthHeaders(auth, envVars, showKeyIfSecret)
     case "digest":
-      return generateDigestAuthHeaders(auth, request, envVars, showKeyIfSecret)
+      return generateDigestAuthHeaders(
+        auth,
+        request,
+        envVars,
+        showKeyIfSecret,
+        signal
+      )
     case "aws-signature":
       return generateAwsSignatureAuthHeaders(auth, request, envVars)
     case "hawk":

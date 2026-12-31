@@ -351,8 +351,17 @@ export class CookieJarService extends Service {
   // instead of one wholesale-replacing the other. The in-memory
   // update is synchronous so callers in the request flow do not block
   // on disk, the write-through runs after.
-  public async upsertCookies(cookies: Cookie[]): Promise<void> {
+  public async upsertCookies(
+    cookies: Cookie[],
+    options?: { signal?: AbortSignal }
+  ): Promise<void> {
+    if (options?.signal?.aborted) {
+      return
+    }
     await this.whenReady()
+    if (options?.signal?.aborted) {
+      return
+    }
     for (const cookie of cookies) {
       // A script that returns a cookie without a domain (or with an
       // empty string) would otherwise persist under the Map key
@@ -536,9 +545,10 @@ export class CookieJarService extends Service {
   // the browser default.
   public async extractFromResponse(
     cookies: ResponseCookie[] | undefined,
-    requestURL: URL
+    requestURL: URL,
+    options?: { signal?: AbortSignal }
   ): Promise<void> {
-    if (!cookies || cookies.length === 0) {
+    if (options?.signal?.aborted || !cookies || cookies.length === 0) {
       return
     }
 
@@ -614,7 +624,7 @@ export class CookieJarService extends Service {
     if (normalized.length === 0) {
       return
     }
-    await this.upsertCookies(normalized)
+    await this.upsertCookies(normalized, options)
   }
 
   // Replaces the entire jar. The argument is defensive-copied so a
@@ -1021,9 +1031,10 @@ export class CookieJarService extends Service {
   // relay parsed out of the response into the jar.
   public async captureResponseCookies(
     response: { cookies?: ResponseCookie[]; headers?: Record<string, string> },
-    requestUrl: string | undefined
+    requestUrl: string | undefined,
+    options?: { signal?: AbortSignal }
   ): Promise<void> {
-    if (!requestUrl) {
+    if (options?.signal?.aborted || !requestUrl) {
       return
     }
     const url = this.parseRequestURL(requestUrl)
@@ -1041,10 +1052,11 @@ export class CookieJarService extends Service {
     if (response.cookies === undefined) {
       await this.extractFromResponse(
         this.cookiesFromSetCookieHeader(response.headers),
-        url
+        url,
+        options
       )
       return
     }
-    await this.extractFromResponse(response.cookies, url)
+    await this.extractFromResponse(response.cookies, url, options)
   }
 }

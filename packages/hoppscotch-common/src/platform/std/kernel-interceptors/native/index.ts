@@ -9,6 +9,7 @@ import {
 import {
   relayRequestToNativeAdapter,
   type RelayCapabilities,
+  type RelayError,
   type RelayRequest,
   type RelayResponse,
 } from "@hoppscotch/kernel"
@@ -79,22 +80,51 @@ export class NativeKernelInterceptorService
     request: RelayRequest
   ): ExecutionResult<KernelInterceptorError> {
     let relayExecution: { cancel: () => Promise<void> } | null = null
+    let cancelled = false
+    const abortController = new AbortController()
+    let resolveCancelled:
+      | ((result: E.Either<"cancellation" | RelayError, RelayResponse>) => void)
+      | null = null
+
+    const cancelledResult: E.Either<"cancellation" | RelayError, RelayResponse> =
+      E.left("cancellation" as const)
+
+    const cancellation = new Promise<
+      E.Either<"cancellation" | RelayError, RelayResponse>
+    >((resolve) => {
+      resolveCancelled = resolve
+    })
 
     return {
       cancel: async () => {
+        cancelled = true
+        abortController.abort()
+        resolveCancelled?.(cancelledResult)
         if (relayExecution) {
           await relayExecution.cancel()
         }
       },
       response: pipe(
-        this.executeRequest(request, (execution) => {
-          relayExecution = execution
-        }),
+        Promise.race([
+          this.executeRequest(
+            request,
+            (execution) => {
+              relayExecution = execution
+            },
+            () => cancelled,
+            cancelledResult,
+            abortController.signal
+          ),
+          cancellation,
+        ]),
         (promise) =>
           promise.then((either) =>
             pipe(
               either,
               E.mapLeft((error): KernelInterceptorError => {
+                if (error === "cancellation") {
+                  return "cancellation"
+                }
                 const humanMessage = {
                   heading: (t: ReturnType<typeof getI18n>) => {
                     switch (error.kind) {
@@ -178,9 +208,14 @@ export class NativeKernelInterceptorService
 
   private async executeRequest(
     request: RelayRequest,
-    setRelayExecution: (execution: { cancel: () => Promise<void> }) => void
+    setRelayExecution: (execution: { cancel: () => Promise<void> }) => void,
+    isCancelled: () => boolean,
+    cancelledResult: E.Either<"cancellation" | RelayError, RelayResponse>,
+    signal: AbortSignal
   ): Promise<E.Either<any, RelayResponse>> {
     try {
+      if (isCancelled()) return cancelledResult
+
       const effectiveRequest = this.store.completeRequest(
         preProcessRelayRequest(request)
       )
@@ -198,6 +233,8 @@ export class NativeKernelInterceptorService
       if (useCookieJar) {
         await this.cookieJar.applyCookiesToRequest(effectiveRequest)
       }
+
+      if (isCancelled()) return cancelledResult
 
       const existingUserAgentHeader = Object.keys(
         effectiveRequest.headers || {}
@@ -218,17 +255,30 @@ export class NativeKernelInterceptorService
       const nativeRequest = await relayRequestToNativeAdapter(
         effectiveRequestWithUserAgent
       )
+
+      if (isCancelled()) return cancelledResult
+
       const postProcessedRequest = postProcessRelayRequest(nativeRequest)
       const relayExecution = Relay.execute(postProcessedRequest)
 
       setRelayExecution(relayExecution)
 
+      if (isCancelled()) {
+        await relayExecution.cancel().catch(() => {})
+        return cancelledResult
+      }
+
       const relayResponse = await relayExecution.response
+
+      if (isCancelled()) return cancelledResult
+
       if (E.isRight(relayResponse) && useCookieJar) {
         await this.cookieJar.captureResponseCookies(
           relayResponse.right,
-          effectiveRequest.url
+          effectiveRequest.url,
+          { signal }
         )
+        if (isCancelled()) return cancelledResult
       }
       return relayResponse
     } catch (e) {

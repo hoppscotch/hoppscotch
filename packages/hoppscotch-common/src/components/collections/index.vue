@@ -1699,7 +1699,7 @@ const updateEditingResponse = (newName: string) => {
     request = cloneDeep(currentRequest)
 
     if (responseOldName !== newName) {
-      if (newName in request.responses) {
+      if (Object.prototype.hasOwnProperty.call(request.responses, newName)) {
         toast.error(`${t("error.request_changed_in_another_tab")}`)
         displayModalEditResponse(false)
         editingRequestRefID.value = undefined
@@ -1707,7 +1707,12 @@ const updateEditingResponse = (newName: string) => {
         return
       }
 
-      if (!(responseOldName in request.responses)) {
+      if (
+        !Object.prototype.hasOwnProperty.call(
+          request.responses,
+          responseOldName
+        )
+      ) {
         toast.error(`${t("error.request_changed_in_another_tab")}`)
         displayModalEditResponse(false)
         editingRequestRefID.value = undefined

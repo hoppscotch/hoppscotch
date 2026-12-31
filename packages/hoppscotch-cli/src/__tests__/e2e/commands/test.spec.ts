@@ -1489,10 +1489,12 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
 
         try {
           const args = `${VALID_TEST_ARGS} --iteration-data ${CSV_PATH}`;
-          const { error, stderr } = await runCLI(args);
+          const result = await runCLIWithNetworkRetry(args);
 
-          expect(stderr).not.toContain("INVALID_ITERATION_DATA");
-          expect(error).toBeNull();
+          if (result === null) return;
+
+          expect(result.stderr).not.toContain("INVALID_ITERATION_DATA");
+          expect(result.error).toBeNull();
         } finally {
           fs.unlinkSync(CSV_PATH);
         }

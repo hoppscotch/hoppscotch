@@ -65,7 +65,7 @@
           <p>{{ t("ai_experiments.feedback_cta_text_long") }}</p>
           <template v-if="!isSubmitFeedbackPending">
             <HoppButtonSecondary
-              :icon="IconThumbsUp"
+              :icon="IconThumbsUp" title="Positive feedback"
               outline
               @click="
                 async () => {
@@ -77,7 +77,7 @@
               "
             />
             <HoppButtonSecondary
-              :icon="IconThumbsDown"
+              :icon="IconThumbsDown" title="Negative feedback"
               outline
               @click="
                 async () => {

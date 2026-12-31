@@ -370,7 +370,7 @@ export async function getEffectiveRESTRequest(
         // Apply Axios serialization once, including JSON overrides on text bodies.
         const headers = new AxiosHeaders({ "Content-Type": contentType });
         const transforms = axios.defaults.transformRequest ?? [];
-        let data = effectiveFinalBody;
+        let data: unknown = effectiveFinalBody;
         for (const transform of Array.isArray(transforms)
           ? transforms
           : [transforms]) {
@@ -388,13 +388,19 @@ export async function getEffectiveRESTRequest(
               value: contentType,
               description: "",
             });
-          data = Buffer.from(await response.arrayBuffer());
+          payload = Buffer.from(await response.arrayBuffer());
+        } else if (data instanceof Blob) {
+          payload = Buffer.from(await data.arrayBuffer());
+        } else if (Buffer.isBuffer(data) || data instanceof Uint8Array) {
+          payload = Buffer.from(data);
+        } else if (typeof data === "string") {
+          payload = Buffer.from(data);
+        } else if (data !== undefined && data !== null) {
+          payload = Buffer.from(String(data));
         }
-        payload =
-          data instanceof Blob
-            ? Buffer.from(await data.arrayBuffer())
-            : Buffer.from(data);
-        effectiveFinalBody = payload;
+        if (payload !== undefined) {
+          effectiveFinalBody = payload;
+        }
       }
 
       const hawkHeader = await calculateHawkHeader({

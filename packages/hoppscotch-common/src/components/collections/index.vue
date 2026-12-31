@@ -1433,6 +1433,48 @@ const duplicateCollection = async ({
   }
 }
 
+const captureEditingRequestIdentity = (
+  folderPath: string,
+  requestIndex: string
+) => {
+  const folderRequests = navigateToFolderWithIndexPath(
+    restCollectionStore.value.state,
+    folderPath.split("/").map((i) => parseInt(i))
+  )?.requests
+  const capturedRequest = folderRequests?.[parseInt(requestIndex)]
+  let identity = getRequestIdentity(capturedRequest)
+  if (!identity && capturedRequest) {
+    const newId = generateUniqueRefId("req")
+    editRESTRequest(folderPath, parseInt(requestIndex), {
+      ...capturedRequest,
+      _ref_id: newId,
+    })
+    identity = newId
+  }
+  editingRequestRefID.value = identity
+  editingRequestIdentityCount.value = identity
+    ? countRequestIdentityMatches(folderRequests ?? [], identity)
+    : 0
+  return capturedRequest
+}
+
+const resolveEditingRequestIndex = (
+  folderPath: string,
+  requestIndex: number
+) => {
+  const folderRequests = navigateToFolderWithIndexPath(
+    restCollectionStore.value.state,
+    folderPath.split("/").map((i) => parseInt(i))
+  )?.requests
+  if (!folderRequests) return -1
+  return findRequestIndexByIdentity(
+    folderRequests,
+    editingRequestRefID.value,
+    requestIndex,
+    editingRequestIdentityCount.value
+  )
+}
+
 const editRequest = (payload: {
   folderPath: string | undefined
   requestIndex: string
@@ -1444,7 +1486,10 @@ const editRequest = (payload: {
   if (collectionsType.value.type === "my-collections" && folderPath) {
     editingFolderPath.value = folderPath
     editingRequestIndex.value = parseInt(requestIndex)
+    captureEditingRequestIdentity(folderPath, requestIndex)
   } else {
+    editingRequestRefID.value = undefined
+    editingRequestIdentityCount.value = 0
     editingRequestID.value = requestIndex
   }
   displayModalEditRequest(true)
@@ -1463,9 +1508,25 @@ const updateEditingRequest = async (newName: string) => {
     if (!isValidToken) return
 
     const folderPath = editingFolderPath.value
-    const requestIndex = editingRequestIndex.value
+    let requestIndex = editingRequestIndex.value
 
     if (folderPath === null || requestIndex === null) return
+
+    const resolvedIndex = resolveEditingRequestIndex(folderPath, requestIndex)
+
+    if (resolvedIndex === -1) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      displayModalEditRequest(false)
+      editingRequestRefID.value = undefined
+      editingRequestIdentityCount.value = 0
+      return
+    }
+
+    requestIndex = resolvedIndex
+
+    if (editingRequestRefID.value) {
+      requestUpdated._ref_id = editingRequestRefID.value
+    }
 
     const possibleActiveTab = tabs.getTabRefWithSaveContext({
       originLocation: "user-collection",
@@ -1555,7 +1616,10 @@ const editResponse = (payload: ResponseConfigPayload) => {
   if (collectionsType.value.type === "my-collections" && folderPath) {
     editingFolderPath.value = folderPath
     editingRequestIndex.value = parseInt(requestIndex)
+    captureEditingRequestIdentity(folderPath, requestIndex)
   } else {
+    editingRequestRefID.value = undefined
+    editingRequestIdentityCount.value = 0
     editingRequestID.value = requestIndex
   }
   displayModalEditResponse(true)
@@ -1586,9 +1650,25 @@ const updateEditingResponse = (newName: string) => {
 
   if (collectionsType.value.type === "my-collections") {
     const folderPath = editingFolderPath.value
-    const requestIndex = editingRequestIndex.value
+    let requestIndex = editingRequestIndex.value
 
     if (folderPath === null || requestIndex === null) return
+
+    const resolvedIndex = resolveEditingRequestIndex(folderPath, requestIndex)
+
+    if (resolvedIndex === -1) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      displayModalEditResponse(false)
+      editingRequestRefID.value = undefined
+      editingRequestIdentityCount.value = 0
+      return
+    }
+
+    requestIndex = resolvedIndex
+
+    if (editingRequestRefID.value) {
+      request._ref_id = editingRequestRefID.value
+    }
 
     const possibleExampleActiveTab = tabs.getTabRefWithSaveContext({
       originLocation: "user-collection",
@@ -2419,24 +2499,10 @@ const removeRequest = (payload: {
   if (collectionsType.value.type === "my-collections" && folderPath) {
     editingFolderPath.value = folderPath
     editingRequestIndex.value = parseInt(requestIndex)
-    const folderRequests = navigateToFolderWithIndexPath(
-      restCollectionStore.value.state,
-      folderPath.split("/").map((i) => parseInt(i))
-    )?.requests
-    const capturedRequest = folderRequests?.[parseInt(requestIndex)]
-    let identity = getRequestIdentity(capturedRequest)
-    if (!identity && capturedRequest) {
-      const newId = generateUniqueRefId("req")
-      editRESTRequest(folderPath, parseInt(requestIndex), {
-        ...capturedRequest,
-        _ref_id: newId,
-      })
-      identity = newId
-    }
-    editingRequestRefID.value = identity
-    editingRequestIdentityCount.value = identity
-      ? countRequestIdentityMatches(folderRequests ?? [], identity)
-      : 0
+    const capturedRequest = captureEditingRequestIdentity(
+      folderPath,
+      requestIndex
+    )
     editingRequestName.value = capturedRequest?.name ?? editingRequestName.value
   } else {
     editingRequestRefID.value = undefined

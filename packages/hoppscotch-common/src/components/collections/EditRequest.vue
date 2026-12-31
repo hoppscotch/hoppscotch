@@ -71,7 +71,7 @@
               "
             />
             <HoppButtonSecondary
-              :icon="IconThumbsDown
+              :icon="IconThumbsDown"
               aria-label="Negative feedback"
               outline
               @click="

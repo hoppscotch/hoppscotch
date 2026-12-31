@@ -153,7 +153,9 @@ describe("useChatContext", () => {
 
     const sent = context.contextFor(null)
 
-    expect(sent).toContain(`- filter: ${"x".repeat(120)}…[truncated]`)
+    const marker = "…[truncated]"
+    const clipped = `${"x".repeat(120 - marker.length)}${marker}`
+    expect(sent.split("\n")).toContain(`- filter: ${clipped}`)
     expect(sent.length).toBeLessThan(5000)
   })
 

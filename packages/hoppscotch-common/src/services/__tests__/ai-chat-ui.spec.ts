@@ -748,7 +748,11 @@ describe("AI assistant UI", () => {
 
     it("cuts a long response body without splitting an emoji", async () => {
       await mount()
-      const body = new TextEncoder().encode(`${"y".repeat(999)}\u{1F600}tail`)
+      const marker = "…[truncated]"
+      const prefix = "y".repeat(1000 - marker.length - 1)
+      const body = new TextEncoder().encode(
+        `${prefix}\u{1F600} followed by a long tail`
+      )
 
       const sent = await contextWith(
         { endpoint: "https://api.example" },
@@ -762,7 +766,7 @@ describe("AI assistant UI", () => {
         }
       )
 
-      expect(sent).toContain(`${"y".repeat(999)}…[truncated]`)
+      expect(sent.split("\n")).toContain(`${prefix}${marker}`)
       expect(sent).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/)
     })
 

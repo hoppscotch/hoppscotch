@@ -14,12 +14,16 @@ import {
 
 const TRUNCATED = "…[truncated]"
 
-/** Cuts at `max` without splitting an emoji into a lone surrogate. */
+/** Cuts at `max`, including the marker, without splitting an emoji. */
 export const truncateText = (value: string, max: number) => {
-  if (max <= 0) return ""
-  if (value.length <= max) return value
-  const code = value.charCodeAt(max - 1)
-  const cut = code >= 0xd800 && code <= 0xdbff ? max - 1 : max
+  const limit = Math.floor(max)
+  if (!(limit > 0)) return ""
+  if (value.length <= limit) return value
+  if (limit <= TRUNCATED.length) return TRUNCATED.slice(0, limit)
+
+  const budget = limit - TRUNCATED.length
+  const code = value.charCodeAt(budget - 1)
+  const cut = code >= 0xd800 && code <= 0xdbff ? budget - 1 : budget
   return `${value.slice(0, cut)}${TRUNCATED}`
 }
 
@@ -62,7 +66,7 @@ export const serializeGQLSchema = (
     const max = Math.min(rootBudget, roomLeft)
     if (printed.length <= max) add(printed)
     else if (max > TRUNCATED.length) {
-      add(truncateText(printed, max - TRUNCATED.length))
+      add(truncateText(printed, max))
       rootTruncated = true
     } else if (rootBudget < roomLeft) {
       // The root's own cap is the limit, not the overall budget, so the

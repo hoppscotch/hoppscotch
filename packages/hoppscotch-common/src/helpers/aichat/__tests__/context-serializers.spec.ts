@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { makeCollection, type HoppCollection } from "@hoppscotch/data"
-import { buildSchema } from "graphql"
+import { buildSchema, printType } from "graphql"
 import { getDefaultRESTRequest } from "~/helpers/rest/default"
 import {
   serializeCollections,
@@ -14,15 +14,34 @@ const LONE_SURROGATE =
 
 describe("truncateText", () => {
   it("never splits an emoji at the cut", () => {
-    const text = `${"x".repeat(999)}\u{1F600}tail`
-    const out = truncateText(text, 1000)
+    const text = "x\u{1F600} followed by a long tail"
+    const out = truncateText(text, 14)
 
     expect(out).not.toMatch(LONE_SURROGATE)
-    expect(out).toBe(`${"x".repeat(999)}…[truncated]`)
+    expect(out).toBe("x…[truncated]")
+    expect(out.length).toBeLessThanOrEqual(14)
   })
 
   it("keeps text under the cap untouched", () => {
     expect(truncateText("\u{1F600}", 2)).toBe("\u{1F600}")
+  })
+
+  it("includes the marker within every positive cap", () => {
+    const value = "hello world, with a long tail"
+    const marker = "…[truncated]"
+
+    for (const cap of [1, 5, marker.length, marker.length + 1, 20]) {
+      const out = truncateText(value, cap)
+      expect(out.length).toBeLessThanOrEqual(cap)
+      expect(out).toBe(
+        cap <= marker.length
+          ? marker.slice(0, cap)
+          : value.slice(0, cap - marker.length) + marker
+      )
+    }
+    expect(truncateText("hello", 5)).toBe("hello")
+    expect(truncateText(value, 0.5)).toBe("")
+    expect(truncateText(value, 13.5)).toBe(`h${marker}`)
   })
 
   it("cuts nothing when there is no room", () => {
@@ -172,6 +191,17 @@ ${fields("findThingNumber", 100)}
     expect(out).toContain("type Thing {")
     expect(out.endsWith("…(schema truncated — more types exist)")).toBe(true)
     expect(out.length).toBeLessThanOrEqual(6000)
+  })
+
+  it("uses the full root cap including the marker only once", () => {
+    const out = serializeGQLSchema(schema, 6000, 40)
+    const root = out.split("\n\n")[1]
+
+    expect(root).toBe(
+      printType(schema.getQueryType()!).slice(0, 40 - "…[truncated]".length) +
+        "…[truncated]"
+    )
+    expect(root).toHaveLength(40)
   })
 
   it("still ships the named types when a root has no room at all", () => {

@@ -91,13 +91,25 @@ describe("HAWK auth payload hash in getEffectiveRESTRequest", () => {
     expect(authHeader?.value).toBe(expectedHeader);
   });
 
-  test("uses explicit Content-Type header override when hashing payload", async () => {
+  test("uses the last active explicit Content-Type header override when hashing payload", async () => {
     const req = makeRequest(true, '{"name":"<<USER>>"}', "application/json");
     req.headers = [
       {
         active: true,
         key: "Content-Type",
+        value: "text/plain",
+        description: "",
+      },
+      {
+        active: true,
+        key: "Content-Type",
         value: "application/vnd.api+json",
+        description: "",
+      },
+      {
+        active: false,
+        key: "Content-Type",
+        value: "application/xml",
         description: "",
       },
     ];

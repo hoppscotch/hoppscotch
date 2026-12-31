@@ -356,9 +356,12 @@ export async function getEffectiveRESTRequest(
       });
     } else if (request.auth.authType === "hawk") {
       const { method, endpoint, body } = request;
-      const explicitContentType = effectiveFinalHeaders.find(
-        ({ active, key }) => active && key.toLowerCase() === "content-type"
-      )?.value;
+      // Match getMetaDataPairs(), where the last active duplicate header wins
+      const explicitContentType = [...effectiveFinalHeaders]
+        .reverse()
+        .find(
+          ({ active, key }) => active && key.toLowerCase() === "content-type"
+        )?.value;
 
       const hawkHeader = await calculateHawkHeader({
         url: parseTemplateString(endpoint, resolvedVariables), // URL

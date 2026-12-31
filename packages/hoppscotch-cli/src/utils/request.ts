@@ -263,7 +263,7 @@ export const processRequest =
     // Initial value for effective-request with default values for properties.
     let effectiveRequest = <EffectiveHoppRESTRequest>{
       ...request,
-      effectiveFinalBody: null,
+      effectiveFinalBody: undefined,
       effectiveFinalHeaders: [],
       effectiveFinalParams: [],
       effectiveFinalURL: "",

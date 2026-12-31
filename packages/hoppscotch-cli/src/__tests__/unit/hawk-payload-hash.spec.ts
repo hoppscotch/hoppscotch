@@ -199,6 +199,18 @@ describe("HAWK auth payload hash in getEffectiveRESTRequest", () => {
     expect(authHeader?.value).not.toContain('hash="');
   });
 
+  test("falls back to req.body.body in createRequest when effectiveFinalBody is unresolved (undefined)", () => {
+    const req = makeRequest(false, '{"name":"fallback"}', "application/json");
+    const requestConfig = createRequest({
+      ...req,
+      effectiveFinalURL: req.endpoint,
+      effectiveFinalHeaders: [],
+      effectiveFinalParams: [],
+      effectiveFinalBody: undefined,
+    });
+    expect(requestConfig.data).toBe('{"name":"fallback"}');
+  });
+
   test("omits payload hash when includePayloadHash is false", async () => {
     const req = makeRequest(false, '{"name":"alice"}', "application/json");
 

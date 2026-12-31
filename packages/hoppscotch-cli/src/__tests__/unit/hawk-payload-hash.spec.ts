@@ -240,12 +240,15 @@ describe("HAWK auth payload hash in getEffectiveRESTRequest", () => {
     if (!E.isRight(result)) return;
 
     const requestConfig = createRequest(result.right.effectiveRequest);
-    expect(requestConfig.data).toBe("");
+    expect(Buffer.byteLength(requestConfig.data)).toBe(0);
 
     const authHeader = result.right.effectiveRequest.effectiveFinalHeaders.find(
       (h) => h.key === "Authorization"
     );
-    expect(authHeader?.value).not.toContain('hash="');
+    const emptyHash = createHash("sha256")
+      .update("hawk.1.payload\ntext/plain\n\n")
+      .digest("base64");
+    expect(authHeader?.value).toContain(`hash="${emptyHash}"`);
   });
 
   test("preserves null resolved body when contentType is null so createRequest matches HAWK", async () => {

@@ -366,7 +366,7 @@ export async function getEffectiveRESTRequest(
         );
       let contentType = explicitContentType?.value ?? body.contentType;
       let payload: Buffer | undefined;
-      if (request.auth.includePayloadHash && effectiveFinalBody) {
+      if (request.auth.includePayloadHash && effectiveFinalBody !== null) {
         // Apply Axios serialization once, including JSON overrides on text bodies.
         const headers = new AxiosHeaders({ "Content-Type": contentType });
         const transforms = axios.defaults.transformRequest ?? [];

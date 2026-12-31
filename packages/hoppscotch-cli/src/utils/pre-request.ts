@@ -360,6 +360,13 @@ export async function getEffectiveRESTRequest(
         id: parseTemplateString(request.auth.authId, resolvedVariables),
         key: parseTemplateString(request.auth.authKey, resolvedVariables),
         algorithm: request.auth.algorithm,
+        // Needed for the payload hash. Multipart and binary bodies are left
+        // out, the hash can't be computed over the bytes sent for those
+        contentType: request.body.contentType ?? undefined,
+        payload:
+          typeof effectiveFinalBody === "string"
+            ? effectiveFinalBody
+            : undefined,
 
         // advanced parameters (optional)
         includePayloadHash: request.auth.includePayloadHash,

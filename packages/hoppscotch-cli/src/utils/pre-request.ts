@@ -40,6 +40,26 @@ import { toFormData } from "./mutators";
 import { combineScriptsWithIIFE, filterValidScripts } from "@hoppscotch/js-sandbox/scripting";
 
 /**
+ * URL actually sent for signing auth: endpoint with active Parameters-tab
+ * entries appended as query params. Falls back to the raw endpoint when it
+ * is not a parseable absolute URL (signers surface their own error).
+ */
+export function buildSignedUrl(
+  endpoint: string,
+  params: { active?: boolean; key: string; value: string }[]
+): string {
+  const active = params.filter((p) => p.active !== false && p.key !== "");
+  if (active.length === 0) return endpoint;
+  try {
+    const url = new URL(endpoint);
+    active.forEach((p) => url.searchParams.append(p.key, p.value));
+    return url.toString();
+  } catch {
+    return endpoint;
+  }
+}
+
+/**
  * Runs pre-request-script runner over given request which extracts set ENVs and
  * applies them on current request to generate updated request.
  * @param request HoppRESTRequest to be converted to EffectiveHoppRESTRequest.
@@ -261,6 +281,13 @@ export async function getEffectiveRESTRequest(
       const amzDate = currentDate.toISOString().replace(/[:-]|\.\d{3}/g, "");
       const { method, endpoint } = request;
 
+      // Sign the URL actually sent: endpoint plus Parameters-tab entries.
+      // Signing the bare endpoint made servers reject the request (#6961).
+      const awsSignedUrl = buildSignedUrl(
+        parseTemplateString(endpoint, resolvedVariables),
+        effectiveFinalParams
+      );
+
       const signer = new AwsV4Signer({
         method,
         // Must be the body actually sent, else the signature mismatches
@@ -282,7 +309,7 @@ export async function getEffectiveRESTRequest(
           request.auth.serviceName,
           resolvedVariables
         ),
-        url: parseTemplateString(endpoint, resolvedVariables),
+        url: awsSignedUrl,
         sessionToken:
           request.auth.serviceToken &&
           parseTemplateString(request.auth.serviceToken, resolvedVariables),
@@ -300,7 +327,13 @@ export async function getEffectiveRESTRequest(
           });
         });
       } else if (addTo === "QUERY_PARAMS") {
+        // Only append signer-added params. Re-adding params already on the
+        // endpoint or in the Parameters tab sent them twice (#6961).
+        const alreadyPresent = new Set(
+          new URL(awsSignedUrl).searchParams.keys()
+        );
         sign.url.searchParams.forEach((value, key) => {
+          if (alreadyPresent.has(key)) return;
           effectiveFinalParams.push({
             active: true,
             key,
@@ -312,9 +345,15 @@ export async function getEffectiveRESTRequest(
     } else if (request.auth.authType === "digest") {
       const { method, endpoint } = request as HoppRESTRequest;
 
+      // Digest uri must be the URL actually sent, params included (#6961).
+      const digestSignedUrl = buildSignedUrl(
+        parseTemplateString(endpoint, resolvedVariables),
+        effectiveFinalParams
+      );
+
       // Step 1: Fetch the initial auth info (nonce, realm, etc.)
       const authInfo = await fetchInitialDigestAuthInfo(
-        parseTemplateString(endpoint, resolvedVariables),
+        digestSignedUrl,
         method,
         request.auth.disableRetry
       );
@@ -329,7 +368,7 @@ export async function getEffectiveRESTRequest(
         nonce: request.auth.nonce
           ? parseTemplateString(authInfo.nonce, resolvedVariables)
           : authInfo.nonce,
-        endpoint: parseTemplateString(endpoint, resolvedVariables),
+        endpoint: digestSignedUrl,
         method,
         algorithm: request.auth.algorithm ?? authInfo.algorithm,
         qop: request.auth.qop
@@ -355,7 +394,11 @@ export async function getEffectiveRESTRequest(
       const { method, endpoint } = request;
 
       const hawkHeader = await calculateHawkHeader({
-        url: parseTemplateString(endpoint, resolvedVariables), // URL
+        // HAWK MAC covers path?query of the URL actually sent (#6961)
+        url: buildSignedUrl(
+          parseTemplateString(endpoint, resolvedVariables),
+          effectiveFinalParams
+        ),
         method: method, // HTTP method
         id: parseTemplateString(request.auth.authId, resolvedVariables),
         key: parseTemplateString(request.auth.authKey, resolvedVariables),

@@ -19,6 +19,7 @@ export type Picked =
   | {
       pickedType: "my-collection"
       collectionIndex: number
+      collectionRefID?: string
     }
   | {
       pickedType: "teams-request"
@@ -44,4 +45,5 @@ export type Picked =
   | {
       pickedType: "gql-my-collection"
       collectionIndex: number
+      collectionRefID?: string
     }

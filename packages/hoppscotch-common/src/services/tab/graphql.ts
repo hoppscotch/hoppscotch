@@ -62,6 +62,23 @@ export class GQLTabService extends TabService<HoppGQLDocument> {
         ) {
           return this.getTabRef(tab.id)
         }
+      } else if (ctx?.originLocation === "user-collection") {
+        const tabCtx = tab.document.saveContext
+        if (tabCtx?.originLocation !== "user-collection") continue
+
+        const tabRefID =
+          tabCtx.requestRefID ||
+          tab.document.request._ref_id ||
+          tab.document.request.id
+
+        if (ctx.requestRefID) {
+          if (tabRefID === ctx.requestRefID) return this.getTabRef(tab.id)
+        } else if (
+          tabCtx.folderPath === ctx.folderPath &&
+          tabCtx.requestIndex === ctx.requestIndex
+        ) {
+          return this.getTabRef(tab.id)
+        }
       } else if (isEqual(ctx, tab.document.saveContext))
         return this.getTabRef(tab.id)
     }

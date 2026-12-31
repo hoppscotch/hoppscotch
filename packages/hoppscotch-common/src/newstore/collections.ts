@@ -86,6 +86,25 @@ export function navigateToFolderWithIndexPath(
   return target !== undefined ? target : null
 }
 
+const withStoredRequestIdentity = <T>(stored: T, updated: T): T => {
+  const storedRecord = stored as Record<string, unknown>
+  const storedRefId =
+    typeof storedRecord._ref_id === "string" && storedRecord._ref_id.length > 0
+      ? storedRecord._ref_id
+      : undefined
+  const storedId =
+    typeof storedRecord.id === "string" && storedRecord.id.length > 0
+      ? storedRecord.id
+      : undefined
+
+  if (!storedRefId && !storedId) return updated
+
+  const nextRequest = { ...(updated as Record<string, unknown>) }
+  if (storedRefId) nextRequest._ref_id = storedRefId
+  if (storedId) nextRequest.id = storedId
+  return nextRequest as T
+}
+
 const getCurrentValue = (
   env: HoppCollectionVariable,
   varIndex: number,
@@ -801,7 +820,7 @@ const restCollectionDispatchers = defineDispatchers({
     }
 
     targetLocation.requests = targetLocation.requests.map((req, index) =>
-      index !== requestIndex ? req : requestNew
+      index !== requestIndex ? req : withStoredRequestIdentity(req, requestNew)
     )
 
     return {
@@ -839,7 +858,6 @@ const restCollectionDispatchers = defineDispatchers({
       path,
       requestIndex,
       // this requestID is used to sync the request removal
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       requestID,
     }: { path: string; requestIndex: number; requestID?: string }
   ) {
@@ -856,7 +874,22 @@ const restCollectionDispatchers = defineDispatchers({
       return {}
     }
 
-    targetLocation.requests.splice(requestIndex, 1)
+    let resolvedIndex = requestIndex
+    if (requestID) {
+      resolvedIndex = findRequestIndexByIdentity(
+        targetLocation.requests,
+        requestID,
+        requestIndex
+      )
+      if (resolvedIndex === -1) {
+        console.log(
+          `Could not resolve request '${requestID}'. Ignoring removeRequest dispatch.`
+        )
+        return {}
+      }
+    }
+
+    targetLocation.requests.splice(resolvedIndex, 1)
 
     // Deal with situations where a tab with the given thing is deleted
     // We are just going to dissociate the save context of the tab and mark it dirty
@@ -866,7 +899,7 @@ const restCollectionDispatchers = defineDispatchers({
     const tab = tabService.getTabRefWithSaveContext({
       originLocation: "user-collection",
       folderPath: path,
-      requestIndex: requestIndex,
+      requestIndex: resolvedIndex,
     })
 
     if (tab && tab.value.document.type !== "test-runner") {
@@ -1520,7 +1553,7 @@ const gqlCollectionDispatchers = defineDispatchers({
     }
 
     targetLocation.requests = targetLocation.requests.map((req, index) =>
-      index !== requestIndex ? req : requestNew
+      index !== requestIndex ? req : withStoredRequestIdentity(req, requestNew)
     )
 
     return {
@@ -1558,7 +1591,6 @@ const gqlCollectionDispatchers = defineDispatchers({
       path,
       requestIndex,
       // this requestID is used to sync the request removal
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       requestID,
     }: { path: string; requestIndex: number; requestID?: string }
   ) {
@@ -1575,7 +1607,22 @@ const gqlCollectionDispatchers = defineDispatchers({
       return {}
     }
 
-    targetLocation.requests.splice(requestIndex, 1)
+    let resolvedIndex = requestIndex
+    if (requestID) {
+      resolvedIndex = findRequestIndexByIdentity(
+        targetLocation.requests,
+        requestID,
+        requestIndex
+      )
+      if (resolvedIndex === -1) {
+        console.log(
+          `Could not resolve request '${requestID}'. Ignoring removeRequest dispatch.`
+        )
+        return {}
+      }
+    }
+
+    targetLocation.requests.splice(resolvedIndex, 1)
 
     return {
       state: newState,
@@ -1648,6 +1695,47 @@ const gqlCollectionDispatchers = defineDispatchers({
     }
   },
 })
+
+export const getRequestIdentity = (
+  request: { _ref_id?: string; id?: string } | null | undefined
+): string | undefined =>
+  request?._ref_id ? request._ref_id : request?.id || undefined
+
+export const findRequestIndexByIdentity = (
+  requests: ReadonlyArray<{ _ref_id?: string; id?: string }>,
+  identity: string | undefined,
+  preferredIndex?: number,
+  capturedMatchCount: number = 1
+): number => {
+  if (!identity) return -1
+  const matches = (req: { _ref_id?: string; id?: string }) =>
+    req._ref_id === identity || req.id === identity
+  if (
+    preferredIndex !== undefined &&
+    preferredIndex >= 0 &&
+    preferredIndex < requests.length &&
+    matches(requests[preferredIndex])
+  ) {
+    return preferredIndex
+  }
+  const found: number[] = []
+  requests.forEach((req, index) => {
+    if (matches(req)) found.push(index)
+  })
+  if (found.length !== 1) return -1
+  if (capturedMatchCount > 1) return -1
+  return found[0]
+}
+
+export const countRequestIdentityMatches = (
+  requests: ReadonlyArray<{ _ref_id?: string; id?: string }>,
+  identity: string | undefined
+): number => {
+  if (!identity) return 0
+  return requests.filter(
+    (req) => req._ref_id === identity || req.id === identity
+  ).length
+}
 
 export const restCollectionStore = new DispatchingStore(
   defaultRESTCollectionState,
@@ -2244,7 +2332,7 @@ export function removeGraphqlRequest(
       graphqlCollectionStore.value.state,
       path.split("/").map((index) => parseInt(index))
     )?.requests[requestIndex]
-    requestID = request?.id || `${path}/${requestIndex}`
+    requestID = request?.id || (request as HoppGQLRequest)?._ref_id
   }
   graphqlCollectionStore.dispatch({
     dispatcher: "removeRequest",

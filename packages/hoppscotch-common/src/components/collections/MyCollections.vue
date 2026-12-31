@@ -55,6 +55,7 @@
             :is-selected="
               isSelected({
                 collectionIndex: parseInt(node.id),
+                collectionRefID: getRequestIdentity(node.data.data.data),
               })
             "
             folder-type="collection"
@@ -152,6 +153,7 @@
                     emit('select', {
                       pickedType: 'my-collection',
                       collectionIndex: parseInt(node.id),
+                      collectionRefID: getRequestIdentity(node.data.data.data),
                     }))
               }
             "
@@ -486,6 +488,7 @@ import { useColorMode } from "@composables/theming"
 import { pipe } from "fp-ts/function"
 import * as O from "fp-ts/Option"
 import { Picked } from "~/helpers/types/HoppPicked.js"
+import { getRequestIdentity } from "~/newstore/collections"
 import { useService } from "dioc/vue"
 import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import { useDebounceFn } from "@vueuse/core"
@@ -761,14 +764,25 @@ const pathToIndex = (path: string) => {
 
 const isSelected = ({
   collectionIndex,
+  collectionRefID,
   folderPath,
   requestIndex,
 }: {
   collectionIndex?: number | undefined
+  collectionRefID?: string | undefined
   folderPath?: string | undefined
   requestIndex?: number | undefined
 }) => {
   if (collectionIndex !== undefined) {
+    if (
+      props.picked?.pickedType === "my-collection" &&
+      props.picked.collectionRefID
+    ) {
+      return (
+        collectionRefID !== undefined &&
+        props.picked.collectionRefID === collectionRefID
+      )
+    }
     return (
       props.picked &&
       props.picked.pickedType === "my-collection" &&

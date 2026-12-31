@@ -107,7 +107,7 @@
                   :shortcut="['⌫']"
                   @click="
                     () => {
-                      confirmRemove = true
+                      openRemoveConfirmation()
                       hide()
                     }
                   "
@@ -137,8 +137,12 @@ import IconTrash2 from "~icons/lucide/trash-2"
 import { PropType, computed, ref } from "vue"
 import { useI18n } from "@composables/i18n"
 import { useToast } from "@composables/toast"
-import { HoppGQLRequest } from "@hoppscotch/data"
-import { removeGraphqlRequest } from "~/newstore/collections"
+import { generateUniqueRefId, HoppGQLRequest } from "@hoppscotch/data"
+import {
+  editGraphqlRequest,
+  getRequestIdentity,
+  removeGraphqlRequest,
+} from "~/newstore/collections"
 import { handleTokenValidation } from "~/helpers/handleTokenValidation"
 import { useService } from "dioc/vue"
 import { GQLTabService } from "~/services/tab/graphql"
@@ -187,6 +191,20 @@ const emit = defineEmits([
 
 const dragging = ref(false)
 const confirmRemove = ref(false)
+const capturedRemoveID = ref<string | undefined>(undefined)
+const openRemoveConfirmation = () => {
+  let identity = getRequestIdentity(props.request)
+  if (!identity) {
+    const newId = generateUniqueRefId("req")
+    editGraphqlRequest(props.folderPath, props.requestIndex, {
+      ...props.request,
+      _ref_id: newId,
+    })
+    identity = newId
+  }
+  capturedRemoveID.value = identity
+  confirmRemove.value = true
+}
 
 const isSelected = computed(
   () =>
@@ -223,8 +241,13 @@ const dragStart = ({ dataTransfer }: any) => {
 }
 
 const removeRequest = async () => {
+  const expectedID = capturedRemoveID.value || getRequestIdentity(props.request)
   const isValidToken = await handleTokenValidation()
   if (!isValidToken) return
+  if (!expectedID || getRequestIdentity(props.request) !== expectedID) {
+    toast.error(`${t("error.request_changed_in_another_tab")}`)
+    return
+  }
   // Cancel pick if the picked request is deleted
   if (
     props.picked &&
@@ -247,7 +270,11 @@ const removeRequest = async () => {
     possibleTab.value.document.isDirty = true
   }
 
-  removeGraphqlRequest(props.folderPath, props.requestIndex, props.request.id)
+  removeGraphqlRequest(
+    props.folderPath,
+    props.requestIndex,
+    props.request.id || expectedID
+  )
   toast.success(`${t("state.deleted")}`)
 }
 </script>

@@ -383,10 +383,13 @@ import {
   addRESTCollection,
   addRESTFolder,
   cascadeParentCollectionForProperties,
+  countRequestIdentityMatches,
   duplicateRESTCollection,
   editRESTCollection,
   editRESTFolder,
   editRESTRequest,
+  findRequestIndexByIdentity,
+  getRequestIdentity,
   moveRESTFolder,
   moveRESTRequest,
   navigateToFolderWithIndexPath,
@@ -466,6 +469,8 @@ const editingCollection = ref<HoppCollection | TeamCollection | null>(null)
 const editingCollectionIsTeam = ref<boolean>(false)
 const editingCollectionName = ref<string | null>(null)
 const editingCollectionIndex = ref<number | null>(null)
+const editingCollectionRefID = ref<string | undefined>(undefined)
+const editingCollectionIdentityCount = ref(0)
 const editingCollectionID = ref<string | null>(null)
 const editingCollectionPath = ref<string | null>(null)
 
@@ -480,6 +485,8 @@ const editingResponseName = ref("")
 const editingResponseOldName = ref("")
 const editingRequestIndex = ref<number | null>(null)
 const editingRequestID = ref<string | null>(null)
+const editingRequestRefID = ref<string | undefined>(undefined)
+const editingRequestIdentityCount = ref(0)
 
 const editingResponseID = ref<string | null>(null)
 const showAddExampleModal = ref(false)
@@ -773,6 +780,7 @@ const isSelected = ({
   collectionIndex,
   folderPath,
   requestIndex,
+  collectionRefID,
   collectionID,
   folderID,
   requestID,
@@ -780,11 +788,21 @@ const isSelected = ({
   collectionIndex?: number | undefined
   folderPath?: string | undefined
   requestIndex?: number | undefined
+  collectionRefID?: string | undefined
   collectionID?: string | undefined
   folderID?: string | undefined
   requestID?: string | undefined
 }) => {
   if (collectionIndex !== undefined) {
+    if (
+      props.picked?.pickedType === "my-collection" &&
+      props.picked.collectionRefID
+    ) {
+      return (
+        collectionRefID !== undefined &&
+        props.picked.collectionRefID === collectionRefID
+      )
+    }
     return (
       props.picked &&
       props.picked.pickedType === "my-collection" &&
@@ -1249,7 +1267,17 @@ const editCollection = (payload: {
   const { collectionIndex, collection } = payload
   editingCollection.value = collection
   if (collectionsType.value.type === "my-collections") {
-    editingCollectionIndex.value = parseInt(collectionIndex)
+    const parsedCollectionIndex = parseInt(collectionIndex)
+    editingCollectionIndex.value = parsedCollectionIndex
+    const identity = getRequestIdentity(
+      navigateToFolderWithIndexPath(restCollectionStore.value.state, [
+        parsedCollectionIndex,
+      ])
+    )
+    editingCollectionRefID.value = identity
+    editingCollectionIdentityCount.value = identity
+      ? countRequestIdentityMatches(myCollections.value, identity)
+      : 0
     editingCollectionName.value = (collection as HoppCollection).name
   } else {
     editingCollectionName.value = (collection as TeamCollection).title
@@ -1269,8 +1297,15 @@ const updateEditingCollection = async (newName: string) => {
   if (collectionsType.value.type === "my-collections") {
     const isValidToken = await handleTokenValidation()
     if (!isValidToken) return
-    const collectionIndex = editingCollectionIndex.value
-    if (collectionIndex === null) return
+    const resolvedCollectionIndex = resolveEditingCollectionIndex()
+    if (resolvedCollectionIndex === -1) {
+      if (editingCollectionRefID.value) {
+        toast.error(t("error.request_changed_in_another_tab"))
+        displayModalEditCollection(false)
+      }
+      return
+    }
+    const collectionIndex = resolvedCollectionIndex
 
     const collectionUpdated = {
       ...editingCollection.value,
@@ -1428,6 +1463,48 @@ const duplicateCollection = async ({
   }
 }
 
+const captureEditingRequestIdentity = (
+  folderPath: string,
+  requestIndex: string
+) => {
+  const folderRequests = navigateToFolderWithIndexPath(
+    restCollectionStore.value.state,
+    folderPath.split("/").map((i) => parseInt(i))
+  )?.requests
+  const capturedRequest = folderRequests?.[parseInt(requestIndex)]
+  let identity = getRequestIdentity(capturedRequest)
+  if (!identity && capturedRequest) {
+    const newId = generateUniqueRefId("req")
+    editRESTRequest(folderPath, parseInt(requestIndex), {
+      ...capturedRequest,
+      _ref_id: newId,
+    })
+    identity = newId
+  }
+  editingRequestRefID.value = identity
+  editingRequestIdentityCount.value = identity
+    ? countRequestIdentityMatches(folderRequests ?? [], identity)
+    : 0
+  return capturedRequest
+}
+
+const resolveEditingRequestIndex = (
+  folderPath: string,
+  requestIndex: number
+) => {
+  const folderRequests = navigateToFolderWithIndexPath(
+    restCollectionStore.value.state,
+    folderPath.split("/").map((i) => parseInt(i))
+  )?.requests
+  if (!folderRequests) return -1
+  return findRequestIndexByIdentity(
+    folderRequests,
+    editingRequestRefID.value,
+    requestIndex,
+    editingRequestIdentityCount.value
+  )
+}
+
 const editRequest = (payload: {
   folderPath: string | undefined
   requestIndex: string
@@ -1439,7 +1516,10 @@ const editRequest = (payload: {
   if (collectionsType.value.type === "my-collections" && folderPath) {
     editingFolderPath.value = folderPath
     editingRequestIndex.value = parseInt(requestIndex)
+    captureEditingRequestIdentity(folderPath, requestIndex)
   } else {
+    editingRequestRefID.value = undefined
+    editingRequestIdentityCount.value = 0
     editingRequestID.value = requestIndex
   }
   displayModalEditRequest(true)
@@ -1449,7 +1529,7 @@ const updateEditingRequest = async (newName: string) => {
   const request = editingRequest.value
   if (!request) return
 
-  const requestUpdated = {
+  let requestUpdated = {
     ...request,
     name: newName || request.name,
   }
@@ -1458,9 +1538,43 @@ const updateEditingRequest = async (newName: string) => {
     if (!isValidToken) return
 
     const folderPath = editingFolderPath.value
-    const requestIndex = editingRequestIndex.value
+    let requestIndex = editingRequestIndex.value
 
     if (folderPath === null || requestIndex === null) return
+
+    const resolvedIndex = resolveEditingRequestIndex(folderPath, requestIndex)
+
+    if (resolvedIndex === -1) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      displayModalEditRequest(false)
+      editingRequestRefID.value = undefined
+      editingRequestIdentityCount.value = 0
+      return
+    }
+
+    requestIndex = resolvedIndex
+
+    const currentRequest = navigateToFolderWithIndexPath(
+      restCollectionStore.value.state,
+      folderPath.split("/").map((segment) => parseInt(segment, 10))
+    )?.requests?.[requestIndex]
+
+    if (!currentRequest) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      displayModalEditRequest(false)
+      editingRequestRefID.value = undefined
+      editingRequestIdentityCount.value = 0
+      return
+    }
+
+    requestUpdated = {
+      ...currentRequest,
+      name: newName || currentRequest.name,
+    }
+
+    if (editingRequestRefID.value) {
+      requestUpdated._ref_id = editingRequestRefID.value
+    }
 
     const possibleActiveTab = tabs.getTabRefWithSaveContext({
       originLocation: "user-collection",
@@ -1550,14 +1664,17 @@ const editResponse = (payload: ResponseConfigPayload) => {
   if (collectionsType.value.type === "my-collections" && folderPath) {
     editingFolderPath.value = folderPath
     editingRequestIndex.value = parseInt(requestIndex)
+    captureEditingRequestIdentity(folderPath, requestIndex)
   } else {
+    editingRequestRefID.value = undefined
+    editingRequestIdentityCount.value = 0
     editingRequestID.value = requestIndex
   }
   displayModalEditResponse(true)
 }
 
 const updateEditingResponse = (newName: string) => {
-  const request = cloneDeep(editingRequest.value)
+  let request = cloneDeep(editingRequest.value)
   if (!request) return
 
   const responseOldName = editingResponseOldName.value
@@ -1581,9 +1698,70 @@ const updateEditingResponse = (newName: string) => {
 
   if (collectionsType.value.type === "my-collections") {
     const folderPath = editingFolderPath.value
-    const requestIndex = editingRequestIndex.value
+    let requestIndex = editingRequestIndex.value
 
     if (folderPath === null || requestIndex === null) return
+
+    const resolvedIndex = resolveEditingRequestIndex(folderPath, requestIndex)
+
+    if (resolvedIndex === -1) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      displayModalEditResponse(false)
+      editingRequestRefID.value = undefined
+      editingRequestIdentityCount.value = 0
+      return
+    }
+
+    requestIndex = resolvedIndex
+
+    const currentRequest = navigateToFolderWithIndexPath(
+      restCollectionStore.value.state,
+      folderPath.split("/").map((segment) => parseInt(segment, 10))
+    )?.requests?.[requestIndex]
+
+    if (!currentRequest) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      displayModalEditResponse(false)
+      editingRequestRefID.value = undefined
+      editingRequestIdentityCount.value = 0
+      return
+    }
+    request = cloneDeep(currentRequest)
+
+    if (responseOldName !== newName) {
+      if (Object.prototype.hasOwnProperty.call(request.responses, newName)) {
+        toast.error(`${t("error.request_changed_in_another_tab")}`)
+        displayModalEditResponse(false)
+        editingRequestRefID.value = undefined
+        editingRequestIdentityCount.value = 0
+        return
+      }
+
+      if (
+        !Object.prototype.hasOwnProperty.call(
+          request.responses,
+          responseOldName
+        )
+      ) {
+        toast.error(`${t("error.request_changed_in_another_tab")}`)
+        displayModalEditResponse(false)
+        editingRequestRefID.value = undefined
+        editingRequestIdentityCount.value = 0
+        return
+      }
+
+      const entries = Object.entries(request.responses)
+      const updatedEntries = entries.map(([key, value]) =>
+        key === responseOldName
+          ? [newName, { ...value, name: newName }]
+          : [key, value]
+      )
+      request.responses = Object.fromEntries(updatedEntries)
+    }
+
+    if (editingRequestRefID.value) {
+      request._ref_id = editingRequestRefID.value
+    }
 
     const possibleExampleActiveTab = tabs.getTabRefWithSaveContext({
       originLocation: "user-collection",
@@ -2221,10 +2399,33 @@ const addGQLExample = async (request: HoppGQLRequest, exampleName: string) => {
   }
 }
 
+const resolveEditingCollectionIndex = () => {
+  if (!editingCollectionRefID.value)
+    return editingCollectionIndex.value ?? -1
+
+  return findRequestIndexByIdentity(
+    myCollections.value,
+    editingCollectionRefID.value,
+    editingCollectionIndex.value ?? undefined,
+    editingCollectionIdentityCount.value
+  )
+}
+
 const removeCollection = (id: string) => {
-  if (collectionsType.value.type === "my-collections")
-    editingCollectionIndex.value = parseInt(id)
-  else editingCollectionID.value = id
+  if (collectionsType.value.type === "my-collections") {
+    const collectionIndex = parseInt(id)
+    editingCollectionIndex.value = collectionIndex
+
+    const identity = getRequestIdentity(
+      navigateToFolderWithIndexPath(restCollectionStore.value.state, [
+        collectionIndex,
+      ])
+    )
+    editingCollectionRefID.value = identity
+    editingCollectionIdentityCount.value = identity
+      ? countRequestIdentityMatches(myCollections.value, identity)
+      : 0
+  } else editingCollectionID.value = id
 
   confirmModalTitle.value = `${t("confirm.remove_collection")}`
   displayConfirmModal(true)
@@ -2258,7 +2459,16 @@ const onRemoveCollection = async () => {
   if (collectionsType.value.type === "my-collections") {
     const isValidToken = await handleTokenValidation()
     if (!isValidToken) return
-    const collectionIndex = editingCollectionIndex.value
+    const resolvedCollectionIndex = resolveEditingCollectionIndex()
+    if (resolvedCollectionIndex === -1) {
+      if (editingCollectionRefID.value) {
+        toast.error(t("error.request_changed_in_another_tab"))
+        displayConfirmModal(false)
+      }
+      return
+    }
+    editingCollectionIndex.value = resolvedCollectionIndex
+    const collectionIndex = resolvedCollectionIndex
 
     const collectionToRemove =
       collectionIndex || collectionIndex === 0
@@ -2272,6 +2482,7 @@ const onRemoveCollection = async () => {
     if (
       isSelected({
         collectionIndex,
+        collectionRefID: getRequestIdentity(collectionToRemove),
       })
     ) {
       emit("select", null)
@@ -2414,7 +2625,14 @@ const removeRequest = (payload: {
   if (collectionsType.value.type === "my-collections" && folderPath) {
     editingFolderPath.value = folderPath
     editingRequestIndex.value = parseInt(requestIndex)
+    const capturedRequest = captureEditingRequestIdentity(
+      folderPath,
+      requestIndex
+    )
+    editingRequestName.value = capturedRequest?.name ?? editingRequestName.value
   } else {
+    editingRequestRefID.value = undefined
+    editingRequestIdentityCount.value = 0
     editingRequestID.value = requestIndex
   }
   confirmModalTitle.value = `${t("confirm.remove_request")}`
@@ -2426,9 +2644,31 @@ const onRemoveRequest = async () => {
     const isValidToken = await handleTokenValidation()
     if (!isValidToken) return
     const folderPath = editingFolderPath.value
-    const requestIndex = editingRequestIndex.value
+    let requestIndex = editingRequestIndex.value
 
     if (folderPath === null || requestIndex === null) return
+
+    const folderRequests = navigateToFolderWithIndexPath(
+      restCollectionStore.value.state,
+      folderPath.split("/").map((i) => parseInt(i))
+    )?.requests
+
+    const resolvedIndex = findRequestIndexByIdentity(
+      folderRequests ?? [],
+      editingRequestRefID.value,
+      requestIndex,
+      editingRequestIdentityCount.value
+    )
+
+    if (!folderRequests || resolvedIndex === -1) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      displayConfirmModal(false)
+      editingRequestRefID.value = undefined
+      editingRequestIdentityCount.value = 0
+      return
+    }
+
+    requestIndex = resolvedIndex
 
     if (
       isSelected({
@@ -2465,7 +2705,11 @@ const onRemoveRequest = async () => {
       folderPath.split("/").map((i) => parseInt(i))
     )?.requests[requestIndex]
 
-    removeRESTRequest(folderPath, requestIndex, requestToRemove?.id)
+    removeRESTRequest(
+      folderPath,
+      requestIndex,
+      requestToRemove?.id || editingRequestRefID.value
+    )
 
     // the same function is used to reorder requests since after removing, it's basically doing reorder
     resolveSaveContextOnRequestReorder({
@@ -2475,6 +2719,8 @@ const onRemoveRequest = async () => {
       length: getRequestsByPath(myCollections.value, folderPath).length,
     })
 
+    editingRequestRefID.value = undefined
+    editingRequestIdentityCount.value = 0
     toast.success(t("state.deleted"))
     displayConfirmModal(false)
   } else if (hasTeamWriteAccess.value) {
@@ -4164,6 +4410,8 @@ const resolveConfirmModal = (title: string | null) => {
 const resetSelectedData = () => {
   editingCollection.value = null
   editingCollectionIndex.value = null
+  editingCollectionRefID.value = undefined
+  editingCollectionIdentityCount.value = 0
   editingCollectionID.value = null
   editingFolder.value = null
   editingFolderPath.value = null

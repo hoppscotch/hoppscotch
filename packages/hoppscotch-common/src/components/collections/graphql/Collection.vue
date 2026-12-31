@@ -249,7 +249,7 @@ import { HoppCollection } from "@hoppscotch/data"
 import { useService } from "dioc/vue"
 import { computed, ref } from "vue"
 import { Picked } from "~/helpers/types/HoppPicked"
-import { removeGraphqlCollection } from "~/newstore/collections"
+import { getRequestIdentity, removeGraphqlCollection } from "~/newstore/collections"
 import { flushLocalStoresForCollectionTree } from "~/helpers/clientLocalVariables"
 import { handleTokenValidation } from "~/helpers/handleTokenValidation"
 import { GQLTabService } from "~/services/tab/graphql"
@@ -329,11 +329,18 @@ const dragging = ref(false)
 
 const confirmRemove = ref(false)
 
-const isSelected = computed(
-  () =>
+const isSelected = computed(() => {
+  if (
+    props.picked?.pickedType === "gql-my-collection" &&
+    props.picked.collectionRefID
+  ) {
+    return props.picked.collectionRefID === getRequestIdentity(props.collection)
+  }
+  return (
     props.picked?.pickedType === "gql-my-collection" &&
     props.picked?.collectionIndex === props.collectionIndex
-)
+  )
+})
 const collectionIcon = computed(() => {
   if (isSelected.value) return IconCheckCircle
   else if (!showChildren.value && !props.isFiltered) return IconFolder
@@ -345,6 +352,7 @@ const pick = () => {
   emit("select", {
     pickedType: "gql-my-collection",
     collectionIndex: props.collectionIndex,
+    collectionRefID: getRequestIdentity(props.collection),
   })
 }
 
@@ -360,9 +368,13 @@ const removeCollection = async () => {
   const isValidToken = await handleTokenValidation()
   if (!isValidToken) return
   // Cancel pick if picked collection is deleted
+  const pickedCollection =
+    props.picked?.pickedType === "gql-my-collection" ? props.picked : undefined
   if (
-    props.picked?.pickedType === "gql-my-collection" &&
-    props.picked?.collectionIndex === props.collectionIndex
+    pickedCollection &&
+    (pickedCollection.collectionRefID
+      ? pickedCollection.collectionRefID === getRequestIdentity(props.collection)
+      : pickedCollection.collectionIndex === props.collectionIndex)
   ) {
     emit("select", null)
   }

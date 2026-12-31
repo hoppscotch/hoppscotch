@@ -326,16 +326,16 @@ const updateCollectionType = (type: CollectionType["type"]) => {
 const onSelect = (pickedVal: Picked | null) => {
   picked.value = pickedVal
 
-  if (pickedVal.pickedType === "my-collection") {
-    const rootCollections = restCollectionStore.value.state.collections
-    const identity = getRequestIdentity(rootCollections[pickedVal.collectionIndex])
+  if (pickedVal?.pickedType === "my-collection") {
+    const rootCollections = restCollectionStore.value.state
+    const identity = pickedVal.collectionRefID ?? getRequestIdentity(rootCollections[pickedVal.collectionIndex])
     pickedCollectionRefID.value = identity
     pickedCollectionIdentityCount.value = identity
       ? countRequestIdentityMatches(rootCollections, identity)
       : 0
-  } else if (pickedVal.pickedType === "gql-my-collection") {
-    const rootCollections = graphqlCollectionStore.value.state.collections
-    const identity = getRequestIdentity(rootCollections[pickedVal.collectionIndex])
+  } else if (pickedVal?.pickedType === "gql-my-collection") {
+    const rootCollections = graphqlCollectionStore.value.state
+    const identity = pickedVal.collectionRefID ?? getRequestIdentity(rootCollections[pickedVal.collectionIndex])
     pickedCollectionRefID.value = identity
     pickedCollectionIdentityCount.value = identity
       ? countRequestIdentityMatches(rootCollections, identity)
@@ -484,7 +484,7 @@ const saveRequestAs = async () => {
 
   if (picked.value.pickedType === "my-collection") {
     const resolvedCollectionIndex = findRequestIndexByIdentity(
-      restCollectionStore.value.state.collections,
+      restCollectionStore.value.state,
       pickedCollectionRefID.value,
       picked.value.collectionIndex,
       pickedCollectionIdentityCount.value
@@ -800,7 +800,7 @@ const saveRequestAs = async () => {
   } else if (picked.value.pickedType === "gql-my-collection") {
     // TODO: Check for GQL request ?
     const resolvedCollectionIndex = findRequestIndexByIdentity(
-      graphqlCollectionStore.value.state.collections,
+      graphqlCollectionStore.value.state,
       pickedCollectionRefID.value,
       picked.value.collectionIndex,
       pickedCollectionIdentityCount.value

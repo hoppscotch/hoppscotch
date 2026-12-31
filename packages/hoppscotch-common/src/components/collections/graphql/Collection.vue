@@ -249,7 +249,7 @@ import { HoppCollection } from "@hoppscotch/data"
 import { useService } from "dioc/vue"
 import { computed, ref } from "vue"
 import { Picked } from "~/helpers/types/HoppPicked"
-import { removeGraphqlCollection } from "~/newstore/collections"
+import { getRequestIdentity, removeGraphqlCollection } from "~/newstore/collections"
 import { flushLocalStoresForCollectionTree } from "~/helpers/clientLocalVariables"
 import { handleTokenValidation } from "~/helpers/handleTokenValidation"
 import { GQLTabService } from "~/services/tab/graphql"
@@ -345,6 +345,7 @@ const pick = () => {
   emit("select", {
     pickedType: "gql-my-collection",
     collectionIndex: props.collectionIndex,
+    collectionRefID: getRequestIdentity(props.collection),
   })
 }
 

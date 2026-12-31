@@ -152,6 +152,7 @@
                     emit('select', {
                       pickedType: 'my-collection',
                       collectionIndex: parseInt(node.id),
+                      collectionRefID: getRequestIdentity(node.data.data.data),
                     }))
               }
             "
@@ -486,6 +487,7 @@ import { useColorMode } from "@composables/theming"
 import { pipe } from "fp-ts/function"
 import * as O from "fp-ts/Option"
 import { Picked } from "~/helpers/types/HoppPicked.js"
+import { getRequestIdentity } from "~/newstore/collections"
 import { useService } from "dioc/vue"
 import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import { useDebounceFn } from "@vueuse/core"

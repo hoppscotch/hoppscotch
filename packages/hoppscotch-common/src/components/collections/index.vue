@@ -1256,7 +1256,17 @@ const editCollection = (payload: {
   const { collectionIndex, collection } = payload
   editingCollection.value = collection
   if (collectionsType.value.type === "my-collections") {
-    editingCollectionIndex.value = parseInt(collectionIndex)
+    const parsedCollectionIndex = parseInt(collectionIndex)
+    editingCollectionIndex.value = parsedCollectionIndex
+    const identity = getRequestIdentity(
+      navigateToFolderWithIndexPath(restCollectionStore.value.state, [
+        parsedCollectionIndex,
+      ])
+    )
+    editingCollectionRefID.value = identity
+    editingCollectionIdentityCount.value = identity
+      ? countRequestIdentityMatches(myCollections.value, identity)
+      : 0
     editingCollectionName.value = (collection as HoppCollection).name
   } else {
     editingCollectionName.value = (collection as TeamCollection).title
@@ -4388,6 +4398,8 @@ const resolveConfirmModal = (title: string | null) => {
 const resetSelectedData = () => {
   editingCollection.value = null
   editingCollectionIndex.value = null
+  editingCollectionRefID.value = undefined
+  editingCollectionIdentityCount.value = 0
   editingCollectionID.value = null
   editingFolder.value = null
   editingFolderPath.value = null

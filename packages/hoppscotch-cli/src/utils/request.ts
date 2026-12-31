@@ -217,7 +217,7 @@ const getRequest = {
       : req.params,
 
   finalBody: (req: EffectiveHoppRESTRequest) =>
-    req.effectiveFinalBody ? req.effectiveFinalBody : req.body.body,
+    req.effectiveFinalBody ?? req.body.body,
 };
 
 /**

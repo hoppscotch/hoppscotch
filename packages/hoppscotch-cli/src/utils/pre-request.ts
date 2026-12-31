@@ -356,6 +356,9 @@ export async function getEffectiveRESTRequest(
       });
     } else if (request.auth.authType === "hawk") {
       const { method, endpoint, body } = request;
+      const explicitContentType = effectiveFinalHeaders.find(
+        ({ active, key }) => active && key.toLowerCase() === "content-type"
+      )?.value;
 
       const hawkHeader = await calculateHawkHeader({
         url: parseTemplateString(endpoint, resolvedVariables), // URL
@@ -364,8 +367,9 @@ export async function getEffectiveRESTRequest(
         key: parseTemplateString(request.auth.authKey, resolvedVariables),
         algorithm: request.auth.algorithm,
 
-        // Add content type and payload
-        contentType: body.contentType,
+        // Add content type and payload (prefer explicit Content-Type header override)
+        contentType: (explicitContentType ??
+          body.contentType) as HoppRESTRequest["body"]["contentType"],
         payload: effectiveFinalBody,
 
         // advanced parameters (optional)

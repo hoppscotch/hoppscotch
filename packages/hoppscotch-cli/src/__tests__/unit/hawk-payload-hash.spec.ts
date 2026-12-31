@@ -7,6 +7,7 @@ import {
 import * as E from "fp-ts/Either";
 
 import { getEffectiveRESTRequest } from "../../utils/pre-request";
+import { createRequest } from "../../utils/request";
 
 const makeRequest = (
   includePayloadHash: boolean,
@@ -51,6 +52,12 @@ const env: Environment = {
       currentValue: "alice",
       secret: false,
     },
+    {
+      key: "EMPTY",
+      initialValue: "",
+      currentValue: "",
+      secret: false,
+    },
   ],
 };
 
@@ -82,6 +89,85 @@ describe("HAWK auth payload hash in getEffectiveRESTRequest", () => {
 
     expect(authHeader?.value).toContain('hash="');
     expect(authHeader?.value).toBe(expectedHeader);
+  });
+
+  test("uses explicit Content-Type header override when hashing payload", async () => {
+    const req = makeRequest(true, '{"name":"<<USER>>"}', "application/json");
+    req.headers = [
+      {
+        active: true,
+        key: "Content-Type",
+        value: "application/vnd.api+json",
+        description: "",
+      },
+    ];
+
+    const result = await getEffectiveRESTRequest(req, env);
+    expect(E.isRight(result)).toBe(true);
+    if (!E.isRight(result)) return;
+
+    const authHeader = result.right.effectiveRequest.effectiveFinalHeaders.find(
+      (h) => h.key === "Authorization"
+    );
+    expect(authHeader).toBeDefined();
+
+    const expectedHeader = await calculateHawkHeader({
+      url: "https://example.com/api/items",
+      method: "POST",
+      id: "dh37fgj492je",
+      key: "werxhqb98rpaxn39848xrunpaw3489ruxnpa98w4rxn",
+      algorithm: "sha256",
+      contentType:
+        "application/vnd.api+json" as HoppRESTRequest["body"]["contentType"],
+      payload: '{"name":"alice"}',
+      includePayloadHash: true,
+      nonce: "j4h3g2",
+      timestamp: 1353832234,
+    });
+
+    expect(authHeader?.value).toBe(expectedHeader);
+  });
+
+  test("hashes plain-text body matching calculateHawkHeader", async () => {
+    const req = makeRequest(true, "hello <<USER>>", "text/plain");
+
+    const result = await getEffectiveRESTRequest(req, env);
+    expect(E.isRight(result)).toBe(true);
+    if (!E.isRight(result)) return;
+
+    const authHeader = result.right.effectiveRequest.effectiveFinalHeaders.find(
+      (h) => h.key === "Authorization"
+    );
+    const expectedHeader = await calculateHawkHeader({
+      url: "https://example.com/api/items",
+      method: "POST",
+      id: "dh37fgj492je",
+      key: "werxhqb98rpaxn39848xrunpaw3489ruxnpa98w4rxn",
+      algorithm: "sha256",
+      contentType: "text/plain",
+      payload: "hello alice",
+      includePayloadHash: true,
+      nonce: "j4h3g2",
+      timestamp: 1353832234,
+    });
+
+    expect(authHeader?.value).toBe(expectedHeader);
+  });
+
+  test("preserves an intentionally empty resolved body in createRequest so sent body matches HAWK hash", async () => {
+    const req = makeRequest(true, "<<EMPTY>>", "text/plain");
+
+    const result = await getEffectiveRESTRequest(req, env);
+    expect(E.isRight(result)).toBe(true);
+    if (!E.isRight(result)) return;
+
+    const requestConfig = createRequest(result.right.effectiveRequest);
+    expect(requestConfig.data).toBe("");
+
+    const authHeader = result.right.effectiveRequest.effectiveFinalHeaders.find(
+      (h) => h.key === "Authorization"
+    );
+    expect(authHeader?.value).not.toContain('hash="');
   });
 
   test("omits payload hash when includePayloadHash is false", async () => {

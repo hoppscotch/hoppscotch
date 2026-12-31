@@ -636,10 +636,12 @@ function getFinalBodyFromRequest(
       // This ensures collections with comments work the same in CLI as in desktop app
       const cleanedBody = stripComments(bodyString);
 
-      // Try to parse the JSON body
+      // Parse only to check that the body is valid JSON. The cleaned text is what
+      // gets sent, since re-serializing the parsed value would change number
+      // literals (1.50 to 1.5, and integers above 2^53 lose precision).
       try {
-        const parsedBody = JSON.parse(cleanedBody);
-        return E.right(JSON.stringify(parsedBody));
+        JSON.parse(cleanedBody);
+        return E.right(cleanedBody);
       } catch (err) {
         // If parsing fails after stripping comments, return error to provide
         // immediate feedback instead of sending invalid JSON to the API.

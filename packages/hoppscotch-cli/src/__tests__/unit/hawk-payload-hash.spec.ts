@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import axios from "axios";
 import { describe, expect, test } from "vitest";
 import {
   calculateHawkHeader,
@@ -62,6 +66,68 @@ const env: Environment = {
 };
 
 describe("HAWK auth payload hash in getEffectiveRESTRequest", () => {
+  test.each([
+    "text/plain",
+    "application/json",
+    "multipart/form-data",
+    "application/octet-stream",
+  ] as const)(
+    "hashes the bytes received by the server for %s",
+    async (type) => {
+      const server = createServer(async (req, res) => {
+        const mime = req.headers["content-type"]!.split(";")[0];
+        const hash = createHash("sha256").update(`hawk.1.payload\n${mime}\n`);
+        for await (const chunk of req) hash.update(chunk);
+        res.end(hash.update("\n").digest("base64"));
+      });
+      server.listen(0, "127.0.0.1");
+      try {
+        await once(server, "listening");
+        const address = server.address();
+        if (!address || typeof address === "string") throw new Error("No port");
+        const req = makeRequest(
+          true,
+          '{\r\n  "name": "alice"\r\n}',
+          "text/plain"
+        );
+        req.endpoint = `http://127.0.0.1:${address.port}/`;
+        if (type === "application/octet-stream") {
+          req.body = {
+            contentType: type,
+            body: new File([new Uint8Array([0, 255, 13, 10])], "bytes.bin"),
+          };
+        } else if (type === "multipart/form-data") {
+          req.body = {
+            contentType: type,
+            body: [
+              {
+                key: "name",
+                value: "alice",
+                active: true,
+                isFile: false,
+                contentType: null,
+                description: "",
+              },
+            ],
+          };
+        } else {
+          req.headers = [
+            { key: "Content-Type", value: type, active: true, description: "" },
+          ];
+        }
+        const result = await getEffectiveRESTRequest(req, env);
+        if (E.isLeft(result)) throw new Error(result.left.message);
+        const config = createRequest(result.right.effectiveRequest);
+        const response = await axios({ ...config, proxy: false });
+        expect(config.headers?.Authorization).toContain(
+          `hash="${response.data}"`
+        );
+      } finally {
+        server.close();
+      }
+    }
+  );
+
   test("includes payload hash matching calculateHawkHeader when includePayloadHash is true", async () => {
     const req = makeRequest(true, '{"name":"<<USER>>"}', "application/json");
 

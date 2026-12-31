@@ -11,6 +11,7 @@ import {
   parseTemplateStringE,
 } from "@hoppscotch/data";
 import { runPreRequestScript } from "@hoppscotch/js-sandbox/node";
+import axios, { AxiosHeaders } from "axios";
 import { AwsV4Signer } from "aws4fetch";
 import * as A from "fp-ts/Array";
 import * as E from "fp-ts/Either";
@@ -191,7 +192,8 @@ export async function getEffectiveRESTRequest(
   if (E.isLeft(_effectiveFinalBody)) {
     return _effectiveFinalBody;
   }
-  const effectiveFinalBody = _effectiveFinalBody.right;
+  let effectiveFinalBody: typeof _effectiveFinalBody.right | Buffer =
+    _effectiveFinalBody.right;
 
   // Authentication
   if (request.auth.authActive) {
@@ -361,7 +363,39 @@ export async function getEffectiveRESTRequest(
         .reverse()
         .find(
           ({ active, key }) => active && key.toLowerCase() === "content-type"
-        )?.value;
+        );
+      let contentType = explicitContentType?.value ?? body.contentType;
+      let payload: Buffer | undefined;
+      if (request.auth.includePayloadHash && effectiveFinalBody) {
+        // Apply Axios serialization once, including JSON overrides on text bodies.
+        const headers = new AxiosHeaders({ "Content-Type": contentType });
+        const transforms = axios.defaults.transformRequest ?? [];
+        let data = effectiveFinalBody;
+        for (const transform of Array.isArray(transforms)
+          ? transforms
+          : [transforms]) {
+          data = transform.call({ headers }, data, headers);
+        }
+        if (data instanceof FormData) {
+          // Reuse the encoded body so Axios cannot generate a second boundary.
+          const response = new Response(data);
+          contentType = response.headers.get("content-type")!;
+          if (explicitContentType) explicitContentType.value = contentType;
+          else
+            effectiveFinalHeaders.push({
+              active: true,
+              key: "Content-Type",
+              value: contentType,
+              description: "",
+            });
+          data = Buffer.from(await response.arrayBuffer());
+        }
+        payload =
+          data instanceof Blob
+            ? Buffer.from(await data.arrayBuffer())
+            : Buffer.from(data);
+        effectiveFinalBody = payload;
+      }
 
       const hawkHeader = await calculateHawkHeader({
         url: parseTemplateString(endpoint, resolvedVariables), // URL
@@ -370,10 +404,11 @@ export async function getEffectiveRESTRequest(
         key: parseTemplateString(request.auth.authKey, resolvedVariables),
         algorithm: request.auth.algorithm,
 
-        // Add content type and payload (prefer explicit Content-Type header override)
-        contentType: (explicitContentType ??
-          body.contentType) as HoppRESTRequest["body"]["contentType"],
-        payload: effectiveFinalBody,
+        contentType: contentType
+          ?.split(";")[0]
+          .trim()
+          .toLowerCase() as HoppRESTRequest["body"]["contentType"],
+        payload,
 
         // advanced parameters (optional)
         includePayloadHash: request.auth.includePayloadHash,

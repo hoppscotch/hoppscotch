@@ -17,7 +17,7 @@ interface HawkOptions {
 
   // Payload options
   includePayloadHash: boolean
-  payload?: string | FormData | File | null | Blob
+  payload?: string | FormData | File | null | Blob | Uint8Array
   contentType?: HoppRESTRequest["body"]["contentType"]
 }
 
@@ -28,25 +28,6 @@ async function generateNonce(length: number = 6): Promise<string> {
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("")
     .substring(0, length)
-}
-
-function sha256Hash(data: string): Promise<ArrayBuffer> {
-  const encoder = new TextEncoder()
-  const dataBuffer = encoder.encode(data)
-  return crypto.subtle.digest("SHA-256", dataBuffer)
-}
-
-function sha1Hash(data: string): Promise<ArrayBuffer> {
-  const encoder = new TextEncoder()
-  const dataBuffer = encoder.encode(data)
-  return crypto.subtle.digest("SHA-1", dataBuffer)
-}
-
-async function hashData(
-  data: string,
-  algorithm: "sha256" | "sha1"
-): Promise<ArrayBuffer> {
-  return algorithm === "sha256" ? sha256Hash(data) : sha1Hash(data)
 }
 
 async function hmacSign(
@@ -183,13 +164,19 @@ export async function calculateHawkHeader(
   if (options.includePayloadHash && options.payload) {
     try {
       const contentType = options.contentType || "text/plain"
-      const content = await getPayloadContent(options.payload, contentType)
-
-      // Create the normalized payload string as per HAWK spec
-      const normalizedPayload = `hawk.1.payload\n${contentType}\n${content}\n`
-
-      // Hash the normalized payload
-      const contentHash = await hashData(normalizedPayload, options.algorithm)
+      const content =
+        options.payload instanceof Uint8Array
+          ? Uint8Array.from(options.payload)
+          : await getPayloadContent(options.payload, contentType)
+      const normalizedPayload = new Blob([
+        `hawk.1.payload\n${contentType}\n`,
+        content,
+        "\n",
+      ])
+      const contentHash = await crypto.subtle.digest(
+        options.algorithm === "sha256" ? "SHA-256" : "SHA-1",
+        await normalizedPayload.arrayBuffer()
+      )
 
       // Convert hash to base64
       artifacts.hash = btoa(

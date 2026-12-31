@@ -5,7 +5,7 @@ import * as O from "fp-ts/Option"
 import { cloneDeep } from "lodash-es"
 import superjson from "superjson"
 
-import { useSetting } from "~/composables/settings"
+import { settingsStore } from "~/newstore/settings"
 
 const isEncoded = (value: string): boolean =>
   pipe(
@@ -25,7 +25,9 @@ const encodeParam = (value: string): string =>
   )
 
 const processParams = (params: [string, string][]): [string, string][] => {
-  const encodeMode = useSetting("ENCODE_MODE").value
+  // A one-time read. This runs outside of component setup, where a
+  // `useSetting` subscription would never be cleaned up.
+  const encodeMode = settingsStore.value.ENCODE_MODE
 
   const needsEncoding = (v: string) =>
     /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]+/.test(v)
@@ -77,6 +79,25 @@ const updateUrl = (
       return urlObj
     }),
     E.map((u) => u.toString())
+  )
+
+/**
+ * Builds the URL that is actually sent for `url` plus the given query
+ * `params`, using the same encoding rules (`ENCODE_MODE`) that
+ * `preProcessRelayRequest` applies right before a request goes out.
+ *
+ * Auth schemes that sign the request URL (Digest, HAWK) use this so the
+ * signed URL includes the parameters from the Parameters tab and matches the
+ * URL on the wire. If the URL cannot be parsed, it is returned unchanged,
+ * mirroring `preProcessRelayRequest`.
+ */
+export const buildURLWithQueryParams = (
+  url: string,
+  params: [string, string][]
+): string =>
+  pipe(
+    updateUrl(url, params),
+    E.getOrElse(() => url)
   )
 
 export const preProcessRelayRequest = (req: RelayRequest): RelayRequest =>

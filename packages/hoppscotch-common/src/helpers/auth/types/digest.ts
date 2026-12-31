@@ -10,6 +10,7 @@ import {
   fetchInitialDigestAuthInfo,
   generateDigestAuthHeader,
 } from "../digest"
+import { buildURLWithQueryParams } from "~/helpers/functional/process-request"
 import { getFinalBodyFromRequest } from "~/helpers/utils/EffectiveURL"
 
 export async function generateDigestAuthHeaders(
@@ -20,13 +21,22 @@ export async function generateDigestAuthHeaders(
 ): Promise<HoppRESTHeader[]> {
   if (auth.authType !== "digest") return []
 
-  const { method, endpoint } = request
+  const { method, endpoint, params } = request
+
+  // Sign the URL that is actually sent, including active query parameters
+  // from the Parameters tab (encoded the same way as on the wire)
+  const urlWithParams = buildURLWithQueryParams(
+    parseTemplateString(endpoint, envVars),
+    (params ?? [])
+      .filter((param) => param.active && param.key !== "")
+      .map((param): [string, string] => [
+        parseTemplateString(param.key, envVars),
+        parseTemplateString(param.value, envVars),
+      ])
+  )
 
   // Step 1: Fetch the initial auth info (nonce, realm, etc.)
-  const authInfo = await fetchInitialDigestAuthInfo(
-    parseTemplateString(endpoint, envVars),
-    method
-  )
+  const authInfo = await fetchInitialDigestAuthInfo(urlWithParams, method)
 
   // Get the body content for digest calculation
   const reqBody = getFinalBodyFromRequest(request, envVars, showKeyIfSecret)
@@ -41,7 +51,7 @@ export async function generateDigestAuthHeaders(
     nonce: auth.nonce
       ? parseTemplateString(auth.nonce, envVars)
       : authInfo.nonce,
-    endpoint: parseTemplateString(endpoint, envVars),
+    endpoint: urlWithParams,
     method,
     algorithm: auth.algorithm ?? authInfo.algorithm,
     qop: auth.qop ? parseTemplateString(auth.qop, envVars) : authInfo.qop,

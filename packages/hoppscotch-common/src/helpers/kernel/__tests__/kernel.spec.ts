@@ -5,7 +5,7 @@ import { RESTResponse } from "../rest/response"
 import { RESTRequest } from "../rest/request"
 import { HoppRESTRequest } from "@hoppscotch/data"
 import { RunQueryOptions } from "~/helpers/graphql/connection"
-import { MediaType } from "@hoppscotch/kernel"
+import { MediaType, body } from "@hoppscotch/kernel"
 import { HoppGQLRequest } from "@hoppscotch/data"
 import { EffectiveHoppRESTRequest } from "~/helpers/utils/EffectiveURL"
 import { RelayResponse } from "@hoppscotch/kernel"
@@ -130,6 +130,52 @@ describe("GraphQL Response Transformation", () => {
     expect(result).toHaveProperty("type", "error")
     if (result.type === "error") {
       expect(result.error.message).toBe("Invalid GraphQL response structure")
+    }
+  })
+
+  it("transforms a response served as application/graphql-response+json", async () => {
+    const json = JSON.stringify({ data: { hello: "world" } })
+    const mockResponse: RelayResponse = {
+      status: 200,
+      headers: {
+        "content-type": "application/graphql-response+json; charset=utf-8",
+      },
+      // What the relay reports for a content type outside its known list
+      body: body.body(
+        new Uint8Array(Buffer.from(json)),
+        "application/graphql-response+json; charset=utf-8"
+      ),
+    }
+
+    const result = await GQLResponse.toResponse(mockResponse, {
+      ...baseOptions,
+      query: "query TestQuery { hello }",
+    })
+
+    expect(result).toHaveProperty("type", "response")
+    if (result.type === "response") {
+      expect(JSON.parse(result.data)).toHaveProperty("data.hello", "world")
+    }
+  })
+
+  it("returns transform error when the body is not JSON", async () => {
+    const mockResponse: RelayResponse = {
+      status: 200,
+      headers: {},
+      body: {
+        mediaType: "text/html",
+        body: new Uint8Array(Buffer.from("<html>Not found</html>")),
+      },
+    }
+
+    const result = await GQLResponse.toResponse(mockResponse, {
+      ...baseOptions,
+      query: "query TestQuery { hello }",
+    })
+
+    expect(result).toHaveProperty("type", "error")
+    if (result.type === "error") {
+      expect(result.error.message).toBe("Invalid JSON response")
     }
   })
 })

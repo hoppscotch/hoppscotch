@@ -1699,6 +1699,14 @@ const updateEditingResponse = (newName: string) => {
     request = cloneDeep(currentRequest)
 
     if (responseOldName !== newName) {
+      if (newName in request.responses) {
+        toast.error(`${t("error.request_changed_in_another_tab")}`)
+        displayModalEditResponse(false)
+        editingRequestRefID.value = undefined
+        editingRequestIdentityCount.value = 0
+        return
+      }
+
       if (!(responseOldName in request.responses)) {
         toast.error(`${t("error.request_changed_in_another_tab")}`)
         displayModalEditResponse(false)

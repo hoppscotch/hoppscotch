@@ -46,4 +46,32 @@ describe("calculateHawkHeader spec compliance", () => {
       'mac="eVWDDxJv99B8Op01SkAqtRrghBj2m8E4tE4weBw+gOA="'
     )
   })
+
+  test("hashes an explicitly supplied empty-string payload", async () => {
+    const header = await calculateHawkHeader({
+      ...base,
+      method: "POST",
+      url: "https://example.com/submit",
+      includePayloadHash: true,
+      payload: "",
+      contentType: "text/plain",
+    })
+
+    // Same value Mozilla's hawk reference client produces for payload: ''
+    expect(header).toContain(
+      'hash="q/t+NNAkQZNlq/aAD6PlexImwQTxwgT2MahfTa9XRLA="'
+    )
+  })
+
+  test("omits the hash when no payload is supplied", async () => {
+    const header = await calculateHawkHeader({
+      ...base,
+      method: "POST",
+      url: "https://example.com/submit",
+      includePayloadHash: true,
+      contentType: "text/plain",
+    })
+
+    expect(header).not.toContain("hash=")
+  })
 })

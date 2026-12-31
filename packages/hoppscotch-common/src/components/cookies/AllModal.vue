@@ -174,6 +174,8 @@ import IconTrash2 from "~icons/lucide/trash-2"
 import IconPlus from "~icons/lucide/plus"
 import IconCopy from "~icons/lucide/copy"
 import { cloneDeep, isEqual } from "lodash-es"
+import { parseCookieInput } from "~/helpers/cookies/parseCookieInput"
+import { storeCookieRow } from "~/helpers/cookies/storeCookieRow"
 import { ref, watch, computed } from "vue"
 import { EditCookieConfig } from "./EditCookie.vue"
 import { useColorMode } from "@composables/theming"
@@ -368,47 +370,84 @@ function deleteCookie(domain: string, entryIndex: number) {
   if (entry) entry.splice(entryIndex, 1)
 }
 
-function saveCookie(value: string) {
-  if (showEditModalFor.value?.type === "create") {
-    const { domain } = showEditModalFor.value
-    const entry = workingCookieJar.value.get(domain)!
-
-    // Auto-name uses one past the highest existing `Cookie-N` so
-    // a delete-then-create flow does not produce two rows with
-    // the same name (which `cookieKey`'s `(domain, name, path)`
-    // merge would collapse to one on save and silently drop the
-    // duplicate).
-    let next = 0
-    for (const existing of entry) {
-      const m = /^Cookie-(\d+)$/.exec(existing.name)
-      if (m) {
-        const n = Number(m[1])
-        if (n >= next) next = n + 1
-      }
+// Auto-name uses one past the highest existing `Cookie-N` so a
+// delete-then-create flow does not produce two rows with the same
+// name (which `cookieKey`'s `(domain, name, path)` merge would
+// collapse to one on save and silently drop the duplicate).
+function nextAutoName(entry: Cookie[]): string {
+  let next = 0
+  for (const existing of entry) {
+    const m = /^Cookie-(\d+)$/.exec(existing.name)
+    if (m) {
+      const n = Number(m[1])
+      if (n >= next) next = n + 1
     }
-    const name = `Cookie-${next}`
-    entry.push(makeUICookie(domain, value, name))
+  }
+  return `Cookie-${next}`
+}
+
+function saveCookie(value: string) {
+  const config = showEditModalFor.value
+  if (!config) return
+  const entry = workingCookieJar.value.get(config.domain)
+  if (!entry) {
     showEditModalFor.value = null
     return
   }
-  if (showEditModalFor.value?.type === "edit") {
-    const { domain, entryIndex } = showEditModalFor.value
-    const entry = workingCookieJar.value.get(domain)
-    if (entry) entry[entryIndex].value = value
-    showEditModalFor.value = null
+  const index = config.type === "edit" ? config.entryIndex : undefined
+  const base = index !== undefined ? entry[index] : undefined
+
+  // The editor is prefilled with `name=value` on edit, so the input
+  // is parsed on both paths; storing it whole as the value would
+  // send `Cookie-0=name=value`, or turn `sid=abc` into `sid=sid=abc`.
+  // On create, a cookie typed over an existing `(name, path)` keeps
+  // that row's attributes the input does not set, as an edit does.
+  const input = parseCookieInput(
+    value,
+    config.domain,
+    base ??
+      ((name, path) => {
+        const k = cookieKey(makeUICookie(config.domain, "", name, path))
+        return entry.find((c) => cookieKey(c) === k)
+      })
+  )
+  if (input.kind === "error") {
+    // The editor stays open so the user can correct the input.
+    toast.error(t(`cookies.modal.input_error.${input.error}`))
+    return
   }
+  if (input.kind === "bare") {
+    storeCookieRow(
+      entry,
+      base
+        ? { ...base, value: input.value }
+        : makeUICookie(config.domain, input.value, nextAutoName(entry)),
+      cookieKey,
+      index
+    )
+  } else {
+    for (const cookie of input.cookies) {
+      storeCookieRow(entry, cookie, cookieKey, index)
+    }
+  }
+  showEditModalFor.value = null
 }
 
 // A manual entry gets no `hostOnly`. RFC 6265 5.3 derives the flag
 // from a Set-Cookie with no Domain attribute, and a cookie typed
 // into a domain row was never sent by a server, so it keeps the
 // subdomain matching manual entries had before the flag existed.
-function makeUICookie(domain: string, value: string, name: string): Cookie {
+function makeUICookie(
+  domain: string,
+  value: string,
+  name: string,
+  path = "/"
+): Cookie {
   return {
     name,
     value,
     domain,
-    path: "/",
+    path,
     httpOnly: false,
     secure: false,
     sameSite: "Lax",

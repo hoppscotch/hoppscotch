@@ -387,7 +387,7 @@ function saveCookie(value: string) {
       }
     }
     const name = `Cookie-${next}`
-    entry.push(makeUICookie(domain, value, name))
+    entry.push(cookieJarService.createCookieFromString(value, domain, name))
     showEditModalFor.value = null
     return
   }
@@ -403,18 +403,6 @@ function saveCookie(value: string) {
 // from a Set-Cookie with no Domain attribute, and a cookie typed
 // into a domain row was never sent by a server, so it keeps the
 // subdomain matching manual entries had before the flag existed.
-function makeUICookie(domain: string, value: string, name: string): Cookie {
-  return {
-    name,
-    value,
-    domain,
-    path: "/",
-    httpOnly: false,
-    secure: false,
-    sameSite: "Lax",
-  }
-}
-
 function copyCookie(cookie: Cookie) {
   navigator.clipboard.writeText(`${cookie.name}=${cookie.value}`)
   toast.success(t("state.copied"))

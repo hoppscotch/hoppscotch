@@ -36,6 +36,61 @@ describe("CookieJarService", () => {
     })
   })
 
+  describe("createCookieFromString", () => {
+    it("uses the entered cookie name and value instead of a generated name", () => {
+      expect(
+        service.createCookieFromString(
+          "PHPSESSID=test123",
+          "httpbin.org",
+          "Cookie-0"
+        )
+      ).toMatchObject({
+        name: "PHPSESSID",
+        value: "test123",
+        domain: "httpbin.org",
+        path: "/",
+      })
+    })
+
+    it("keeps attributes from a complete Set-Cookie value", () => {
+      expect(
+        service.createCookieFromString(
+          "PHPSESSID=test123; Path=/api; Secure; HttpOnly",
+          "httpbin.org",
+          "Cookie-0"
+        )
+      ).toMatchObject({
+        name: "PHPSESSID",
+        value: "test123",
+        domain: "httpbin.org",
+        path: "/api",
+        secure: true,
+        httpOnly: true,
+      })
+    })
+
+    it("preserves encoded values and resolves Max-Age into an expiry", () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date("2026-12-21T00:00:00.000Z"))
+
+      try {
+        expect(
+          service.createCookieFromString(
+            "sid=abc%20123; Max-Age=60; SameSite=strict",
+            "httpbin.org",
+            "Cookie-0"
+          )
+        ).toMatchObject({
+          value: "abc%20123",
+          sameSite: "Strict",
+          expires: "2026-12-21T00:01:00.000Z",
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
   describe("toMap migration on hydrate", () => {
     it("canonicalizes a leading-dot domain key from on-disk payload", () => {
       const map = (service as any).toMap({

@@ -1526,7 +1526,7 @@ const updateEditingRequest = async (newName: string) => {
 
     const currentRequest = navigateToFolderWithIndexPath(
       restCollectionStore.value.state,
-      folderPath.split("/").map(parseInt)
+      folderPath.split("/").map((segment) => parseInt(segment, 10))
     )?.requests?.[requestIndex]
 
     if (!currentRequest) {
@@ -1686,7 +1686,7 @@ const updateEditingResponse = (newName: string) => {
 
     const currentRequest = navigateToFolderWithIndexPath(
       restCollectionStore.value.state,
-      folderPath.split("/").map(parseInt)
+      folderPath.split("/").map((segment) => parseInt(segment, 10))
     )?.requests?.[requestIndex]
 
     if (!currentRequest) {

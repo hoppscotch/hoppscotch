@@ -469,6 +469,8 @@ const editingCollection = ref<HoppCollection | TeamCollection | null>(null)
 const editingCollectionIsTeam = ref<boolean>(false)
 const editingCollectionName = ref<string | null>(null)
 const editingCollectionIndex = ref<number | null>(null)
+const editingCollectionRefID = ref<string | undefined>(undefined)
+const editingCollectionIdentityCount = ref(0)
 const editingCollectionID = ref<string | null>(null)
 const editingCollectionPath = ref<string | null>(null)
 
@@ -1274,8 +1276,15 @@ const updateEditingCollection = async (newName: string) => {
   if (collectionsType.value.type === "my-collections") {
     const isValidToken = await handleTokenValidation()
     if (!isValidToken) return
-    const collectionIndex = editingCollectionIndex.value
-    if (collectionIndex === null) return
+    const resolvedCollectionIndex = resolveEditingCollectionIndex()
+    if (resolvedCollectionIndex === -1) {
+      if (editingCollectionRefID.value) {
+        toast.error(t("error.request_changed_in_another_tab"))
+        displayModalEditCollection(false)
+      }
+      return
+    }
+    const collectionIndex = resolvedCollectionIndex
 
     const collectionUpdated = {
       ...editingCollection.value,
@@ -2369,10 +2378,33 @@ const addGQLExample = async (request: HoppGQLRequest, exampleName: string) => {
   }
 }
 
+const resolveEditingCollectionIndex = () => {
+  if (!editingCollectionRefID.value)
+    return editingCollectionIndex.value ?? -1
+
+  return findRequestIndexByIdentity(
+    myCollections.value,
+    editingCollectionRefID.value,
+    editingCollectionIndex.value ?? undefined,
+    editingCollectionIdentityCount.value
+  )
+}
+
 const removeCollection = (id: string) => {
-  if (collectionsType.value.type === "my-collections")
-    editingCollectionIndex.value = parseInt(id)
-  else editingCollectionID.value = id
+  if (collectionsType.value.type === "my-collections") {
+    const collectionIndex = parseInt(id)
+    editingCollectionIndex.value = collectionIndex
+
+    const identity = getRequestIdentity(
+      navigateToFolderWithIndexPath(restCollectionStore.value.state, [
+        collectionIndex,
+      ])
+    )
+    editingCollectionRefID.value = identity
+    editingCollectionIdentityCount.value = identity
+      ? countRequestIdentityMatches(myCollections.value, identity)
+      : 0
+  } else editingCollectionID.value = id
 
   confirmModalTitle.value = `${t("confirm.remove_collection")}`
   displayConfirmModal(true)
@@ -2406,7 +2438,16 @@ const onRemoveCollection = async () => {
   if (collectionsType.value.type === "my-collections") {
     const isValidToken = await handleTokenValidation()
     if (!isValidToken) return
-    const collectionIndex = editingCollectionIndex.value
+    const resolvedCollectionIndex = resolveEditingCollectionIndex()
+    if (resolvedCollectionIndex === -1) {
+      if (editingCollectionRefID.value) {
+        toast.error(t("error.request_changed_in_another_tab"))
+        displayConfirmModal(false)
+      }
+      return
+    }
+    editingCollectionIndex.value = resolvedCollectionIndex
+    const collectionIndex = resolvedCollectionIndex
 
     const collectionToRemove =
       collectionIndex || collectionIndex === 0

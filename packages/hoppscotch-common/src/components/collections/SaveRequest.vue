@@ -293,6 +293,8 @@ const collectionsType = ref<CollectionType>({
 
 const picked = ref<Picked | null>(null)
 const pickedRequestRefID = ref<string | undefined>(undefined)
+const pickedCollectionRefID = ref<string | undefined>(undefined)
+const pickedCollectionIdentityCount = ref(0)
 const pickedRequestName = ref<string | undefined>(undefined)
 const pickedRequestIdentityCount = ref(0)
 
@@ -323,6 +325,25 @@ const updateCollectionType = (type: CollectionType["type"]) => {
 
 const onSelect = (pickedVal: Picked | null) => {
   picked.value = pickedVal
+
+  if (pickedVal.pickedType === "my-collection") {
+    const rootCollections = restCollectionStore.value.state.collections
+    const identity = getRequestIdentity(rootCollections[pickedVal.collectionIndex])
+    pickedCollectionRefID.value = identity
+    pickedCollectionIdentityCount.value = identity
+      ? countRequestIdentityMatches(rootCollections, identity)
+      : 0
+  } else if (pickedVal.pickedType === "gql-my-collection") {
+    const rootCollections = graphqlCollectionStore.value.state.collections
+    const identity = getRequestIdentity(rootCollections[pickedVal.collectionIndex])
+    pickedCollectionRefID.value = identity
+    pickedCollectionIdentityCount.value = identity
+      ? countRequestIdentityMatches(rootCollections, identity)
+      : 0
+  } else {
+    pickedCollectionRefID.value = undefined
+    pickedCollectionIdentityCount.value = 0
+  }
   pickedRequestRefID.value = undefined
   pickedRequestName.value = undefined
   pickedRequestIdentityCount.value = 0
@@ -462,12 +483,25 @@ const saveRequestAs = async () => {
   }
 
   if (picked.value.pickedType === "my-collection") {
+    const resolvedCollectionIndex = findRequestIndexByIdentity(
+      restCollectionStore.value.state.collections,
+      pickedCollectionRefID.value,
+      picked.value.collectionIndex,
+      pickedCollectionIdentityCount.value
+    )
+    if (pickedCollectionRefID.value && resolvedCollectionIndex === -1) {
+      toast.error(t("error.request_changed_in_another_tab"))
+      return
+    }
+    const collectionIndex = pickedCollectionRefID.value
+      ? resolvedCollectionIndex
+      : picked.value.collectionIndex
     const insertionIndex = saveRESTRequestAs(
-      `${picked.value.collectionIndex}`,
+      `${collectionIndex}`,
       requestUpdated
     )
 
-    const folderPath = `${picked.value.collectionIndex}`
+    const folderPath = `${collectionIndex}`
 
     if (isGQLRequest(requestUpdated)) {
       workspaceTabs.currentActiveTab.value.document = {
@@ -765,8 +799,21 @@ const saveRequestAs = async () => {
     requestSaved("GQL")
   } else if (picked.value.pickedType === "gql-my-collection") {
     // TODO: Check for GQL request ?
+    const resolvedCollectionIndex = findRequestIndexByIdentity(
+      graphqlCollectionStore.value.state.collections,
+      pickedCollectionRefID.value,
+      picked.value.collectionIndex,
+      pickedCollectionIdentityCount.value
+    )
+    if (pickedCollectionRefID.value && resolvedCollectionIndex === -1) {
+      toast.error(t("error.request_changed_in_another_tab"))
+      return
+    }
+    const collectionIndex = pickedCollectionRefID.value
+      ? resolvedCollectionIndex
+      : picked.value.collectionIndex
     const insertionIndex = saveGraphqlRequestAs(
-      `${picked.value.collectionIndex}`,
+      `${collectionIndex}`,
       requestUpdated as HoppGQLRequest
     )
 
@@ -776,7 +823,7 @@ const saveRequestAs = async () => {
       isDirty: false,
       saveContext: {
         originLocation: "user-collection",
-        folderPath: `${picked.value.collectionIndex}`,
+        folderPath: `${collectionIndex}`,
         requestIndex: insertionIndex,
         ...(requestRefID ? { requestRefID } : {}),
       },
@@ -791,7 +838,7 @@ const saveRequestAs = async () => {
 
     GQLTabs.currentActiveTab.value.document.inheritedProperties =
       cascadeParentCollectionForProperties(
-        `${picked.value.collectionIndex}`,
+        `${collectionIndex}`,
         "graphql"
       )
 
@@ -885,6 +932,8 @@ const requestSaved = (tab: "REST" | "GQL" = "REST") => {
 
 const hideModal = () => {
   picked.value = null
+  pickedCollectionRefID.value = undefined
+  pickedCollectionIdentityCount.value = 0
   emit("hide-modal")
 }
 

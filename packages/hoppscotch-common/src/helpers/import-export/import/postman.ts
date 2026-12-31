@@ -16,7 +16,7 @@ import {
   HoppCollectionVariable,
 } from "@hoppscotch/data"
 import * as A from "fp-ts/Array"
-import { flow, pipe } from "fp-ts/function"
+import { pipe } from "fp-ts/function"
 import * as O from "fp-ts/Option"
 import * as S from "fp-ts/string"
 import * as TE from "fp-ts/TaskEither"
@@ -63,10 +63,43 @@ const getCollectionSchema = (jsonStr: string): string | null => {
   }
 }
 
-export const replacePMVarTemplating = flow(
-  S.replace(/{{\s*/g, "<<"),
-  S.replace(/\s*}}/g, ">>")
-)
+export const replacePMVarTemplating = (value: unknown): string => {
+  const str = typeof value === "string" ? value : String(value ?? "")
+  return pipe(str, S.replace(/{{\s*/g, "<<"), S.replace(/\s*}}/g, ">>"))
+}
+
+// Some exports store {{var}} in a URL's endpoint and query percent-encoded, as
+// %7B%7Bvar%7D%7D, the way encodeURI or url.parse would. The SDK passes that
+// through as-is, so replacePMVarTemplating has nothing to match. Postman itself
+// would not resolve these either; reading them as variables is a leniency for
+// whatever tool wrote the export.
+//
+// Only a matched pair whose name holds no brace, literal or encoded (Postman's
+// own rule, /{{([^{}]*?)}}/), and nothing outside it. The name is decoded too,
+// since an encoder that escapes the braces escapes a CJK or spaced name with
+// them. Decoding more than the pair breaks other things: each delimiter on its
+// own turns a lone /x/%7D%7D into /x/>>, and a blanket decodeURI turns
+// /files/a%252Fb (the literal text "a%2Fb") into /files/a%2Fb, which the server
+// reads as an encoded slash.
+const ENCODED_PM_VAR = /%7B%7B((?:(?!%7[BD])[^{}])*)%7D%7D/gi
+
+// A legal name such as "50%" can arrive unescaped, and decodeURIComponent
+// throwing on it would fail the whole import.
+const decodePMVarName = (name: string): string => {
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
+}
+
+const replacePMURLVarTemplating = (value: unknown): string =>
+  replacePMVarTemplating(
+    String(value ?? "").replace(
+      ENCODED_PM_VAR,
+      (_, name: string) => `{{${decodePMVarName(name)}}}`
+    )
+  )
 
 const PMRawLanguageOptionsToContentTypeMap: Record<
   PMRawLanguage,
@@ -121,11 +154,17 @@ const getHoppCollVariables = (
         variable.key.length > 0
     ),
     A.map((variable) => {
+      // Postman 12+ uses `secret: true`; older exports use `type: "secret"`.
+      // The SDK's types don't surface the new flag, so read it off raw.
+      const isSecret =
+        variable.type === "secret" ||
+        (variable as { secret?: boolean }).secret === true
+
       return <HoppCollectionVariable>{
         key: replacePMVarTemplating(variable.key ?? ""),
         initialValue: replacePMVarTemplating(variable.value ?? ""),
         currentValue: "",
-        secret: variable.type === "secret",
+        secret: isSecret,
       }
     })
   )
@@ -165,8 +204,8 @@ const getHoppReqParams = (
         const description = parseDescription(param.description)
 
         return <HoppRESTHeader>{
-          key: replacePMVarTemplating(param.key),
-          value: replacePMVarTemplating(param.value ?? ""),
+          key: replacePMURLVarTemplating(param.key),
+          value: replacePMURLVarTemplating(param.value ?? ""),
           active: !param.disabled,
           description,
         }
@@ -502,7 +541,7 @@ const getHoppReqURL = (url: Item["request"]["url"] | null): string => {
   return pipe(
     url.toString(false),
     S.replace(/\?.+/g, ""),
-    replacePMVarTemplating
+    replacePMURLVarTemplating
   )
 }
 
@@ -538,6 +577,36 @@ const getHoppScripts = (
   // Postman stores scripts in the events array
   if (item.events) {
     const events = item.events.all()
+    events.forEach((event: any) => {
+      if (event.listen === "prerequest") {
+        preRequestScript = extractScriptFromEvent(event)
+      } else if (event.listen === "test") {
+        testScript = extractScriptFromEvent(event)
+      }
+    })
+  }
+
+  return { preRequestScript, testScript }
+}
+
+/**
+ * Extracts pre-request and test scripts from a Postman ItemGroup (collection/folder)
+ * Postman collections and folders can have their own scripts that run before/after all requests
+ */
+const getHoppCollectionScripts = (
+  ig: ItemGroup<Item>,
+  importScripts: boolean
+): { preRequestScript: string; testScript: string } => {
+  if (!importScripts) {
+    return { preRequestScript: "", testScript: "" }
+  }
+
+  let preRequestScript = ""
+  let testScript = ""
+
+  // ItemGroup (collection/folder) stores scripts in the events property
+  if (ig.events) {
+    const events = ig.events.all()
     events.forEach((event: any) => {
       if (event.listen === "prerequest") {
         preRequestScript = extractScriptFromEvent(event)
@@ -609,8 +678,13 @@ const getHoppRequest = (
 const getHoppFolder = (
   ig: ItemGroup<Item>,
   importScripts: boolean
-): HoppCollection =>
-  makeCollection({
+): HoppCollection => {
+  const { preRequestScript, testScript } = getHoppCollectionScripts(
+    ig,
+    importScripts
+  )
+
+  return makeCollection({
     name: ig.name,
     folders: pipe(
       ig.items.all(),
@@ -626,7 +700,10 @@ const getHoppFolder = (
     headers: [],
     variables: getHoppCollVariables(ig),
     description: getCollectionDescription(ig.description),
+    preRequestScript,
+    testScript,
   })
+}
 
 export const getHoppCollections = (
   collections: PMCollection[],

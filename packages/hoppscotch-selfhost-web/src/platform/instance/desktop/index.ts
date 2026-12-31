@@ -36,8 +36,19 @@ import {
 import { Store } from "@app/kernel/store"
 import { getKernelMode } from "@hoppscotch/kernel"
 import { getService } from "@hoppscotch/common/modules/dioc"
+import { useDesktopSettings } from "@hoppscotch/common/composables/desktop-settings"
 
 const STORE_NAMESPACE = "hoppscotch-desktop.v1"
+const REPLACED_WINDOW_ERROR_KEY = "replacedWindowError"
+
+// tauri-plugin-appload fetches the signing key at the persisted
+// connection timeout, the metadata at the same timeout, then the bundle
+// at DOWNLOAD_TIMEOUT_FACTOR (10) times it, and verifies and stores the
+// bundle after that without a timeout. The race below wraps the download
+// from start to end, so it allows 1 + 1 + 10 times the same base and one
+// more for the verify and the store, or it rejects a bundle the shell is
+// in the middle of receiving or saving.
+const BUNDLE_DOWNLOAD_TIMEOUT_FACTOR = 13
 
 type RecentInstances = Instance[]
 
@@ -61,6 +72,15 @@ export class DesktopInstanceService
   private recentInstances$ = new BehaviorSubject<RecentInstances>(
     this.getDefaultRecentInstances()
   )
+
+  // A connect or a download is numbered when it starts, and
+  // `connectingAttempt` is the number of the attempt that set the
+  // `connecting` state.
+  private lastAttempt = 0
+  private connectingAttempt = 0
+  // The state before the first pending attempt, so a failed attempt can
+  // return to the vendored app the window was already showing
+  private stateBeforeConnecting: ConnectionState = { status: "idle" }
 
   /**
    * Enable instance switching for this platform, adherence to platform def
@@ -204,6 +224,7 @@ export class DesktopInstanceService
     const result = await this.downloadInstanceTE(
       serverUrl,
       instanceKind,
+      ++this.lastAttempt,
       displayName
     )()
 
@@ -264,6 +285,31 @@ export class DesktopInstanceService
         }
       )
     )
+  }
+
+  /**
+   * Returns a failed connect's error from the replaced window, once, and
+   * null where it can't be cleared
+   */
+  public async takeReplacedWindowError(): Promise<string | null> {
+    const saved = await Store.get<string>(
+      STORE_NAMESPACE,
+      REPLACED_WINDOW_ERROR_KEY
+    )
+    if (E.isLeft(saved) || !saved.right) return null
+
+    const removed = await Store.remove(
+      STORE_NAMESPACE,
+      REPLACED_WINDOW_ERROR_KEY
+    )
+    if (E.isLeft(removed)) {
+      console.error(
+        "[InstanceService] Failed to clear the replaced window's error:",
+        removed.left
+      )
+      return null
+    }
+    return saved.right
   }
 
   /**
@@ -825,9 +871,14 @@ export class DesktopInstanceService
   }
 
   private setConnectingStateTE(
-    target: string
+    target: string,
+    attempt: number
   ): TE.TaskEither<string, ConnectionState> {
     console.log(`[InstanceService] Setting connecting state for: ${target}`)
+    if (this.connectionState$.value.status !== "connecting") {
+      this.stateBeforeConnecting = this.connectionState$.value
+    }
+    this.connectingAttempt = attempt
     return this.setConnectionState({ status: "connecting", target })
   }
 
@@ -836,19 +887,33 @@ export class DesktopInstanceService
   ): TE.TaskEither<string, DownloadResponse> {
     console.log(`[InstanceService] Downloading from: ${serverUrl}`)
 
-    const timeout = this.config?.connectionTimeout || 30000
-
     return TE.tryCatch(
-      () =>
-        Promise.race([
-          download({ serverUrl }),
-          new Promise<never>((_, reject) =>
-            setTimeout(
-              () => reject(new Error(`Connection timeout after ${timeout}ms`)),
-              timeout
-            )
-          ),
-        ]),
+      async () => {
+        const desktopSettings = useDesktopSettings()
+        await desktopSettings.ready()
+
+        const connectionTimeout =
+          desktopSettings.settings.connectionTimeoutMs ||
+          this.config?.connectionTimeout ||
+          30000
+        const timeout = connectionTimeout * BUNDLE_DOWNLOAD_TIMEOUT_FACTOR
+
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+          return await Promise.race([
+            download({ serverUrl }),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () =>
+                  reject(new Error(`Connection timeout after ${timeout}ms`)),
+                timeout
+              )
+            }),
+          ])
+        } finally {
+          clearTimeout(timer)
+        }
+      },
       (error) => `Failed to download instance: ${error}`
     )
   }
@@ -904,6 +969,7 @@ export class DesktopInstanceService
   private downloadInstanceTE(
     serverUrl: string,
     instanceKind: InstanceKind,
+    attempt: number,
     displayName?: string
   ): TE.TaskEither<string, Instance> {
     return pipe(
@@ -911,16 +977,104 @@ export class DesktopInstanceService
       TE.fromEither,
       TE.chain((normalizedUrl) =>
         pipe(
-          this.setConnectingStateTE(normalizedUrl),
+          this.setConnectingStateTE(normalizedUrl, attempt),
           TE.chain(() => this.performDownloadTE(normalizedUrl)),
           TE.chain((response) =>
             this.validateDownloadResponseTE(response, normalizedUrl)
           ),
           TE.map((response) =>
             this.createInstanceFromDownload(response, instanceKind, displayName)
-          )
+          ),
+          TE.orElse((error) => this.failConnectingTE(attempt, error))
         )
       )
+    )
+  }
+
+  /**
+   * A download sets the "connecting" state, so a download or a load that
+   * fails after it returns to the vendored app, and a Switcher that mounts
+   * later doesn't read the connection as still in progress. The instance
+   * the window showed before can be as unreachable as the one that
+   * failed, so the vendored app is the one returned to.
+   * A second connect can start while this one is pending, even to the
+   * same URL, so a `connecting` state is replaced for the attempt that
+   * set it alone.
+   */
+  private failConnectingTE<A>(
+    attempt: number,
+    error: string
+  ): TE.TaskEither<string, A> {
+    const state = this.connectionState$.value
+    if (state.status !== "connecting" || this.connectingAttempt !== attempt) {
+      return TE.left(error)
+    }
+
+    return pipe(
+      this.returnToVendoredTE(error),
+      TE.fold(
+        () => TE.left(error),
+        () => TE.left(error)
+      )
+    )
+  }
+
+  /**
+   * Restores the prior state where the window shows the vendored app, and
+   * otherwise loads it, saving the error for the new window
+   */
+  private returnToVendoredTE(error: string): TE.TaskEither<string, void> {
+    const before = this.stateBeforeConnecting
+    const showsVendored =
+      before.status === "idle" ||
+      (before.status === "connected" && before.instance.kind === "vendored")
+
+    if (showsVendored) {
+      return pipe(
+        this.setConnectionState(before),
+        TE.map(() => undefined)
+      )
+    }
+
+    const vendored =
+      this.recentInstances$.value.find((i) => i.kind === "vendored") ??
+      VENDORED_INSTANCE_CONFIG
+
+    return pipe(
+      TE.tryCatch(
+        () => Store.set(STORE_NAMESPACE, REPLACED_WINDOW_ERROR_KEY, error),
+        (e) => `Failed to save the connect error: ${e}`
+      ),
+      TE.chainEitherK(
+        E.mapLeft((e) => `Failed to save the connect error: ${e.message}`)
+      ),
+      TE.chain(() => this.loadInstanceTE(vendored)),
+      TE.map(() => undefined),
+      TE.orElse(() => {
+        const state = this.connectionState$.value
+        if (
+          state.status === "connected" &&
+          state.instance.kind === "vendored"
+        ) {
+          return TE.right(undefined)
+        }
+        return pipe(
+          TE.fromTask(async () => {
+            const removed = await Store.remove(
+              STORE_NAMESPACE,
+              REPLACED_WINDOW_ERROR_KEY
+            )
+            if (E.isLeft(removed)) {
+              console.error(
+                "[InstanceService] Failed to clear the connect error:",
+                removed.left
+              )
+            }
+          }),
+          TE.chain(() => this.setConnectionState({ status: "idle" })),
+          TE.map(() => undefined)
+        )
+      })
     )
   }
 
@@ -1012,6 +1166,7 @@ export class DesktopInstanceService
     instance: Instance,
     options?: Partial<LoadOptions>
   ): TE.TaskEither<string, LoadResponse> {
+    let loadedInstance: Instance = instance
     return pipe(
       instance.kind === "vendored"
         ? TE.of(undefined)
@@ -1020,19 +1175,23 @@ export class DesktopInstanceService
               console.log(
                 `[InstanceService] Ensuring bundle is available for: ${instance.displayName}`
               )
-              await download({ serverUrl: instance.serverUrl })
-              return undefined
+              const dlResp = await download({ serverUrl: instance.serverUrl })
+              loadedInstance = {
+                ...instance,
+                version: dlResp.version,
+                bundleName: dlResp.bundleName,
+              }
             },
             (error) => `Failed to ensure bundle is available: ${error}`
           ),
-      TE.chain(() => this.getBundleNameTE(instance)),
-      TE.map(() => this.buildLoadOptions(instance, options)),
+      TE.chain(() => this.getBundleNameTE(loadedInstance)),
+      TE.map(() => this.buildLoadOptions(loadedInstance, options)),
       TE.chain((loadOptions) => this.performLoadTE(loadOptions)),
       TE.chain((response) =>
-        this.validateLoadResponseTE(response, instance.displayName)
+        this.validateLoadResponseTE(response, loadedInstance.displayName)
       ),
-      TE.chainFirst(() => this.updateInstanceStateTE(instance)),
-      TE.chainFirst(() => this.updateInstanceLastUsed(instance)),
+      TE.chainFirst(() => this.updateInstanceStateTE(loadedInstance)),
+      TE.chainFirst(() => this.updateInstanceLastUsed(loadedInstance)),
       TE.chainFirst((_loadResponse) =>
         TE.fromTask(async () => {
           try {
@@ -1119,12 +1278,10 @@ export class DesktopInstanceService
             TE.chainFirst(() =>
               this.removeFromRecentInstancesTE(instance.serverUrl)
             ),
-            TE.map(
-              (): OperationResult => ({
-                success: true,
-                message: `Successfully removed ${instance.displayName}`,
-              })
-            )
+            TE.map((): OperationResult => ({
+              success: true,
+              message: `Successfully removed ${instance.displayName}`,
+            }))
           )
       )
     )
@@ -1143,18 +1300,17 @@ export class DesktopInstanceService
         const instancesToKeep = vendoredInstance ? [vendoredInstance] : []
         return this.setRecentInstances(instancesToKeep)
       }),
-      TE.map(
-        (): OperationResult => ({
-          success: true,
-          message: "Cache cleared successfully",
-        })
-      )
+      TE.map((): OperationResult => ({
+        success: true,
+        message: "Cache cleared successfully",
+      }))
     )
   }
 
   private createOrGetInstanceTE(
     serverUrl: string,
     instanceKind: InstanceKind,
+    attempt: number,
     displayName?: string
   ): TE.TaskEither<string, Instance> {
     return pipe(
@@ -1165,7 +1321,12 @@ export class DesktopInstanceService
             `[InstanceService] Instance not found, downloading new: ${serverUrl}`
           )
           return pipe(
-            this.downloadInstanceTE(serverUrl, instanceKind, displayName),
+            this.downloadInstanceTE(
+              serverUrl,
+              instanceKind,
+              attempt,
+              displayName
+            ),
             TE.chainFirst((newInstance) =>
               this.addToRecentInstancesTE(newInstance)
             )
@@ -1175,7 +1336,10 @@ export class DesktopInstanceService
           console.log(
             `[InstanceService] Using existing instance: ${existing.displayName}`
           )
-          return TE.right(existing)
+          return pipe(
+            this.setConnectingStateTE(serverUrl, attempt),
+            TE.map(() => existing)
+          )
         }
       )
     )
@@ -1221,18 +1385,25 @@ export class DesktopInstanceService
     return pipe(
       this.normalizeUrlE(serverUrl),
       TE.fromEither,
-      TE.chain((normalizedUrl) =>
-        pipe(
-          this.createOrGetInstanceTE(normalizedUrl, instanceKind, displayName),
+      TE.chain((normalizedUrl) => {
+        const attempt = ++this.lastAttempt
+        return pipe(
+          this.createOrGetInstanceTE(
+            normalizedUrl,
+            instanceKind,
+            attempt,
+            displayName
+          ),
           TE.chain((instance) => this.loadInstanceTE(instance, options)),
-          TE.map(
-            (): OperationResult => ({
-              success: true,
-              message: `Successfully connected to ${displayName || serverUrl}`,
-            })
+          TE.map((): OperationResult => ({
+            success: true,
+            message: `Successfully connected to ${displayName || serverUrl}`,
+          })),
+          TE.orElse((error) =>
+            this.failConnectingTE<OperationResult>(attempt, error)
           )
         )
-      )
+      })
     )
   }
 
@@ -1271,7 +1442,12 @@ export class DesktopInstanceService
       this.recentInstances$.value,
       A.map((i) =>
         i.serverUrl === instance.serverUrl
-          ? { ...i, lastUsed: new Date().toISOString() }
+          ? {
+              ...i,
+              version: instance.version,
+              bundleName: instance.bundleName,
+              lastUsed: new Date().toISOString(),
+            }
           : i
       ),
       sortByLastUsedDesc,
@@ -1284,12 +1460,10 @@ export class DesktopInstanceService
     return pipe(
       this.performCloseTE(),
       TE.chain((response) => this.validateCloseResponseTE(response)),
-      TE.map(
-        (): OperationResult => ({
-          success: true,
-          message: "Disconnected successfully",
-        })
-      ),
+      TE.map((): OperationResult => ({
+        success: true,
+        message: "Disconnected successfully",
+      })),
       TE.orElse((error) => {
         if (error.includes("Cannot close main window")) {
           console.log(

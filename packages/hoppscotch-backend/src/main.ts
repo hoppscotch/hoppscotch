@@ -3,9 +3,7 @@ import { json } from 'express';
 import { AppModule } from './app.module';
 import cookieParser from 'cookie-parser';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
-import session from 'express-session';
 import { emitGQLSchemaFile } from './gql-schema';
-import * as crypto from 'crypto';
 import morgan from 'morgan';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -41,6 +39,28 @@ function setupSwagger(
   });
 }
 
+function warnIfExampleSecrets(configService: ConfigService): void {
+  if (
+    configService.get('DATA_ENCRYPTION_KEY') ===
+    'data encryption key with 32 char'
+  ) {
+    console.warn(
+      '[SECURITY] DATA_ENCRYPTION_KEY is set to the example value from .env.example. Please change it.',
+    );
+  }
+
+  try {
+    const dbUrl = new URL(configService.get('DATABASE_URL') ?? '');
+    if (decodeURIComponent(dbUrl.password) === 'testpass') {
+      console.warn(
+        '[SECURITY] DATABASE_URL uses the example database password. Please change it.',
+      );
+    }
+  } catch {
+    // Invalid or missing DATABASE_URL, nothing to check
+  }
+}
+
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
@@ -50,20 +70,7 @@ async function bootstrap() {
   console.log(`Running in production: ${isProduction}`);
   console.log(`Port: ${configService.get('PORT')}`);
 
-  app.use(
-    session({
-      // Allow overriding the default cookie name 'connect.sid' (which contains a dot).
-      // Some proxies/load balancers (like older Kong versions) cannot hash cookie names with dots,
-      // so we allow setting an alternative name via the INFRA.SESSION_COOKIE_NAME configuration.
-      name:
-        configService.get<string>('INFRA.SESSION_COOKIE_NAME') || 'connect.sid',
-      secret:
-        configService.get<string>('INFRA.SESSION_SECRET') ||
-        crypto.randomBytes(16).toString('hex'),
-      resave: false,
-      saveUninitialized: false,
-    }),
-  );
+  warnIfExampleSecrets(configService);
 
   // Increase file upload limit to 100MB
   app.use(
@@ -93,6 +100,8 @@ async function bootstrap() {
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
     }),
   );
 

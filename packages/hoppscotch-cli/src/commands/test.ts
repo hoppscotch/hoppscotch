@@ -81,7 +81,7 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
 
       const parsed = Papa.parse(csvData, { header: true });
       const criticalErrors = parsed.errors?.filter(
-        (e) => e.code !== "TooFewFields"
+        (e) => e.code !== "TooFewFields" && e.code !== "UndetectableDelimiter",
       );
 
       if (criticalErrors && criticalErrors.length > 0) {
@@ -90,7 +90,7 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
           data: criticalErrors[0]?.message ?? "CSV parsing failed",
         });
       }
-      
+
       // Reject if the CSV file contains no rows
       if (!parsed.data || parsed.data.length === 0) {
         throw error({
@@ -104,8 +104,8 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
         (row) =>
           Object.values(row).some(
             (val) =>
-              val !== null && val !== undefined && String(val).trim() !== ""
-          )
+              val !== null && val !== undefined && String(val).trim() !== "",
+          ),
       );
 
       // Reject if all rows are empty after filtering
@@ -138,7 +138,7 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
                     initialValue: iterationDataItem[key],
                     currentValue: iterationDataItem[key],
                     secret: false,
-                  }
+                  },
               )
           );
         })

@@ -100,6 +100,7 @@ const { submitFeedback, isSubmitFeedbackPending } = useSubmitFeedback()
           <template v-if="!isSubmitFeedbackPending">
             <HoppButtonSecondary
               :icon="IconThumbsUp"
+              aria-label="Positive feedback"
               outline
               @click="
                 async () => {
@@ -113,6 +114,7 @@ const { submitFeedback, isSubmitFeedbackPending } = useSubmitFeedback()
 
             <HoppButtonSecondary
               :icon="IconThumbsDown"
+              aria-label="Negative feedback"
               outline
               @click="
                 async () => {

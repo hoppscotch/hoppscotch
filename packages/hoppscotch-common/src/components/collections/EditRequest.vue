@@ -59,6 +59,7 @@
           <template v-if="!isSubmitFeedbackPending">
             <HoppButtonSecondary
               :icon="IconThumbsUp"
+              aria-label="Positive feedback"
               outline
               @click="
                 async () => {
@@ -71,6 +72,7 @@
             />
             <HoppButtonSecondary
               :icon="IconThumbsDown"
+              aria-label="Negative feedback"
               outline
               @click="
                 async () => {

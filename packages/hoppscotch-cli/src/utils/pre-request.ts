@@ -37,7 +37,10 @@ import { getEffectiveFinalMetaData, getResolvedVariables } from "./getters";
 import { buildEffectiveGQLPayload, isGQLStubRequest } from "./gql-request";
 import { stripComments } from "./jsonc";
 import { toFormData } from "./mutators";
-import { combineScriptsWithIIFE, filterValidScripts } from "@hoppscotch/js-sandbox/scripting";
+import {
+  combineScriptsWithIIFE,
+  filterValidScripts,
+} from "@hoppscotch/js-sandbox/scripting";
 
 /**
  * Runs pre-request-script runner over given request which extracts set ENVs and
@@ -352,7 +355,7 @@ export async function getEffectiveRESTRequest(
         description: "",
       });
     } else if (request.auth.authType === "hawk") {
-      const { method, endpoint } = request;
+      const { method, endpoint, body } = request;
 
       const hawkHeader = await calculateHawkHeader({
         url: parseTemplateString(endpoint, resolvedVariables), // URL
@@ -360,6 +363,10 @@ export async function getEffectiveRESTRequest(
         id: parseTemplateString(request.auth.authId, resolvedVariables),
         key: parseTemplateString(request.auth.authKey, resolvedVariables),
         algorithm: request.auth.algorithm,
+
+        // Add content type and payload
+        contentType: body.contentType,
+        payload: effectiveFinalBody,
 
         // advanced parameters (optional)
         includePayloadHash: request.auth.includePayloadHash,

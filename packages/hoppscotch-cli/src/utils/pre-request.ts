@@ -354,12 +354,31 @@ export async function getEffectiveRESTRequest(
     } else if (request.auth.authType === "hawk") {
       const { method, endpoint } = request;
 
+      // The payload hash covers the media type that is sent: an active
+      // Content-Type header wins over the body type, and HAWK leaves out
+      // parameters such as charset
+      const mediaType = (
+        effectiveFinalHeaders
+          .filter(({ key }) => key.toLowerCase() === "content-type")
+          .pop()?.value ?? request.body.contentType
+      )
+        ?.split(";")[0]
+        .trim()
+        .toLowerCase();
+
       const hawkHeader = await calculateHawkHeader({
         url: parseTemplateString(endpoint, resolvedVariables), // URL
         method: method, // HTTP method
         id: parseTemplateString(request.auth.authId, resolvedVariables),
         key: parseTemplateString(request.auth.authKey, resolvedVariables),
         algorithm: request.auth.algorithm,
+        // Needed for the payload hash. Multipart and binary bodies are left
+        // out, the hash can't be computed over the bytes sent for those
+        contentType: mediaType as HoppRESTRequest["body"]["contentType"],
+        payload:
+          typeof effectiveFinalBody === "string"
+            ? effectiveFinalBody
+            : undefined,
 
         // advanced parameters (optional)
         includePayloadHash: request.auth.includePayloadHash,

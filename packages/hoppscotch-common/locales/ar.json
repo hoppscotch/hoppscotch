@@ -675,6 +675,7 @@
     "delete_account": "Delete account",
     "delete_account_description": "Once you delete your account, all your data will be permanently deleted. This action cannot be undone.",
     "expand_navigation": "توسيع التنقل",
+    "experimental_scripting_sandbox": "بيئة التشغيل التجريبية للنصوص",
     "experiments": "التجارب",
     "experiments_notice": "هذه مجموعة من التجارب التي نعمل عليها والتي قد تكون مفيدة ، أو ممتعة ، أو كليهما ، أو لا شيء. إنها ليست نهائية وقد لا تكون مستقرة ، لذلك إذا حدث شيء غريب للغاية ، فلا داعي للذعر. فقط قم بإيقاف تشغيل الشيء. النكات جانبا،",
     "extension_ver_not_reported": "لم يبلغ عنها",

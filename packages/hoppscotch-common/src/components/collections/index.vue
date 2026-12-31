@@ -1499,7 +1499,7 @@ const updateEditingRequest = async (newName: string) => {
   const request = editingRequest.value
   if (!request) return
 
-  const requestUpdated = {
+  let requestUpdated = {
     ...request,
     name: newName || request.name,
   }
@@ -1523,6 +1523,24 @@ const updateEditingRequest = async (newName: string) => {
     }
 
     requestIndex = resolvedIndex
+
+    const currentRequest = navigateToFolderWithIndexPath(
+      restCollectionStore.value.state,
+      folderPath.split("/").map(parseInt)
+    )?.requests?.[requestIndex]
+
+    if (!currentRequest) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      displayModalEditRequest(false)
+      editingRequestRefID.value = undefined
+      editingRequestIdentityCount.value = 0
+      return
+    }
+
+    requestUpdated = {
+      ...currentRequest,
+      name: newName || currentRequest.name,
+    }
 
     if (editingRequestRefID.value) {
       requestUpdated._ref_id = editingRequestRefID.value
@@ -1626,7 +1644,7 @@ const editResponse = (payload: ResponseConfigPayload) => {
 }
 
 const updateEditingResponse = (newName: string) => {
-  const request = cloneDeep(editingRequest.value)
+  let request = cloneDeep(editingRequest.value)
   if (!request) return
 
   const responseOldName = editingResponseOldName.value
@@ -1665,6 +1683,38 @@ const updateEditingResponse = (newName: string) => {
     }
 
     requestIndex = resolvedIndex
+
+    const currentRequest = navigateToFolderWithIndexPath(
+      restCollectionStore.value.state,
+      folderPath.split("/").map(parseInt)
+    )?.requests?.[requestIndex]
+
+    if (!currentRequest) {
+      toast.error(`${t("error.request_changed_in_another_tab")}`)
+      displayModalEditResponse(false)
+      editingRequestRefID.value = undefined
+      editingRequestIdentityCount.value = 0
+      return
+    }
+    request = cloneDeep(currentRequest)
+
+    if (responseOldName !== newName) {
+      if (!(responseOldName in request.responses)) {
+        toast.error(`${t("error.request_changed_in_another_tab")}`)
+        displayModalEditResponse(false)
+        editingRequestRefID.value = undefined
+        editingRequestIdentityCount.value = 0
+        return
+      }
+
+      const entries = Object.entries(request.responses)
+      const updatedEntries = entries.map(([key, value]) =>
+        key === responseOldName
+          ? [newName, { ...value, name: newName }]
+          : [key, value]
+      )
+      request.responses = Object.fromEntries(updatedEntries)
+    }
 
     if (editingRequestRefID.value) {
       request._ref_id = editingRequestRefID.value

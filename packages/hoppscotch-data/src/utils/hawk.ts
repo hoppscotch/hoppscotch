@@ -161,8 +161,14 @@ export async function calculateHawkHeader(
     ext: options.ext || "",
   }
 
-  // Calculate payload hash if needed
-  if (options.includePayloadHash && options.payload) {
+  // Calculate payload hash if needed. An explicitly supplied empty-string
+  // payload is still a payload: the Hawk reference client hashes it, so
+  // only an absent (undefined/null) payload skips the hash.
+  if (
+    options.includePayloadHash &&
+    options.payload !== undefined &&
+    options.payload !== null
+  ) {
     try {
       const contentType = options.contentType || "text/plain"
       const content = await getPayloadContent(options.payload, contentType)

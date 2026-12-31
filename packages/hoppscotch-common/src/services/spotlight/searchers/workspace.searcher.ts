@@ -25,6 +25,7 @@ import { Container, Service } from "dioc"
 import * as E from "fp-ts/Either"
 import MiniSearch from "minisearch"
 import IconCheckCircle from "~/components/app/spotlight/entry/IconSelected.vue"
+import { BACKEND_PAGE_SIZE } from "~/helpers/backend/helpers"
 import { GetMyTeamsQuery } from "~/helpers/backend/graphql"
 import { platform } from "~/platform"
 import { WorkspaceService } from "~/services/workspace.service"
@@ -172,21 +173,26 @@ export class SwitchWorkspaceSpotlightSearcherService
     this.spotlight.registerSearcher(this)
   }
 
-  private fetchMyTeams(): Promise<GetMyTeamsQuery["myTeams"]> {
-    return new Promise(async (resolve) => {
-      const currentUser = platform.auth.getCurrentUser()
-      if (!currentUser) return resolve([])
+  private async fetchMyTeams(): Promise<GetMyTeamsQuery["myTeams"]> {
+    const currentUser = platform.auth.getCurrentUser()
+    if (!currentUser) return []
 
-      const results: GetMyTeamsQuery["myTeams"] = []
+    const results: GetMyTeamsQuery["myTeams"] = []
 
+    while (true) {
       const cursor =
         results.length > 0 ? results[results.length - 1].id : undefined
 
       const result = await platform.backend.getUserTeams(cursor)
 
-      if (E.isRight(result)) results.push(...result.right.myTeams)
-      resolve(results)
-    })
+      if (E.isLeft(result)) break
+
+      results.push(...result.right.myTeams)
+
+      if (result.right.myTeams.length !== BACKEND_PAGE_SIZE) break
+    }
+
+    return results
   }
 
   private workspace = this.workspaceService.currentWorkspace
@@ -201,6 +207,8 @@ export class SwitchWorkspaceSpotlightSearcherService
       fields: ["name", "alternates"],
       storeFields: ["name"],
     })
+
+    const teamsLoaded = ref(false)
 
     this.fetchMyTeams().then((teams) => {
       minisearch.addAll(
@@ -220,13 +228,14 @@ export class SwitchWorkspaceSpotlightSearcherService
           }
         })
       )
+      teamsLoaded.value = true
     })
 
     const scopeHandle = effectScope()
 
     scopeHandle.run(() => {
       watch(
-        [query],
+        [query, teamsLoaded],
         ([query]) => {
           results.value = minisearch
             .search(query, {

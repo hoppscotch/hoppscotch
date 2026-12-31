@@ -55,6 +55,7 @@
             :is-selected="
               isSelected({
                 collectionIndex: parseInt(node.id),
+                collectionRefID: getRequestIdentity(node.data.data.data),
               })
             "
             folder-type="collection"
@@ -763,14 +764,25 @@ const pathToIndex = (path: string) => {
 
 const isSelected = ({
   collectionIndex,
+  collectionRefID,
   folderPath,
   requestIndex,
 }: {
   collectionIndex?: number | undefined
+  collectionRefID?: string | undefined
   folderPath?: string | undefined
   requestIndex?: number | undefined
 }) => {
   if (collectionIndex !== undefined) {
+    if (
+      props.picked?.pickedType === "my-collection" &&
+      props.picked.collectionRefID
+    ) {
+      return (
+        collectionRefID !== undefined &&
+        props.picked.collectionRefID === collectionRefID
+      )
+    }
     return (
       props.picked &&
       props.picked.pickedType === "my-collection" &&

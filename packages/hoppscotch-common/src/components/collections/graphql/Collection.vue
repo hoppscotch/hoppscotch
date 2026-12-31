@@ -329,11 +329,18 @@ const dragging = ref(false)
 
 const confirmRemove = ref(false)
 
-const isSelected = computed(
-  () =>
+const isSelected = computed(() => {
+  if (
+    props.picked?.pickedType === "gql-my-collection" &&
+    props.picked.collectionRefID
+  ) {
+    return props.picked.collectionRefID === getRequestIdentity(props.collection)
+  }
+  return (
     props.picked?.pickedType === "gql-my-collection" &&
     props.picked?.collectionIndex === props.collectionIndex
-)
+  )
+})
 const collectionIcon = computed(() => {
   if (isSelected.value) return IconCheckCircle
   else if (!showChildren.value && !props.isFiltered) return IconFolder

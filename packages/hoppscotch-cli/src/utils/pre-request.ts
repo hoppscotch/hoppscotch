@@ -11,6 +11,7 @@ import {
   parseTemplateStringE,
 } from "@hoppscotch/data";
 import { runPreRequestScript } from "@hoppscotch/js-sandbox/node";
+import axios, { AxiosHeaders } from "axios";
 import { AwsV4Signer } from "aws4fetch";
 import * as A from "fp-ts/Array";
 import * as E from "fp-ts/Either";
@@ -37,7 +38,10 @@ import { getEffectiveFinalMetaData, getResolvedVariables } from "./getters";
 import { buildEffectiveGQLPayload, isGQLStubRequest } from "./gql-request";
 import { stripComments } from "./jsonc";
 import { toFormData } from "./mutators";
-import { combineScriptsWithIIFE, filterValidScripts } from "@hoppscotch/js-sandbox/scripting";
+import {
+  combineScriptsWithIIFE,
+  filterValidScripts,
+} from "@hoppscotch/js-sandbox/scripting";
 
 /**
  * Runs pre-request-script runner over given request which extracts set ENVs and
@@ -188,7 +192,8 @@ export async function getEffectiveRESTRequest(
   if (E.isLeft(_effectiveFinalBody)) {
     return _effectiveFinalBody;
   }
-  const effectiveFinalBody = _effectiveFinalBody.right;
+  let effectiveFinalBody: typeof _effectiveFinalBody.right | Buffer =
+    _effectiveFinalBody.right;
 
   // Authentication
   if (request.auth.authActive) {
@@ -352,7 +357,51 @@ export async function getEffectiveRESTRequest(
         description: "",
       });
     } else if (request.auth.authType === "hawk") {
-      const { method, endpoint } = request;
+      const { method, endpoint, body } = request;
+      // Match getMetaDataPairs(), where the last active duplicate header wins
+      const explicitContentType = [...effectiveFinalHeaders]
+        .reverse()
+        .find(
+          ({ active, key }) => active && key.toLowerCase() === "content-type"
+        );
+      let contentType = explicitContentType?.value ?? body.contentType;
+      let payload: Buffer | undefined;
+      if (request.auth.includePayloadHash && effectiveFinalBody !== null) {
+        // Apply Axios serialization once, including JSON overrides on text bodies.
+        const headers = new AxiosHeaders({ "Content-Type": contentType });
+        const transforms = axios.defaults.transformRequest ?? [];
+        let data: unknown = effectiveFinalBody;
+        for (const transform of Array.isArray(transforms)
+          ? transforms
+          : [transforms]) {
+          data = transform.call({ headers }, data, headers);
+        }
+        if (data instanceof FormData) {
+          // Reuse the encoded body so Axios cannot generate a second boundary.
+          const response = new Response(data);
+          contentType = response.headers.get("content-type")!;
+          if (explicitContentType) explicitContentType.value = contentType;
+          else
+            effectiveFinalHeaders.push({
+              active: true,
+              key: "Content-Type",
+              value: contentType,
+              description: "",
+            });
+          payload = Buffer.from(await response.arrayBuffer());
+        } else if (data instanceof Blob) {
+          payload = Buffer.from(await data.arrayBuffer());
+        } else if (Buffer.isBuffer(data) || data instanceof Uint8Array) {
+          payload = Buffer.from(data);
+        } else if (typeof data === "string") {
+          payload = Buffer.from(data);
+        } else if (data !== undefined && data !== null) {
+          payload = Buffer.from(String(data));
+        }
+        if (payload !== undefined) {
+          effectiveFinalBody = payload;
+        }
+      }
 
       const hawkHeader = await calculateHawkHeader({
         url: parseTemplateString(endpoint, resolvedVariables), // URL
@@ -360,6 +409,12 @@ export async function getEffectiveRESTRequest(
         id: parseTemplateString(request.auth.authId, resolvedVariables),
         key: parseTemplateString(request.auth.authKey, resolvedVariables),
         algorithm: request.auth.algorithm,
+
+        contentType: contentType
+          ?.split(";")[0]
+          .trim()
+          .toLowerCase() as HoppRESTRequest["body"]["contentType"],
+        payload,
 
         // advanced parameters (optional)
         includePayloadHash: request.auth.includePayloadHash,

@@ -217,7 +217,9 @@ const getRequest = {
       : req.params,
 
   finalBody: (req: EffectiveHoppRESTRequest) =>
-    req.effectiveFinalBody ? req.effectiveFinalBody : req.body.body,
+    req.effectiveFinalBody !== undefined
+      ? req.effectiveFinalBody
+      : req.body.body,
 };
 
 /**
@@ -261,7 +263,7 @@ export const processRequest =
     // Initial value for effective-request with default values for properties.
     let effectiveRequest = <EffectiveHoppRESTRequest>{
       ...request,
-      effectiveFinalBody: null,
+      effectiveFinalBody: undefined,
       effectiveFinalHeaders: [],
       effectiveFinalParams: [],
       effectiveFinalURL: "",

@@ -12,23 +12,36 @@ import { stripClientLocalValuesForWire } from "../clientLocalVariables"
 import { CollectionDataProps } from "../backend/helpers"
 import { CollectionFolder } from "../backend/queries/PublishedDocs"
 
-/**
- * Resolve save context on reorder
- */
-export function resolveSaveContextOnCollectionReorder(
+const isSameOrDescendantPath = (path: string, target: string) =>
+  path === target || path.startsWith(`${target}/`)
+
+const remapAffectedPath = (
+  folderPath: string,
+  affectedPaths: Map<string, string>
+): string | null => {
+  for (const [oldPath, newPath] of affectedPaths) {
+    if (isSameOrDescendantPath(folderPath, oldPath)) {
+      return `${newPath}${folderPath.slice(oldPath.length)}`
+    }
+  }
+  return null
+}
+
+function buildAffectedPaths(
   payload: {
     lastIndex: number
     newIndex: number
     folderPath: string
-    length?: number // better way to do this? now it could be undefined
+    length?: number
   },
-  type: "remove" | "drop" = "remove"
-) {
+  type: "remove" | "drop",
+  collectionType: "rest" | "graphql"
+): Map<string, string> | null {
   const { lastIndex, folderPath, length } = payload
   let { newIndex } = payload
 
   if (newIndex > lastIndex) newIndex-- // there is a issue when going down? better way to resolve this?
-  if (lastIndex === newIndex) return
+  if (lastIndex === newIndex) return null
 
   const affectedIndexes = getAffectedIndexes(
     lastIndex,
@@ -41,7 +54,8 @@ export function resolveSaveContextOnCollectionReorder(
     // when collection deleted opened requests from that collection be affected
     if (type === "remove") {
       resetSaveContextForAffectedRequests(
-        folderPath ? `${folderPath}/${lastIndex}` : lastIndex.toString()
+        folderPath ? `${folderPath}/${lastIndex}` : lastIndex.toString(),
+        collectionType
       )
     }
   }
@@ -56,25 +70,149 @@ export function resolveSaveContextOnCollectionReorder(
     }
   }
 
-  const tabService = getService(WorkspaceTabsService)
+  return affectedPaths
+}
+
+/**
+ * Resolve save context on reorder
+ */
+export function resolveSaveContextOnCollectionReorder(
+  payload: {
+    lastIndex: number
+    newIndex: number
+    folderPath: string
+    length?: number // better way to do this? now it could be undefined
+  },
+  type: "remove" | "drop" = "remove",
+  collectionType: "rest" | "graphql" = "rest"
+) {
+  const affectedPaths = buildAffectedPaths(payload, type, collectionType)
+  if (!affectedPaths) return
+
+  const tabService =
+    collectionType === "rest"
+      ? getService(WorkspaceTabsService)
+      : getService(GQLTabService)
 
   const tabs = tabService.getTabsRefTo((tab) => {
-    if (tab.document.type === "test-runner") return false
+    if ("type" in tab.document && tab.document.type === "test-runner")
+      return false
     return (
       tab.document.saveContext?.originLocation === "user-collection" &&
-      affectedPaths.has(tab.document.saveContext.folderPath)
+      remapAffectedPath(tab.document.saveContext.folderPath, affectedPaths) !==
+        null
     )
   })
 
   for (const tab of tabs) {
     if (
-      tab.value.document.type !== "test-runner" &&
+      !(
+        "type" in tab.value.document &&
+        tab.value.document.type === "test-runner"
+      ) &&
       tab.value.document.saveContext?.originLocation === "user-collection"
     ) {
-      const newPath = affectedPaths.get(
-        tab.value.document.saveContext.folderPath
-      )!
-      tab.value.document.saveContext.folderPath = newPath
+      const newPath = remapAffectedPath(
+        tab.value.document.saveContext.folderPath,
+        affectedPaths
+      )
+      if (newPath !== null) {
+        tab.value.document.saveContext.folderPath = newPath
+      }
+    }
+  }
+}
+
+const isValidIndexPath = (parts: string[]) =>
+  parts.length > 0 && parts.every((part) => /^\d+$/.test(part))
+
+/**
+ * Compute a destination folder's post-move path after removing `draggedPath`
+ * from its parent. Only shifts when `destinationPath` is (or lies inside) a
+ * later sibling under the same parent as `draggedPath`.
+ */
+export function resolvePostMoveDestinationPath(
+  draggedPath: string,
+  destinationPath: string
+): string {
+  const draggedParts = draggedPath.split("/")
+  const destParts = destinationPath.split("/")
+
+  if (!isValidIndexPath(draggedParts) || !isValidIndexPath(destParts)) {
+    return destinationPath
+  }
+
+  const depth = draggedParts.length - 1
+  const draggedIndex = Number(draggedParts[depth])
+  const parentPath = draggedParts.slice(0, depth).join("/")
+
+  if (
+    destParts.length > depth &&
+    destParts.slice(0, depth).join("/") === parentPath &&
+    Number(destParts[depth]) > draggedIndex
+  ) {
+    destParts[depth] = String(Number(destParts[depth]) - 1)
+    return destParts.join("/")
+  }
+
+  return destinationPath
+}
+
+/**
+ * Resolve save context in a single pass when a folder is dropped into another
+ * collection/folder, preventing sibling shifts from colliding with the moved
+ * folder's original path.
+ */
+export function resolveSaveContextOnFolderDrop(payload: {
+  lastIndex: number
+  folderPath: string
+  length: number
+  oldFolderPath: string
+  newFolderPath: string
+}) {
+  const { lastIndex, folderPath, length, oldFolderPath, newFolderPath } =
+    payload
+  const affectedPaths = buildAffectedPaths(
+    { lastIndex, newIndex: -1, folderPath, length },
+    "drop",
+    "rest"
+  )
+
+  const tabService = getService(WorkspaceTabsService)
+  const tabs = tabService.getTabsRefTo((tab) => {
+    if (tab.document.type === "test-runner") return false
+    if (tab.document.saveContext?.originLocation !== "user-collection")
+      return false
+    const path = tab.document.saveContext.folderPath
+    return (
+      isSameOrDescendantPath(path, oldFolderPath) ||
+      (affectedPaths !== null &&
+        remapAffectedPath(path, affectedPaths) !== null)
+    )
+  })
+
+  for (const tab of tabs) {
+    if (
+      tab.value.document.type === "test-runner" ||
+      tab.value.document.saveContext?.originLocation !== "user-collection"
+    ) {
+      continue
+    }
+
+    const originalPath = tab.value.document.saveContext.folderPath
+    if (isSameOrDescendantPath(originalPath, oldFolderPath)) {
+      tab.value.document.saveContext = {
+        ...tab.value.document.saveContext,
+        folderPath: `${newFolderPath}${originalPath.slice(oldFolderPath.length)}`,
+      }
+    } else if (affectedPaths !== null) {
+      const shiftedPath = remapAffectedPath(originalPath, affectedPaths)
+      if (shiftedPath !== null) {
+        tab.value.document.saveContext = {
+          ...tab.value.document.saveContext,
+          folderPath: shiftedPath,
+        }
+      }
     }
   }
 }
@@ -91,8 +229,9 @@ const updateCollectionIDPath = (
   oldPath: string,
   newPath: string | null
 ): string | undefined => {
-  if (!currentID) return currentID
-  const replaced = currentID.replace(oldPath, newPath ?? "")
+  if (!currentID || !isSameOrDescendantPath(currentID, oldPath))
+    return currentID
+  const replaced = `${newPath ?? ""}${currentID.slice(oldPath.length)}`
   return replaced.replace(/^\/+/, "")
 }
 
@@ -121,26 +260,32 @@ export function updateSaveContextForAffectedRequests(
     if (tab.document.type === "test-runner") return false
 
     return tab.document.saveContext?.originLocation === "user-collection"
-      ? tab.document.saveContext.folderPath.startsWith(oldFolderPath)
+      ? isSameOrDescendantPath(
+          tab.document.saveContext.folderPath,
+          oldFolderPath
+        )
       : tab.document.saveContext?.originLocation === "team-collection"
-        ? tab.document.saveContext.collectionID!.startsWith(oldFolderPath) ||
-          tab.document.saveContext.collectionID === oldFolderPath
+        ? Boolean(
+            tab.document.saveContext.collectionID &&
+            isSameOrDescendantPath(
+              tab.document.saveContext.collectionID,
+              oldFolderPath
+            )
+          )
         : false
   })
 
   for (const tab of tabs) {
-    if (tab.value.document.type === "test-runner") return
+    if (tab.value.document.type === "test-runner") continue
 
     if (
       tab.value.document.saveContext?.originLocation === "user-collection" &&
       newFolderPath
     ) {
+      const originalPath = tab.value.document.saveContext.folderPath
       tab.value.document.saveContext = {
         ...tab.value.document.saveContext,
-        folderPath: tab.value.document.saveContext.folderPath.replace(
-          oldFolderPath,
-          newFolderPath
-        ),
+        folderPath: `${newFolderPath}${originalPath.slice(oldFolderPath.length)}`,
       }
     } else if (
       tab.value.document.saveContext?.originLocation === "team-collection"
@@ -216,29 +361,44 @@ export function updateInheritedPropertiesForAffectedRequests(
   })
 }
 
-function resetSaveContextForAffectedRequests(folderPath: string) {
-  const tabService = getService(WorkspaceTabsService)
+function resetSaveContextForAffectedRequests(
+  folderPath: string,
+  type: "rest" | "graphql" = "rest"
+) {
+  const tabService =
+    type === "rest"
+      ? getService(WorkspaceTabsService)
+      : getService(GQLTabService)
   const tabs = tabService.getTabsRefTo((tab) => {
-    if (tab.document.type === "test-runner") return false
+    if ("type" in tab.document && tab.document.type === "test-runner")
+      return false
     return (
       tab.document.saveContext?.originLocation === "user-collection" &&
-      tab.document.saveContext.folderPath.startsWith(folderPath)
+      isSameOrDescendantPath(tab.document.saveContext.folderPath, folderPath)
     )
   })
 
   for (const tab of tabs) {
-    if (tab.value.document.type === "test-runner") return
+    if (
+      "type" in tab.value.document &&
+      tab.value.document.type === "test-runner"
+    )
+      continue
     tab.value.document.saveContext = null
     tab.value.document.isDirty = true
 
-    if (tab.value.document.type === "request") {
-      // since the request is deleted, we need to remove the saved responses as well
-      tab.value.document.request.responses = {}
+    if ("type" in tab.value.document) {
+      if (tab.value.document.type === "request") {
+        // since the request is deleted, we need to remove the saved responses as well
+        tab.value.document.request.responses = {}
 
-      // remove inherited properties
-      tab.value.document.inheritedProperties = undefined
-    } else if (tab.value.document.type === "gql-request") {
-      // GQL requests have no saved responses; just drop inherited properties
+        // remove inherited properties
+        tab.value.document.inheritedProperties = undefined
+      } else if (tab.value.document.type === "gql-request") {
+        // GQL requests have no saved responses; just drop inherited properties
+        tab.value.document.inheritedProperties = undefined
+      }
+    } else if ("inheritedProperties" in tab.value.document) {
       tab.value.document.inheritedProperties = undefined
     }
   }

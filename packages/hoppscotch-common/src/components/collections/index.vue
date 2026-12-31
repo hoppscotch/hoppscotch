@@ -364,6 +364,8 @@ import {
   getFoldersByPath,
   resetTeamRequestsContext,
   resolveSaveContextOnCollectionReorder,
+  resolveSaveContextOnFolderDrop,
+  resolvePostMoveDestinationPath,
   updateInheritedPropertiesForAffectedRequests,
   updateSaveContextForAffectedRequests,
 } from "~/helpers/collection/collection"
@@ -3189,22 +3191,19 @@ const dropCollection = async (payload: {
 
     moveRESTFolder(collectionIndexDragged, destinationCollectionIndex)
 
-    resolveSaveContextOnCollectionReorder(
-      {
-        lastIndex: pathToLastIndex(collectionIndexDragged),
-        newIndex: -1,
-        folderPath: parentFolder,
-        length: getFoldersByPath(myCollections.value, parentFolder).length,
-      },
-      "drop"
-    )
-
-    const newCollectionPath = `${destinationCollectionIndex}/${totalFoldersOfDestinationCollection}`
-
-    updateSaveContextForAffectedRequests(
+    const postMoveDestinationPath = resolvePostMoveDestinationPath(
       collectionIndexDragged,
-      newCollectionPath
+      destinationCollectionIndex
     )
+    const newCollectionPath = `${postMoveDestinationPath}/${totalFoldersOfDestinationCollection}`
+
+    resolveSaveContextOnFolderDrop({
+      lastIndex: pathToLastIndex(collectionIndexDragged),
+      folderPath: parentFolder,
+      length: getFoldersByPath(myCollections.value, parentFolder).length,
+      oldFolderPath: collectionIndexDragged,
+      newFolderPath: newCollectionPath,
+    })
 
     updateInheritedPropertiesForAffectedRequests(newCollectionPath, "rest")
 
@@ -3495,12 +3494,16 @@ const updateCollectionOrder = async (payload: {
         dragedCollectionIndex,
         destinationCollectionIndex
       )
+      const parentFolder = dragedCollectionIndex
+        .split("/")
+        .slice(0, -1)
+        .join("/")
       resolveSaveContextOnCollectionReorder({
         lastIndex: pathToLastIndex(dragedCollectionIndex),
-        newIndex: pathToLastIndex(
-          destinationCollectionIndex ? destinationCollectionIndex : ""
-        ),
-        folderPath: dragedCollectionIndex.split("/").slice(0, -1).join("/"),
+        newIndex: destinationCollectionIndex
+          ? pathToLastIndex(destinationCollectionIndex)
+          : getFoldersByPath(myCollections.value, parentFolder).length,
+        folderPath: parentFolder,
       })
       toast.success(`${t("collection.order_changed")}`)
     }

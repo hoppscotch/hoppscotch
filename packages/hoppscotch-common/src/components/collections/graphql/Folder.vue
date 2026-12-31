@@ -230,13 +230,18 @@ import { useI18n } from "@composables/i18n"
 import { useColorMode } from "@composables/theming"
 import { useToast } from "@composables/toast"
 import { HoppCollection } from "@hoppscotch/data"
-import { useService } from "dioc/vue"
 import { computed, ref } from "vue"
 import { handleTokenValidation } from "~/helpers/handleTokenValidation"
 import { Picked } from "~/helpers/types/HoppPicked"
-import { removeGraphqlFolder } from "~/newstore/collections"
+import {
+  graphqlCollectionStore,
+  removeGraphqlFolder,
+} from "~/newstore/collections"
+import {
+  getFoldersByPath,
+  resolveSaveContextOnCollectionReorder,
+} from "~/helpers/collection/collection"
 import { flushLocalStoresForCollectionTree } from "~/helpers/clientLocalVariables"
-import { GQLTabService } from "~/services/tab/graphql"
 import IconCheckCircle from "~icons/lucide/check-circle"
 import IconCopy from "~icons/lucide/copy"
 import IconEdit from "~icons/lucide/edit"
@@ -251,8 +256,6 @@ import IconTrash2 from "~icons/lucide/trash-2"
 const toast = useToast()
 const t = useI18n()
 const colorMode = useColorMode()
-
-const tabs = useService(GQLTabService)
 
 const props = defineProps<{
   picked: Picked
@@ -330,25 +333,26 @@ const removeFolder = async () => {
     emit("select", { picked: null })
   }
 
-  const possibleTabs = tabs.getTabsRefTo((tab) => {
-    const ctx = tab.document.saveContext
-
-    if (!ctx) return false
-
-    return (
-      ctx.originLocation === "user-collection" &&
-      ctx.folderPath.startsWith(props.folderPath)
-    )
-  })
-
-  for (const tab of possibleTabs) {
-    tab.value.document.saveContext = undefined
-    tab.value.document.isDirty = true
-  }
-
   flushLocalStoresForCollectionTree(props.folder)
 
   removeGraphqlFolder(props.folderPath, props.folder.id)
+
+  const pathSegments = props.folderPath.split("/")
+  const lastIndex = parseInt(pathSegments[pathSegments.length - 1])
+  const parentFolder = pathSegments.slice(0, -1).join("/")
+
+  resolveSaveContextOnCollectionReorder(
+    {
+      lastIndex,
+      newIndex: -1,
+      folderPath: parentFolder,
+      length: getFoldersByPath(graphqlCollectionStore.value.state, parentFolder)
+        .length,
+    },
+    "remove",
+    "graphql"
+  )
+
   toast.success(t("state.deleted"))
 }
 

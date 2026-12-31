@@ -780,6 +780,7 @@ const isSelected = ({
   collectionIndex,
   folderPath,
   requestIndex,
+  collectionRefID,
   collectionID,
   folderID,
   requestID,
@@ -787,11 +788,21 @@ const isSelected = ({
   collectionIndex?: number | undefined
   folderPath?: string | undefined
   requestIndex?: number | undefined
+  collectionRefID?: string | undefined
   collectionID?: string | undefined
   folderID?: string | undefined
   requestID?: string | undefined
 }) => {
   if (collectionIndex !== undefined) {
+    if (
+      props.picked?.pickedType === "my-collection" &&
+      props.picked.collectionRefID
+    ) {
+      return (
+        collectionRefID !== undefined &&
+        props.picked.collectionRefID === collectionRefID
+      )
+    }
     return (
       props.picked &&
       props.picked.pickedType === "my-collection" &&
@@ -2471,6 +2482,7 @@ const onRemoveCollection = async () => {
     if (
       isSelected({
         collectionIndex,
+        collectionRefID: getRequestIdentity(collectionToRemove),
       })
     ) {
       emit("select", null)

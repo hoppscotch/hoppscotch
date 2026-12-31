@@ -368,9 +368,13 @@ const removeCollection = async () => {
   const isValidToken = await handleTokenValidation()
   if (!isValidToken) return
   // Cancel pick if picked collection is deleted
+  const pickedCollection =
+    props.picked?.pickedType === "gql-my-collection" ? props.picked : undefined
   if (
-    props.picked?.pickedType === "gql-my-collection" &&
-    props.picked?.collectionIndex === props.collectionIndex
+    pickedCollection &&
+    (pickedCollection.collectionRefID
+      ? pickedCollection.collectionRefID === getRequestIdentity(props.collection)
+      : pickedCollection.collectionIndex === props.collectionIndex)
   ) {
     emit("select", null)
   }

@@ -12,6 +12,7 @@ import {
 } from "@hoppscotch/data";
 import { runPreRequestScript } from "@hoppscotch/js-sandbox/node";
 import { AwsV4Signer } from "aws4fetch";
+import axios from "axios";
 import * as A from "fp-ts/Array";
 import * as E from "fp-ts/Either";
 import * as O from "fp-ts/Option";
@@ -33,7 +34,11 @@ import {
 } from "./auth/digest";
 import { isHoppCLIError } from "./checks";
 import { arrayFlatMap, arraySort, tupleToRecord } from "./functions/array";
-import { getEffectiveFinalMetaData, getResolvedVariables } from "./getters";
+import {
+  getEffectiveFinalMetaData,
+  getMetaDataPairs,
+  getResolvedVariables,
+} from "./getters";
 import { buildEffectiveGQLPayload, isGQLStubRequest } from "./gql-request";
 import { stripComments } from "./jsonc";
 import { toFormData } from "./mutators";
@@ -135,6 +140,22 @@ export const preRequestScriptRunner = (
 };
 
 /**
+ * Builds the URL that axios sends for the given endpoint and parameters, so
+ * auth schemes that sign the request URL sign the same URL that goes out.
+ * @param endpoint Endpoint with template variables already resolved.
+ * @param params Active query parameters with template variables resolved.
+ * @returns The URL that axios builds for the request.
+ */
+const getRequestURL = (
+  endpoint: string,
+  params: EffectiveHoppRESTRequest["effectiveFinalParams"]
+): string =>
+  axios.getUri({
+    url: new URL(endpoint).toString(),
+    params: getMetaDataPairs(params),
+  });
+
+/**
  * Outputs an executable request format with environment variables applied
  *
  * @param request The request to source from
@@ -178,7 +199,7 @@ export async function getEffectiveRESTRequest(
   if (E.isLeft(_effectiveFinalParams)) {
     return _effectiveFinalParams;
   }
-  const effectiveFinalParams = _effectiveFinalParams.right;
+  let effectiveFinalParams = _effectiveFinalParams.right;
 
   // Parsing final-body with applied ENVs. GraphQL stubs assemble their
   // payload from the raw query/variables AFTER templating — see gql-request.ts
@@ -189,6 +210,21 @@ export async function getEffectiveRESTRequest(
     return _effectiveFinalBody;
   }
   const effectiveFinalBody = _effectiveFinalBody.right;
+
+  // Parsing final-endpoint with applied ENVs (environment + request variables).
+  const _effectiveFinalURL = parseTemplateStringE(
+    request.endpoint,
+    resolvedVariables
+  );
+  if (E.isLeft(_effectiveFinalURL)) {
+    return E.left(
+      error({
+        code: "PARSING_ERROR",
+        data: `${request.endpoint} (${_effectiveFinalURL.left})`,
+      })
+    );
+  }
+  let effectiveFinalURL = _effectiveFinalURL.right;
 
   // Authentication
   if (request.auth.authActive) {
@@ -259,7 +295,7 @@ export async function getEffectiveRESTRequest(
 
       const currentDate = new Date();
       const amzDate = currentDate.toISOString().replace(/[:-]|\.\d{3}/g, "");
-      const { method, endpoint } = request;
+      const { method } = request;
 
       const signer = new AwsV4Signer({
         method,
@@ -282,7 +318,8 @@ export async function getEffectiveRESTRequest(
           request.auth.serviceName,
           resolvedVariables
         ),
-        url: parseTemplateString(endpoint, resolvedVariables),
+        // Must be the URL actually sent, else the signature mismatches
+        url: getRequestURL(effectiveFinalURL, effectiveFinalParams),
         sessionToken:
           request.auth.serviceToken &&
           parseTemplateString(request.auth.serviceToken, resolvedVariables),
@@ -300,21 +337,19 @@ export async function getEffectiveRESTRequest(
           });
         });
       } else if (addTo === "QUERY_PARAMS") {
-        sign.url.searchParams.forEach((value, key) => {
-          effectiveFinalParams.push({
-            active: true,
-            key,
-            value,
-            description: "",
-          });
-        });
+        // The signer appends the X-Amz-* params to the URL it signed. Send
+        // that URL as-is, else the endpoint's own query gets sent twice.
+        effectiveFinalURL = sign.url.toString();
+        effectiveFinalParams = [];
       }
     } else if (request.auth.authType === "digest") {
-      const { method, endpoint } = request as HoppRESTRequest;
+      const { method } = request as HoppRESTRequest;
+      // Sign the URL actually sent, including the Parameters tab entries
+      const requestURL = getRequestURL(effectiveFinalURL, effectiveFinalParams);
 
       // Step 1: Fetch the initial auth info (nonce, realm, etc.)
       const authInfo = await fetchInitialDigestAuthInfo(
-        parseTemplateString(endpoint, resolvedVariables),
+        requestURL,
         method,
         request.auth.disableRetry
       );
@@ -329,7 +364,7 @@ export async function getEffectiveRESTRequest(
         nonce: request.auth.nonce
           ? parseTemplateString(authInfo.nonce, resolvedVariables)
           : authInfo.nonce,
-        endpoint: parseTemplateString(endpoint, resolvedVariables),
+        endpoint: requestURL,
         method,
         algorithm: request.auth.algorithm ?? authInfo.algorithm,
         qop: request.auth.qop
@@ -352,10 +387,11 @@ export async function getEffectiveRESTRequest(
         description: "",
       });
     } else if (request.auth.authType === "hawk") {
-      const { method, endpoint } = request;
+      const { method } = request;
 
       const hawkHeader = await calculateHawkHeader({
-        url: parseTemplateString(endpoint, resolvedVariables), // URL
+        // Sign the URL actually sent, including the Parameters tab entries
+        url: getRequestURL(effectiveFinalURL, effectiveFinalParams), // URL
         method: method, // HTTP method
         id: parseTemplateString(request.auth.authId, resolvedVariables),
         key: parseTemplateString(request.auth.authKey, resolvedVariables),
@@ -449,21 +485,6 @@ export async function getEffectiveRESTRequest(
       description: "",
     });
   }
-
-  // Parsing final-endpoint with applied ENVs (environment + request variables).
-  const _effectiveFinalURL = parseTemplateStringE(
-    request.endpoint,
-    resolvedVariables
-  );
-  if (E.isLeft(_effectiveFinalURL)) {
-    return E.left(
-      error({
-        code: "PARSING_ERROR",
-        data: `${request.endpoint} (${_effectiveFinalURL.left})`,
-      })
-    );
-  }
-  const effectiveFinalURL = _effectiveFinalURL.right;
 
   // Secret environment variables referenced in the request endpoint should be masked
   let effectiveFinalDisplayURL;

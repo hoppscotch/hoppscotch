@@ -11,6 +11,7 @@ import {
   HoppRESTParams,
   HoppRESTReqBody,
   HoppRESTRequest,
+  normalizeFormDataEntry,
   parseBodyEnvVariables,
   parseRawKeyValueEntriesE,
   parseTemplateString,
@@ -263,17 +264,16 @@ export const resolvesEnvsInBody = (
 
     return {
       contentType: "multipart/form-data",
-      body: body.body.map(
-        (entry) =>
-          <FormDataKeyValue>{
-            active: entry.active,
-            isFile: entry.isFile,
-            key: parseTemplateString(entry.key, env.variables, false, true),
-            value: entry.isFile
-              ? entry.value
-              : parseTemplateString(entry.value, env.variables, false, true),
-            contentType: entry.contentType,
-          }
+      body: body.body.map((entry) =>
+        normalizeFormDataEntry({
+          active: entry.active,
+          isFile: entry.isFile,
+          key: parseTemplateString(entry.key, env.variables, false, true),
+          value: entry.isFile
+            ? entry.value
+            : parseTemplateString(entry.value, env.variables, false, true),
+          contentType: entry.contentType,
+        } as FormDataKeyValue)
       ),
     }
   }

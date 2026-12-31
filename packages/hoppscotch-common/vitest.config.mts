@@ -1,8 +1,11 @@
 import { defineConfig } from "vitest/config"
+import { createRequire } from "module"
 import * as path from "path"
 import Icons from "unplugin-icons/vite"
 import { FileSystemIconLoader } from "unplugin-icons/loaders"
 import Vue from "@vitejs/plugin-vue"
+
+const require = createRequire(import.meta.url)
 
 export default defineConfig({
   test: {
@@ -11,6 +14,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      "vuedraggable-es": require.resolve("vuedraggable-es/dist/index.es.js"),
       "~": path.resolve(__dirname, "../hoppscotch-common/src"),
       "@composables": path.resolve(
         __dirname,

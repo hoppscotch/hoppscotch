@@ -46,6 +46,11 @@ url = "2.5.4"
 # and `CA` system stores, and `openssl-probe` reads neither.
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
+# NOTE: `security-framework` returns `None` for an empty trust settings array and
+#       for one with no SSL entry, so `trust.rs` counts the array itself.
+security-framework-sys = "2"
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.59", features = [

@@ -775,7 +775,9 @@ export function setSelectedEnvironmentIndex(
       // Variables no secret -> inicializar current con initial
       return {
         key: v.key,
-        currentValue: v.initialValue ?? "",
+        currentValue:
+          currentValueService.getEnvironmentVariableValue(env.id, idx) ??
+          (v.currentValue || v.initialValue || ""),
         varIndex: idx,
         isSecret: false,
       }

@@ -25,7 +25,8 @@ const ENV: Environment = {
 
 const getAuthHeader = async (
   body: HoppRESTRequest["body"],
-  includePayloadHash = true
+  includePayloadHash = true,
+  headers: HoppRESTRequest["headers"] = []
 ) => {
   const result = await getEffectiveRESTRequest(
     {
@@ -33,6 +34,7 @@ const getAuthHeader = async (
       method: "POST",
       endpoint: "https://example.com/submit",
       body,
+      headers,
       auth: {
         authType: "hawk",
         authActive: true,
@@ -79,6 +81,25 @@ describe("getEffectiveRESTRequest - HAWK payload hash", () => {
 
     expect(header).toContain(
       `hash="${hashOf("application/x-www-form-urlencoded", "name=alice&city=a%20b")}"`
+    );
+  });
+
+  test("Hashes with the media type of an overriding Content-Type header", async () => {
+    const header = await getAuthHeader(
+      { contentType: "application/json", body: '{"name":"alice"}' },
+      true,
+      [
+        {
+          key: "content-type",
+          value: "Application/vnd.api+json; charset=utf-8",
+          active: true,
+          description: "",
+        },
+      ]
+    );
+
+    expect(header).toContain(
+      `hash="${hashOf("application/vnd.api+json", '{"name":"alice"}')}"`
     );
   });
 

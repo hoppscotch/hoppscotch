@@ -1,4 +1,9 @@
-import { Node, parseTree, stripComments as stripComments_ } from "jsonc-parser"
+import {
+  Node,
+  ParseError,
+  parseTree,
+  stripComments as stripComments_,
+} from "jsonc-parser"
 import jsoncParse from "~/helpers/jsoncParse"
 import { convertIndexToLineCh } from "../utils"
 import { LinterDefinition, LinterResult } from "./linter"
@@ -76,11 +81,19 @@ function convertNodeToJSON(node: Node): string {
   }
 }
 
-function stripCommentsAndCommas(text: string): string {
-  const tree = parseTree(text, undefined, {
+function stripCommentsAndCommas(text: string, original: string): string {
+  const errors: ParseError[] = []
+  const tree = parseTree(text, errors, {
     allowEmptyContent: true,
     allowTrailingComma: true,
   })
+
+  // The parser is error tolerant, so for a body that isn't JSON (e.g. encrypted text)
+  // the tree may only cover its first few characters. Return such a body untouched.
+  if (errors.length > 0 && !/^\s*[{[]/.test(text)) {
+    // Environment variables are resolved later, so `<<body>> // comment` may still be JSONC
+    return text.trimStart().startsWith("<<") ? text : original
+  }
 
   // If we couldn't parse the tree, return the original text
   if (!tree) {
@@ -102,7 +115,10 @@ function stripCommentsAndCommas(text: string): string {
  */
 
 export function stripComments(jsonString: string) {
-  return stripCommentsAndCommas(stripComments_(jsonString) ?? jsonString)
+  return stripCommentsAndCommas(
+    stripComments_(jsonString) ?? jsonString,
+    jsonString
+  )
 }
 
 export default linter

@@ -31,11 +31,6 @@ const parseErrorData = (e: unknown) => {
   return parsedMsg;
 };
 
-const formatErrorMessage = (code: string, data?: unknown) => {
-  const parsed = parseErrorData(data);
-  return parsed ? `${code}: ${parsed}` : code;
-};
-
 /**
  * Handles HoppError to generate error messages based on data related
  * to error code and exits program with exit code 1.
@@ -47,7 +42,7 @@ export const handleError = <T extends HoppErrorCode>(error: HoppError<T>) => {
 
   switch (error.code) {
     case "INVALID_ITERATION_DATA":
-      ERROR_MSG = formatErrorMessage(error.code, error.data);
+      ERROR_MSG = parseErrorData(error.data) || "Invalid iteration data";
       break;
     case "FILE_NOT_FOUND":
       ERROR_MSG = `File doesn't exist: ${error.path}`;

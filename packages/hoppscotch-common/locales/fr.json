@@ -506,7 +506,7 @@
       "no_params": "Aucun paramètre défini",
       "title": "Paramètres"
     },
-    "percent_complete": "% terminé",
+    "percent_complete": " % terminé",
     "processing_documentation": "Traitement de la documentation",
     "publish": {
       "already_published": "Cette collection est déjà publiée",

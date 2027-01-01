@@ -20,12 +20,12 @@ const parseErrorData = (e: unknown) => {
     } else if (hasProperty(e, "data") && S.isString(e.data)) {
       parsedMsg = e.data;
     } else {
-      parsedMsg = JSON.stringify(e);
+      parsedMsg = e ? JSON.stringify(e) : "";
     }
   } else if (S.isString(e)) {
     parsedMsg = e;
   } else {
-    parsedMsg = JSON.stringify(e);
+    parsedMsg = e ? JSON.stringify(e) : "";
   }
 
   return parsedMsg;
@@ -41,6 +41,9 @@ export const handleError = <T extends HoppErrorCode>(error: HoppError<T>) => {
   let ERROR_MSG;
 
   switch (error.code) {
+    case "INVALID_ITERATION_DATA":
+      ERROR_MSG = parseErrorData(error.data) || "Invalid iteration data";
+      break;
     case "FILE_NOT_FOUND":
       ERROR_MSG = `File doesn't exist: ${error.path}`;
       break;

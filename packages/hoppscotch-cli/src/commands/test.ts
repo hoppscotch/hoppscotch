@@ -84,7 +84,15 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
         (e) =>
           e.code !== "TooFewFields" &&
           e.code !== "UndetectableDelimiter" &&
-          e.code !== "TooManyFields"
+          (e.code !== "TooManyFields" ||
+            !Array.isArray(
+              (parsed.data[e.row ?? -1] as Record<string, unknown> | undefined)
+                ?.__parsed_extra
+            ) ||
+            (
+              (parsed.data[e.row ?? -1] as Record<string, unknown>)
+                .__parsed_extra as unknown[]
+            ).some((value) => value !== ""))
       );
 
       if (criticalErrors && criticalErrors.length > 0) {
@@ -134,7 +142,15 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
           return (
             keys
               // Ignore keys with empty string values
-              .filter((key) => iterationDataItem[key] !== "")
+              .filter((key) => {
+                const val = iterationDataItem[key];
+                return (
+                  val !== null &&
+                  val !== undefined &&
+                  val !== "" &&
+                  !(key === "__parsed_extra" && Array.isArray(val))
+                );
+              })
               .map(
                 (key) =>
                   <IterationDataItem>{

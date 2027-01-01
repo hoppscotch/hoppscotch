@@ -1489,6 +1489,7 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
         ["single-column with trailing newline", "user\nann\n"],
         ["two-column with trailing newline", "user,id\nann,1\n"],
         ["rows with trailing commas", "user,id\nann,1,\nbob,2,\n"],
+        ["multiple trailing commas", "user,id\nann,1,,\n"],
       ])("Accepts valid %s CSV data", async (_, csvData) => {
         const CSV_PATH = path.join(__dirname, "valid-iteration.csv");
 
@@ -1512,6 +1513,8 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
         "user\n",
         "user,id\n",
         "user,id\n,,,\n",
+        "user,id\nann,1,unexpected\n",
+        "user,id\nann,1,   \n",
         "user,id\n   ,   \n",
         'user,id\n"ann,1',
       ])("Rejects invalid CSV data: %j", async (csvData) => {
@@ -1628,7 +1631,7 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
           })
         );
 
-        fs.writeFileSync(csvPath, 'user,id\n" ",1\n,2\n');
+        fs.writeFileSync(csvPath, 'id,user\n1," "\n2,\n3\n');
 
         const args = `test "${collectionPath}" --iteration-data "${csvPath}" -e "${envPath}"`;
         const result = await runCLI(args);
@@ -1636,6 +1639,7 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
         expect(result.error).toBeNull();
         expect(received.map((body) => JSON.parse(body).user)).toEqual([
           " ",
+          "default-user",
           "default-user",
         ]);
       } finally {

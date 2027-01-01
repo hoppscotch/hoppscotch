@@ -231,9 +231,15 @@ const joinTeam = () => {
   pipe(
     acceptTeamInvitation(inviteID.value),
     TE.matchW(
-      () => {
+      (err) => {
         loading.value = false
-        toast.error(`${t("error.something_went_wrong")}`)
+        toast.error(
+          platform.organization?.describeTeamError?.(err) ??
+            (err.type === "gql_error" &&
+            err.error === "legacy_workspace/migration_in_progress"
+              ? t("team.migration_in_progress")
+              : t("error.something_went_wrong"))
+        )
       },
       () => {
         joinTeamSuccess.value = true

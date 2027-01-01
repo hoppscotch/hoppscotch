@@ -2,6 +2,7 @@ import { ConsoleEntry } from "faraday-cage/modules"
 import * as E from "fp-ts/Either"
 import { cloneDeep } from "lodash"
 import {
+  EnvironmentVariable,
   HoppFetchHook,
   RunPreRequestScriptOptions,
   SandboxPreRequestResult,
@@ -46,7 +47,8 @@ const executePreRequestOnCage = async (
   envs: TestResult["envs"],
   request: HoppRESTRequest,
   cookies: Cookie[] | null,
-  hoppFetchHook?: HoppFetchHook
+  hoppFetchHook?: HoppFetchHook,
+  scopedVariables?: EnvironmentVariable[]
 ): Promise<E.Either<string, SandboxPreRequestResult> | "retry"> => {
   const consoleEntries: ConsoleEntry[] = []
   let finalEnvs = envs
@@ -70,6 +72,7 @@ const executePreRequestOnCage = async (
         envs: cloneDeep(envs),
         request: cloneDeep(request),
         cookies: cookies ? cloneDeep(cookies) : null,
+        scopedVariables,
         handleSandboxResults: ({ envs, request, cookies }) => {
           finalEnvs = envs
           finalRequest = request
@@ -134,7 +137,8 @@ const runPreRequestScriptWithFaradayCage = async (
   envs: TestResult["envs"],
   request: HoppRESTRequest,
   cookies: Cookie[] | null,
-  hoppFetchHook?: HoppFetchHook
+  hoppFetchHook?: HoppFetchHook,
+  scopedVariables?: EnvironmentVariable[]
 ): Promise<E.Either<string, SandboxPreRequestResult>> => {
   try {
     const cage = await acquireCage()
@@ -145,7 +149,8 @@ const runPreRequestScriptWithFaradayCage = async (
       envs,
       request,
       cookies,
-      hoppFetchHook
+      hoppFetchHook,
+      scopedVariables
     )
 
     if (firstAttempt !== "retry") {
@@ -160,7 +165,8 @@ const runPreRequestScriptWithFaradayCage = async (
       envs,
       request,
       cookies,
-      hoppFetchHook
+      hoppFetchHook,
+      scopedVariables
     )
 
     if (retryResult === "retry") {
@@ -182,7 +188,11 @@ export const runPreRequestScript = (
   preRequestScript: string,
   options: RunPreRequestScriptOptions
 ): Promise<E.Either<string, SandboxPreRequestResult>> => {
-  const { envs, experimentalScriptingSandbox = true } = options
+  const {
+    envs,
+    scopedVariables = [],
+    experimentalScriptingSandbox = true,
+  } = options
 
   if (experimentalScriptingSandbox) {
     const { request, cookies, hoppFetchHook } = options as Extract<
@@ -195,7 +205,8 @@ export const runPreRequestScript = (
       envs,
       request,
       cookies,
-      hoppFetchHook
+      hoppFetchHook,
+      scopedVariables
     )
   }
 

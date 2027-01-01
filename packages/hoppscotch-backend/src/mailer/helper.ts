@@ -54,7 +54,11 @@ export function getTransportOption(env): TransportType {
       };
     } else {
       const smtpUser = env.INFRA.MAILER_SMTP_USER?.trim() || undefined;
+      // trim() is only used to decide whether a password is configured; the
+      // value sent to the SMTP server is the raw secret, because leading or
+      // trailing whitespace can be part of the credential (issue #6919).
       const smtpPass = env.INFRA.MAILER_SMTP_PASSWORD?.trim() || undefined;
+      const smtpPassRaw = env.INFRA.MAILER_SMTP_PASSWORD;
 
       const hasUser = !!smtpUser;
       const hasPass = !!smtpPass;
@@ -66,7 +70,7 @@ export function getTransportOption(env): TransportType {
 
       auth =
         smtpUser && smtpPass
-          ? { type: SMTPAuthType.LOGIN, user: smtpUser, pass: smtpPass }
+          ? { type: SMTPAuthType.LOGIN, user: smtpUser, pass: smtpPassRaw }
           : undefined;
     }
 

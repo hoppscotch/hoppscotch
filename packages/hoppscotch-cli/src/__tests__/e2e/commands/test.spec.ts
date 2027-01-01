@@ -1514,6 +1514,8 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
         "user,id\n",
         "user,id\n,,,\n",
         "user,id\nann,1,unexpected\n",
+        "user,__parsed_extra\nann,hello,unexpected\n",
+        "user,__parsed_extra\nann,hello,   \n",
         "user,id\nann,1,   \n",
         "user,id\n   ,   \n",
         'user,id\n"ann,1',
@@ -1562,7 +1564,7 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
       });
     });
 
-    test("Preserves whitespace CSV values and falls back for empty cells", async () => {
+    test("Preserves whitespace and reserved CSV headers with environment fallbacks", async () => {
       const { createServer } = await import("node:http");
       const received: string[] = [];
       const tempDir = fs.mkdtempSync(path.join(__dirname, "csv-whitespace-"));
@@ -1614,7 +1616,7 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
                 testScript: "",
                 body: {
                   contentType: "application/json",
-                  body: '{"user":"<<user>>"}',
+                  body: '{"user":"<<user>>","extra":"<<__parsed_extra>>"}',
                 },
                 requestVariables: [],
               },
@@ -1627,20 +1629,29 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
           JSON.stringify({
             v: 0,
             name: "CSV whitespace environment",
-            variables: [{ key: "user", value: "default-user" }],
+            variables: [
+              { key: "user", value: "default-user" },
+              { key: "__parsed_extra", value: "default-extra" },
+            ],
           })
         );
 
-        fs.writeFileSync(csvPath, 'id,user\n1," "\n2,\n3\n');
+        fs.writeFileSync(
+          csvPath,
+          'id,user,__parsed_extra\n1," ",hello\n2,,world,\n3\n4,ann,"hello,world",,\n5,bob," "\n6,bob,\n'
+        );
 
         const args = `test "${collectionPath}" --iteration-data "${csvPath}" -e "${envPath}"`;
         const result = await runCLI(args);
 
         expect(result.error).toBeNull();
-        expect(received.map((body) => JSON.parse(body).user)).toEqual([
-          " ",
-          "default-user",
-          "default-user",
+        expect(received.map((body) => JSON.parse(body))).toEqual([
+          { user: " ", extra: "hello" },
+          { user: "default-user", extra: "world" },
+          { user: "default-user", extra: "default-extra" },
+          { user: "ann", extra: "hello,world" },
+          { user: "bob", extra: " " },
+          { user: "bob", extra: "default-extra" },
         ]);
       } finally {
         server.closeAllConnections();

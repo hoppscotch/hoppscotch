@@ -80,20 +80,29 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
       }
 
       const parsed = Papa.parse(csvData, { header: true });
-      const criticalErrors = parsed.errors?.filter(
-        (e) =>
-          e.code !== "TooFewFields" &&
-          e.code !== "UndetectableDelimiter" &&
-          (e.code !== "TooManyFields" ||
-            !Array.isArray(
-              (parsed.data[e.row ?? -1] as Record<string, unknown> | undefined)
-                ?.__parsed_extra
-            ) ||
-            (
-              (parsed.data[e.row ?? -1] as Record<string, unknown>)
-                .__parsed_extra as unknown[]
-            ).some((value) => value !== ""))
-      );
+      const hasParsedExtraHeader =
+        parsed.meta.fields?.includes("__parsed_extra") ?? false;
+
+      const criticalErrors = parsed.errors?.filter((e) => {
+        if (e.code === "TooFewFields" || e.code === "UndetectableDelimiter") {
+          return false;
+        }
+
+        if (e.code === "TooManyFields") {
+          const row = parsed.data[e.row ?? -1] as
+            Record<string, unknown> | undefined;
+          const extra = row?.__parsed_extra;
+
+          return (
+            !Array.isArray(extra) ||
+            extra
+              .slice(hasParsedExtraHeader ? 1 : 0)
+              .some((value) => value !== "")
+          );
+        }
+
+        return true;
+      });
 
       if (criticalErrors && criticalErrors.length > 0) {
         throw error({
@@ -111,8 +120,19 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
       }
 
       // Remove rows that contain only null, undefined, or whitespace values
-      parsedIterationData = (parsed.data as Record<string, unknown>[]).filter(
-        (row) =>
+      parsedIterationData = (parsed.data as Record<string, unknown>[])
+        .map((row) => {
+          if (!Array.isArray(row.__parsed_extra)) {
+            return row;
+          }
+
+          const { __parsed_extra, ...values } = row;
+
+          return hasParsedExtraHeader
+            ? { ...values, __parsed_extra: __parsed_extra[0] }
+            : values;
+        })
+        .filter((row) =>
           Object.values(row).some((val) =>
             Array.isArray(val)
               ? val.some(
@@ -123,7 +143,7 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
                 )
               : val !== null && val !== undefined && String(val).trim() !== ""
           )
-      );
+        );
 
       // Reject if all rows are empty after filtering
       if (parsedIterationData.length === 0) {
@@ -144,12 +164,7 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
               // Ignore keys with empty string values
               .filter((key) => {
                 const val = iterationDataItem[key];
-                return (
-                  val !== null &&
-                  val !== undefined &&
-                  val !== "" &&
-                  !(key === "__parsed_extra" && Array.isArray(val))
-                );
+                return val !== null && val !== undefined && val !== "";
               })
               .map(
                 (key) =>

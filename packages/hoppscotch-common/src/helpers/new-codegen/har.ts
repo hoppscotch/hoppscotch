@@ -64,39 +64,41 @@ const buildHarPostParams = (
     )
   }
   // FormData has its own format
-  return req.body.body.flatMap((entry) => {
-    if (entry.isFile) {
-      // We support multiple files
-      const values = Array.isArray(entry.value) ? entry.value : [entry.value]
-      return values.map(
-        (file) =>
-          <Har.Param>{
-            name: entry.key,
-            fileName: entry.key, // TODO: Blob doesn't contain file info, anyway to bring file name here ?
-            contentType: entry.contentType
-              ? entry.contentType
-              : typeof file === "object" && file && "type" in file
-                ? file.type
-                : undefined,
-          }
-      )
-    }
+  return req.body.body
+    .filter((entry) => entry.active && entry.key !== "")
+    .flatMap((entry) => {
+      if (entry.isFile) {
+        // We support multiple files
+        const values = Array.isArray(entry.value) ? entry.value : [entry.value]
+        return values.map(
+          (file) =>
+            <Har.Param>{
+              name: entry.key,
+              fileName: entry.key, // TODO: Blob doesn't contain file info, anyway to bring file name here ?
+              contentType: entry.contentType
+                ? entry.contentType
+                : typeof file === "object" && file && "type" in file
+                  ? file.type
+                  : undefined,
+            }
+        )
+      }
 
-    if (entry.contentType) {
+      if (entry.contentType) {
+        return {
+          name: entry.key,
+          value: entry.value as string,
+          fileName: entry.key,
+          contentType: entry.contentType,
+        }
+      }
+
       return {
         name: entry.key,
         value: entry.value as string,
-        fileName: entry.key,
         contentType: entry.contentType,
       }
-    }
-
-    return {
-      name: entry.key,
-      value: entry.value as string,
-      contentType: entry.contentType,
-    }
-  })
+    })
 }
 
 const buildHarPostData = (req: HoppRESTRequest): Har.PostData | undefined => {

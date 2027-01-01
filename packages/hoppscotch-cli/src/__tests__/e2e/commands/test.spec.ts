@@ -150,15 +150,19 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
       expect(result.error).toBeNull();
     });
 
-    test("Successfully inherits/overrides authorization and headers at each level with multiple child collections",  { timeout: 200000 }, async () => {
-      const args = `test ${getTestJsonFilePath(
-        "multiple-child-collections-auth-headers-coll.json",
-        "collection"
-      )}`;
-      const result = await runCLIWithNetworkRetry(args);
-      if (result === null) return;
-      expect(result.error).toBeNull();
-    });
+    test(
+      "Successfully inherits/overrides authorization and headers at each level with multiple child collections",
+      { timeout: 200000 },
+      async () => {
+        const args = `test ${getTestJsonFilePath(
+          "multiple-child-collections-auth-headers-coll.json",
+          "collection"
+        )}`;
+        const result = await runCLIWithNetworkRetry(args);
+        if (result === null) return;
+        expect(result.error).toBeNull();
+      }
+    );
 
     test("Successfully inherits collection variables into folders without their own variables", async () => {
       const args = `test ${getTestJsonFilePath(
@@ -434,7 +438,9 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
             return;
           }
 
-          throw new Error("JUnit report not generated despite successful execution");
+          throw new Error(
+            "JUnit report not generated despite successful execution"
+          );
         }
 
         expect(junitResult.error).toBeNull();
@@ -1482,6 +1488,7 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
         ["single-column", "user\nann"],
         ["single-column with trailing newline", "user\nann\n"],
         ["two-column with trailing newline", "user,id\nann,1\n"],
+        ["rows with trailing commas", "user,id\nann,1,\nbob,2,\n"],
       ])("Accepts valid %s CSV data", async (_, csvData) => {
         const CSV_PATH = path.join(__dirname, "valid-iteration.csv");
 
@@ -1500,25 +1507,29 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
         }
       });
 
-      test.each(["user", "user\n", "user,id\n"])(
-        "Rejects header-only CSV data: %j",
-        async (csvData) => {
-          const CSV_PATH = path.join(__dirname, "header-only.csv");
+      test.each([
+        "user",
+        "user\n",
+        "user,id\n",
+        "user,id\n,,,\n",
+        "user,id\n   ,   \n",
+        'user,id\n"ann,1',
+      ])("Rejects invalid CSV data: %j", async (csvData) => {
+        const CSV_PATH = path.join(__dirname, "header-only.csv");
 
-          fs.writeFileSync(CSV_PATH, csvData);
+        fs.writeFileSync(CSV_PATH, csvData);
 
-          try {
-            const args = `${VALID_TEST_ARGS} --iteration-data ${CSV_PATH}`;
-            const { stderr } = await runCLI(args);
+        try {
+          const args = `${VALID_TEST_ARGS} --iteration-data ${CSV_PATH}`;
+          const { stderr } = await runCLI(args);
 
-            expect(getErrorCode(stderr)).toBe<HoppErrorCode>(
-              "INVALID_ITERATION_DATA"
-            );
-          } finally {
-            fs.unlinkSync(CSV_PATH);
-          }
+          expect(getErrorCode(stderr)).toBe<HoppErrorCode>(
+            "INVALID_ITERATION_DATA"
+          );
+        } finally {
+          fs.unlinkSync(CSV_PATH);
         }
-      );
+      });
 
       test("Errors with the code `INVALID_ARGUMENT` if no file is supplied", async () => {
         const args = `${VALID_TEST_ARGS} --iteration-data`;
@@ -1546,6 +1557,94 @@ describe("hopp test [options] <file_path_or_id>", { timeout: 100000 }, () => {
         const out = getErrorCode(stderr);
         expect(out).toBe<HoppErrorCode>("FILE_NOT_FOUND");
       });
+    });
+
+    test("Preserves whitespace CSV values and falls back for empty cells", async () => {
+      const { createServer } = await import("node:http");
+      const received: string[] = [];
+      const tempDir = fs.mkdtempSync(path.join(__dirname, "csv-whitespace-"));
+
+      const server = createServer((req, res) => {
+        let body = "";
+        req.on("data", (chunk) => {
+          body += chunk;
+        });
+        req.on("end", () => {
+          received.push(body);
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ data: body }));
+        });
+      });
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          server.once("error", reject);
+          server.listen(0, "127.0.0.1", resolve);
+        });
+
+        const address = server.address();
+
+        if (!address || typeof address === "string") {
+          throw new Error("Local HTTP server address unavailable");
+        }
+
+        const collectionPath = path.join(tempDir, "collection.json");
+        const envPath = path.join(tempDir, "env.json");
+        const csvPath = path.join(tempDir, "data.csv");
+
+        fs.writeFileSync(
+          collectionPath,
+          JSON.stringify({
+            v: 1,
+            name: "CSV whitespace regression",
+            folders: [],
+            requests: [
+              {
+                v: "3",
+                endpoint: `http://127.0.0.1:${address.port}`,
+                name: "CSV whitespace verification",
+                params: [],
+                headers: [],
+                method: "POST",
+                auth: { authType: "none", authActive: true },
+                preRequestScript: "",
+                testScript: "",
+                body: {
+                  contentType: "application/json",
+                  body: '{"user":"<<user>>"}',
+                },
+                requestVariables: [],
+              },
+            ],
+          })
+        );
+
+        fs.writeFileSync(
+          envPath,
+          JSON.stringify({
+            v: 0,
+            name: "CSV whitespace environment",
+            variables: [{ key: "user", value: "default-user" }],
+          })
+        );
+
+        fs.writeFileSync(csvPath, 'user,id\n" ",1\n,2\n');
+
+        const args = `test "${collectionPath}" --iteration-data "${csvPath}" -e "${envPath}"`;
+        const result = await runCLI(args);
+
+        expect(result.error).toBeNull();
+        expect(received.map((body) => JSON.parse(body).user)).toEqual([
+          " ",
+          "default-user",
+        ]);
+      } finally {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => {
+          server.close(() => resolve());
+        });
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
     });
 
     test("Prioritizes values from the supplied data export file over environment variables with relevant fallbacks for missing entries", async () => {

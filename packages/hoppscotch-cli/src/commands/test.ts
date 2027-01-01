@@ -81,7 +81,10 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
 
       const parsed = Papa.parse(csvData, { header: true });
       const criticalErrors = parsed.errors?.filter(
-        (e) => e.code !== "TooFewFields" && e.code !== "UndetectableDelimiter",
+        (e) =>
+          e.code !== "TooFewFields" &&
+          e.code !== "UndetectableDelimiter" &&
+          e.code !== "TooManyFields"
       );
 
       if (criticalErrors && criticalErrors.length > 0) {
@@ -102,10 +105,16 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
       // Remove rows that contain only null, undefined, or whitespace values
       parsedIterationData = (parsed.data as Record<string, unknown>[]).filter(
         (row) =>
-          Object.values(row).some(
-            (val) =>
-              val !== null && val !== undefined && String(val).trim() !== "",
-          ),
+          Object.values(row).some((val) =>
+            Array.isArray(val)
+              ? val.some(
+                  (entry) =>
+                    entry !== null &&
+                    entry !== undefined &&
+                    String(entry).trim() !== ""
+                )
+              : val !== null && val !== undefined && String(val).trim() !== ""
+          )
       );
 
       // Reject if all rows are empty after filtering
@@ -124,13 +133,8 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
 
           return (
             keys
-              // Exclude keys with empty or whitespace-only values
-              .filter((key) => {
-                const val = iterationDataItem[key];
-                return (
-                  val !== null && val !== undefined && String(val).trim() !== ""
-                );
-              })
+              // Ignore keys with empty string values
+              .filter((key) => iterationDataItem[key] !== "")
               .map(
                 (key) =>
                   <IterationDataItem>{
@@ -138,7 +142,7 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
                     initialValue: iterationDataItem[key],
                     currentValue: iterationDataItem[key],
                     secret: false,
-                  },
+                  }
               )
           );
         })

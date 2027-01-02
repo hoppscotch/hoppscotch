@@ -723,7 +723,8 @@
       "description": "Failed running request on extension"
     },
     "authproviders_load_error": "Unable to load auth providers",
-    "browser_support_sse": "This browser doesn't seems to have Server Sent Events support.",
+    "browser_support_sse": "This browser doesn't seem to have Server Sent Events support.",
+    "sse_connection_failed": "Could not connect to the SSE server.",
     "check_console_details": "Check console log for details.",
     "check_how_to_add_origin": "Check how you can add an origin",
     "curl_invalid_format": "cURL is not formatted properly",

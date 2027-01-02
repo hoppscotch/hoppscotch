@@ -162,7 +162,11 @@ onMounted(() => {
 
       case "ERROR":
         addSSELogLine({
-          payload: t("error.browser_support_sse").toString(),
+          payload: t(
+            event.error === null
+              ? "error.browser_support_sse"
+              : "error.sse_connection_failed"
+          ).toString(),
           source: "info",
           color: "#ff5555",
           ts: event.time,

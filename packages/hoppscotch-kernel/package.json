@@ -58,7 +58,7 @@
     }
   },
   "dependencies": {
-    "@hoppscotch/plugin-relay": "github:CuriousCorrelation/tauri-plugin-relay#4dacc5fcb09935eec1e9f796ae0b30b716a5eaea",
+    "@hoppscotch/plugin-relay": "github:CuriousCorrelation/tauri-plugin-relay#7add80e04355531c0a6392b6a2f2acf0a72e57e4",
     "@tauri-apps/plugin-dialog": "2.0.1",
     "@tauri-apps/plugin-fs": "2.0.2",
     "@tauri-apps/plugin-shell": "2.3.3",

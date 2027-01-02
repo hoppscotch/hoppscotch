@@ -42,7 +42,7 @@
   "private": false,
   "dependencies": {
     "aws4fetch": "1.0.20",
-    "axios": "1.19.0",
+    "axios": "1.22.0",
     "axios-cookiejar-support": "6.0.5",
     "chalk": "5.6.2",
     "commander": "14.0.3",
@@ -52,12 +52,12 @@
     "jsonc-parser": "3.3.1",
     "lodash-es": "4.18.1",
     "papaparse": "5.6.0",
-    "qs": "6.15.3",
+    "qs": "6.17.1",
     "semver": "7.8.5",
     "tough-cookie": "6.0.2",
     "verzod": "0.4.0",
     "xmlbuilder2": "4.0.3",
-    "zod": "3.25.32"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@hoppscotch/data": "workspace:^",

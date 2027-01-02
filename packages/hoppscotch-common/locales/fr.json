@@ -474,7 +474,7 @@
     "select": "Sélectionner un environnement",
     "set": "Choisir un environnement",
     "set_as_environment": "Choisir comme environment",
-    "short_name": "Le nom d'environnement doit avoir au moins 3 caractères",
+    "short_name": "Le nom d'environnement doit avoir au moins 1 caractère",
     "team_environments": "Environnements de l'espace de travail",
     "title": "Environnements",
     "updated": "Environnement mis à jour",

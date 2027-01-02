@@ -375,7 +375,7 @@
     "select": "Selecione o ambiente",
     "set": "Definir ambiente",
     "set_as_environment": "Definir como ambiente",
-    "short_name": "O ambiente precisa ter pelo menos 3 caracteres",
+    "short_name": "O ambiente precisa ter pelo menos 1 caractere",
     "team_environments": "Ambientes do Workspace",
     "title": "Ambientes",
     "updated": "Atualizacao de ambientes",

@@ -395,7 +395,7 @@
     "select": "Umgebung auswählen",
     "set": "Umgebung setzen",
     "set_as_environment": "Als Umgebung setzen",
-    "short_name": "Umgebung muss mindestens 3 Zeichen haben",
+    "short_name": "Umgebung muss mindestens 1 Zeichen haben",
     "team_environments": "Teamumgebungen",
     "title": "Umgebungen",
     "updated": "Umgebung aktualisiert",

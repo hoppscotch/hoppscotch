@@ -16,7 +16,7 @@
           delay: [500, 20],
           content: entry.updatedOn ? shortDateTime(entry.updatedOn) : null,
         }"
-        class="flex min-w-0 flex-1 cursor-pointer py-2 pr-2 transition group-hover:text-secondaryDark"
+        class="flex min-w-0 flex-1 cursor-pointer py-2 pe-2 transition group-hover:text-secondaryDark"
         data-testid="restore_history_entry"
         @click="useEntry"
       >
@@ -51,7 +51,7 @@
         @click="emit('toggle-star')"
       />
     </div>
-    <div class="flex flex-col pb-1 pl-16 pr-2 text-tiny">
+    <div class="flex flex-col pb-1 ps-16 pe-2 text-tiny">
       <span
         v-for="(line, index) in query"
         :key="`line-${index}`"

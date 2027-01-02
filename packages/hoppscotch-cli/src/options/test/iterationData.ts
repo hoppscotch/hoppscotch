@@ -6,7 +6,7 @@ export const parseIterationDataCsv = (
 ): IterationDataItem[][] => {
   const parsedIterationData = Papa.parse(csvData, {
     header: true,
-    skipEmptyLines: "greedy",
+    skipEmptyLines: true,
   }).data;
 
   return (

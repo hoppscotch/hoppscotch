@@ -57,9 +57,49 @@
     "undo": "元に戻す",
     "yes": "はい"
   },
+  "activity_logs": {
+    "ACTIVITY_LOG_DELETE": "アクティビティログが削除されました",
+    "WORKSPACE_CREATE": "新しいワークスペース {name} を作成しました",
+    "WORKSPACE_RENAME": "ワークスペース名を {old_name} から {new_name} に変更しました",
+    "WORKSPACE_USER_ADD": "{user} が {role} としてワークスペースに追加されました",
+    "WORKSPACE_USER_INVITE": "{user} が {inviteeEmail} によって {role} として招待されました",
+    "WORKSPACE_USER_INVITE_REVOKE": "{inviteeEmail} の {inviteeRole} としての招待を取り消しました",
+    "WORKSPACE_USER_INVITE_ACCEPT": "{inviteeEmail} が {inviteeRole} としての招待を受け入れました",
+    "WORKSPACE_USER_REMOVE": "{user} がワークスペースから削除されました",
+    "WORKSPACE_USER_ROLE_UPDATE": "{user} のロールが {old_role} から {new_role} に更新されました",
+    "COLLECTION_CREATE": "新しいコレクション {title} を作成しました",
+    "COLLECTION_RENAME": "コレクション名を {old_title} から {new_title} に変更しました",
+    "COLLECTION_IMPORT": "{count} 件のコレクションをインポートしました",
+    "COLLECTION_DELETE": "コレクション {title} を削除しました",
+    "COLLECTION_DUPLICATE": "コレクション {parentTitle} を複製しました",
+    "REQUEST_CREATE": "新しいリクエスト {title} を作成しました",
+    "REQUEST_RENAME": "リクエスト名を {old_title} から {new_title} に変更しました",
+    "REQUEST_DELETE": "リクエスト {title} を削除しました"
+  },
   "add": {
     "new": "新しく追加",
     "star": "スターを追加"
+  },
+  "agent": {
+    "registration_instruction": "続行するには、Hoppscotch Agent をウェブクライアントに登録してください。",
+    "enter_otp_instruction": "Hoppscotch Agent が生成した認証コードを入力して登録を完了してください",
+    "otp_label": "認証コード",
+    "processing": "リクエストを処理しています...",
+    "not_running_title": "エージェントが検出されません",
+    "registration_title": "エージェント登録",
+    "verify_ssl_certs": "SSL 証明書を検証",
+    "ca_certs": "CA 証明書",
+    "client_certs": "クライアント証明書",
+    "use_http_proxy": "HTTP プロキシを使用",
+    "proxy_capabilities": "Hoppscotch Agent は HTTP/HTTPS/SOCKS プロキシに対応し、それらのプロキシでの NTLM 認証と Basic 認証に対応しています。プロキシ認証のユーザー名とパスワードは URL 自体に含めてください。",
+    "add_cert_file": "証明書ファイルを追加",
+    "add_client_cert": "クライアント証明書を追加",
+    "add_key_file": "キーファイルを追加",
+    "domain": "ドメイン",
+    "cert": "証明書",
+    "key": "キー",
+    "pfx_or_pkcs_file": "PFX/PKCS12 ファイル",
+    "add_pfx_or_pkcs_file": "PFX/PKCS12 ファイルを追加"
   },
   "app": {
     "chat_with_us": "チャットで問い合わせる",
@@ -1102,5 +1142,25 @@
     "not_found": "ショートコードが見つかりません",
     "short_code": "ショートコード",
     "url": "URL"
+  },
+  "infra_tokens": {
+    "copy_token_warning": "今のうちにインフラトークンをコピーしてください。再度表示することはできません！",
+    "deletion_success": "インフラトークン {label} が削除されました",
+    "empty": "インフラトークンはありません",
+    "expired": "期限切れ",
+    "expiration_label": "有効期限",
+    "expires_on": "有効期限",
+    "generate_modal_title": "新しいインフラトークン",
+    "generate_new_token": "新しいトークンを生成",
+    "generate_token": "トークンを生成",
+    "invalid_label": "トークンのラベルを入力してください",
+    "last_used_on": "最終使用日",
+    "no_expiration": "有効期限なし",
+    "no_expiration_verbose": "このトークンに有効期限はありません！",
+    "section_description": "インフラトークンを使って API 経由で Hoppscotch ユーザーを管理します",
+    "section_title": "インフラトークン",
+    "tab_title": "インフラトークン",
+    "token_expires_on": "このトークンの有効期限は",
+    "token_purpose": "このトークンを識別するラベルを入力してください"
   }
 }

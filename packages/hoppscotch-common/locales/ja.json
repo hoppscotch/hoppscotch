@@ -1102,5 +1102,63 @@
     "not_found": "ショートコードが見つかりません",
     "short_code": "ショートコード",
     "url": "URL"
+  },
+  "mockServer": {
+    "create_modal": {
+      "title": "モックサーバーを作成",
+      "name_label": "モックサーバー名",
+      "name_placeholder": "モックサーバー名を入力",
+      "name_required": "モックサーバー名は必須です",
+      "collection_source_label": "コレクションのソース",
+      "existing_collection": "既存のコレクション",
+      "new_collection": "新しいコレクション",
+      "select_collection_label": "コレクションを選択",
+      "select_collection_placeholder": "コレクションを選択してください",
+      "collection_required": "コレクションを選択してください",
+      "collection_name_label": "コレクション名",
+      "collection_name_placeholder": "コレクション名を入力",
+      "collection_name_required": "コレクション名は必須です",
+      "request_config_label": "リクエスト設定",
+      "add_request": "リクエストを追加",
+      "create_button": "モックサーバーを作成",
+      "success": "モックサーバーを作成しました",
+      "error": "モックサーバーの作成に失敗しました",
+      "no_collections": "利用できるコレクションがありません"
+    },
+    "edit_modal": {
+      "title": "モックサーバーを編集",
+      "name_label": "モックサーバー名",
+      "name_placeholder": "モックサーバー名を入力",
+      "name_required": "モックサーバー名は必須です",
+      "active_label": "有効",
+      "url_label": "モックサーバーのURL",
+      "collection_label": "コレクション",
+      "update_button": "モックサーバーを更新",
+      "success": "モックサーバーを更新しました",
+      "error": "モックサーバーの更新に失敗しました",
+      "url_copied": "URLをクリップボードにコピーしました"
+    },
+    "dashboard": {
+      "title": "モックサーバー",
+      "subtitle": "APIモックサーバーを作成・管理します",
+      "create_button": "モックサーバーを作成",
+      "create_first": "最初のモックサーバーを作成",
+      "empty_title": "モックサーバーが見つかりません",
+      "empty_description": "APIコレクションを基にモックサーバーを作成すると、バックエンドに依存せずにフロントエンドやモバイルの開発を進められます。",
+      "collection": "コレクション",
+      "active": "有効",
+      "inactive": "無効",
+      "mock_url": "モックURL",
+      "endpoints": "エンドポイント",
+      "created": "作成日",
+      "view_collection": "コレクションを表示",
+      "documentation": "ドキュメント",
+      "doc_description": "アプリケーションではこのURLをAPIのベースURLとして使用してください：",
+      "url_copied": "モックサーバーのURLをクリップボードにコピーしました",
+      "delete_title": "モックサーバーを削除",
+      "delete_description": "このモックサーバーを削除してもよろしいですか？",
+      "delete_success": "モックサーバーを削除しました",
+      "delete_error": "モックサーバーの削除に失敗しました"
+    }
   }
 }

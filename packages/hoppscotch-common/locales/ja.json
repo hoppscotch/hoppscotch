@@ -1102,5 +1102,107 @@
     "not_found": "ショートコードが見つかりません",
     "short_code": "ショートコード",
     "url": "URL"
+  },
+  "configs": {
+    "auth_providers": {
+      "callback_url": "コールバックURL",
+      "client_id": "クライアントID",
+      "client_secret": "クライアントシークレット",
+      "description": "サーバーの認証プロバイダーを設定",
+      "provider_not_specified": "少なくとも1つの認証プロバイダーを有効にしてください",
+      "scope": "スコープ",
+      "tenant": "テナント",
+      "title": "認証プロバイダー",
+      "update_failure": "認証プロバイダーの設定の更新に失敗しました!!"
+    },
+    "confirm_changes": "新しい変更を反映するには Hoppscotch サーバーの再起動が必要です。サーバー設定への変更を確定しますか？",
+    "input_empty": "設定を更新する前に、すべての項目を入力してください",
+    "data_sharing": {
+      "title": "データ共有",
+      "description": "匿名データを共有して Hoppscotch の改善に協力",
+      "enable": "データ共有を有効にする",
+      "secondary_title": "データ共有設定",
+      "see_shared": "共有される内容を見る",
+      "toggle_description": "匿名データを共有",
+      "update_failure": "データ共有設定の更新に失敗しました!!"
+    },
+    "load_error": "サーバー設定を読み込めません",
+    "mail_configs": {
+      "address_from": "送信元メールアドレス",
+      "custom_smtp_configs": "カスタム SMTP 設定を使用",
+      "description": " SMTP 設定を行います",
+      "enable_email_auth": "メールベースの認証を有効にする",
+      "enable_smtp": "SMTP を有効にする",
+      "host": "メールホスト",
+      "password": "メールパスワード",
+      "port": "メールポート",
+      "secure": "メールセキュア接続",
+      "smtp_url": "SMTP URL",
+      "tls_reject_unauthorized": "TLS の不正な証明書を拒否",
+      "title": "SMTP 設定",
+      "toggle_failure": "SMTP の切り替えに失敗しました!!",
+      "update_failure": "SMTP 設定の更新に失敗しました!!",
+      "user": "メールユーザー"
+    },
+    "reset": {
+      "confirm_reset": "新しい変更を反映するには Hoppscotch サーバーの再起動が必要です。サーバー設定のリセットを確定しますか？",
+      "description": "環境ファイルで指定されたデフォルト設定が読み込まれます",
+      "failure": "設定のリセットに失敗しました!!",
+      "title": "設定をリセット",
+      "info": "サーバー設定をリセット"
+    },
+    "restart": {
+      "description": "このページが自動的に再読み込みされるまであと {duration} 秒",
+      "initiate": "サーバーの再起動を開始しています...",
+      "title": "サーバーを再起動しています"
+    },
+    "save_changes": "変更を保存",
+    "title": "設定",
+    "update_failure": "サーバー設定の更新に失敗しました",
+    "restrict_access": "アクセスを制限",
+    "site_protection": {
+      "control_access": "Hoppscotch アプリにアクセスできるユーザーを制御",
+      "description": "サイト保護設定を使用して、訪問者が Hoppscotch アプリにアクセスする方法をカスタマイズします。",
+      "enable": "サイト保護を有効にする",
+      "note": "Hoppscotch アプリを訪問したユーザーにはログインページが表示され、アプリへのアクセスにはログインが必須になります。認可には管理者の承認が引き続き必要です",
+      "update_failure": "サイト保護設定の更新に失敗しました!!"
+    },
+    "domain_whitelisting": {
+      "add_domain": "新しいドメインを追加",
+      "description": "ホワイトリストに登録されたドメインのメールアドレスを持つユーザーは、Hoppscotch アプリへのアクセスに管理者の明示的な承認を必要としません",
+      "enable": "ドメインのホワイトリストを有効にする",
+      "enter_domain": "ドメインを入力",
+      "title": "ホワイトリスト登録済みドメイン",
+      "toggle_failure": "ドメインのホワイトリストの切り替えに失敗しました",
+      "update_failure": "ドメインのホワイトリスト設定の更新に失敗しました!!"
+    },
+    "oidc_configs": {
+      "auth_url": "認証 URL",
+      "callback_url": "コールバック URL",
+      "client_id": "クライアント ID",
+      "client_secret": "クライアントシークレット",
+      "description": "OIDC 設定を行います",
+      "enable": "OIDC ベースの認証を有効にする",
+      "issuer": "発行者",
+      "provider_name": "プロバイダー名",
+      "scope": "スコープ",
+      "title": "OIDC 設定",
+      "token_url": "トークン URL",
+      "update_failure": "OIDC 設定の更新に失敗しました!!",
+      "user_info_url": "ユーザー情報 URL"
+    },
+    "saml": {
+      "audience": "オーディエンス",
+      "callback_url": "コールバック URL",
+      "certificate": "証明書",
+      "description": "SAML 設定を行います",
+      "enable": "SAML ベースの認証を有効にする",
+      "entry_point": "エントリーポイント",
+      "issuer": "発行者",
+      "title": "SAML 設定",
+      "update_failure": "SAML SSO 設定の更新に失敗しました!!",
+      "want_assertions_signed": "アサーションに署名",
+      "want_response_signed": "レスポンスに署名"
+    }
   }
 }

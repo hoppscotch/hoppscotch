@@ -320,6 +320,47 @@
     "details": "التفاصيل"
   },
   "error": {
+    "network": {
+      "heading": "خطأ في الشبكة",
+      "description": "فشل الاتصال بالشبكة. {message}: {cause}"
+    },
+    "timeout": {
+      "heading": "خطأ انتهاء المهلة",
+      "description": "انتهت مهلة الطلب أثناء {phase}. {message}"
+    },
+    "certificate": {
+      "heading": "خطأ في الشهادة",
+      "description": "الشهادة غير صالحة. {message}: {cause}"
+    },
+    "auth": {
+      "heading": "خطأ في المصادقة",
+      "description": "تم رفض الوصول. {message}: {cause}"
+    },
+    "proxy": {
+      "heading": "خطأ في الوكيل",
+      "description": "فشل الاتصال بالوكيل. {message}: {cause}"
+    },
+    "parse": {
+      "heading": "خطأ في التحليل",
+      "description": "فشل تحليل الاستجابة. {message}: {cause}"
+    },
+    "version": {
+      "heading": "خطأ في الإصدار",
+      "description": "الإصدارات غير متوافقة. {message}: {cause}"
+    },
+    "abort": {
+      "heading": "تم إلغاء الطلب",
+      "description": "تم إلغاء العملية. {message}: {cause}"
+    },
+    "unknown": {
+      "heading": "خطأ غير معروف",
+      "description": "حدث خطأ غير معروف.",
+      "cause": "سبب غير معروف"
+    },
+    "extension": {
+      "heading": "خطأ في الإضافة",
+      "description": "فشل تشغيل الطلب عبر الإضافة"
+    },
     "authproviders_load_error": "غير قادر على تحميل مقدمي Authorization",
     "browser_support_sse": "يبدو أن هذا المتصفح لا يدعم Server Sent Events.",
     "check_console_details": "تحقق من سجل وحدة التحكم للحصول على التفاصيل.",
@@ -328,13 +369,18 @@
     "danger_zone": "منطقة الخطر",
     "delete_account": "حسابك حاليًا هو مالك في مساحات العمل التالية:",
     "delete_account_description": "يجب عليك إما إزالة نفسك أو نقل الملكية أو حذف هذه مساحات العمل قبل أن تتمكن من حذف حسابك.",
+    "delete_activity_log": "فشل حذف سجل النشاط",
+    "delete_all_activity_logs": "فشل حذف جميع سجلات النشاط",
+    "email_already_exists": "هذا البريد الإلكتروني مستخدم في حساب آخر. يرجى إدخال بريد إلكتروني مختلف.",
     "empty_email_address": "لا يُمكن ترك حقل عنوان البريد الإلكتروني فارغًا.",
     "empty_profile_name": "لا يمكن أن يكون اسم الملف الشخصي فارغًا",
     "empty_req_name": "اسم الطلب فارغ",
+    "fetch_activity_logs": "فشل جلب سجلات النشاط",
     "f12_details": "(F12 للتفاصيل)",
     "gql_prettify_invalid_query": "لم يتمكن من تجميل استعلام غير صالح، حل أخطاء بناء الجملة وحاول مرة أخرى",
     "incomplete_config_urls": "عناوين URL الخاصة بالتكوين غير مكتملة",
     "incorrect_email": "البريد الإلكتروني غير صحيح",
+    "invalid_file_type": "نوع الملف غير صالح لـ `{filename}`.",
     "invalid_link": "الرابط غير صالح",
     "invalid_link_description": "الرابط الذي نقرت عليه غير صالح أو منتهي الصلاحية.",
     "invalid_embed_link": "التضمين غير موجود أو غير صالح.",
@@ -353,11 +399,14 @@
     "same_profile_name": "اسم الملف الشخصي المحدث هو نفسه اسم الملف الشخصي الحالي",
     "script_fail": "لم يتمكن من تنفيذ نص الطلب المسبق",
     "something_went_wrong": "حدث خطأ ما",
+    "subscription_error": "فشل الاشتراك في الموضوع: {error}",
     "post_request_script_fail": "لم يتمكن من تنفيذ نص ما بعد الطلب",
     "reading_files": "حدث خطأ أثناء قراءة واحد أو أكثر من الملفات.",
     "fetching_access_tokens_list": "حدث خطأ أثناء جلب قائمة الرموز",
     "generate_access_token": "حدث خطأ أثناء توليد رمز الوصول",
-    "delete_access_token": "حدث خطأ أثناء حذف رمز الوصول"
+    "delete_access_token": "حدث خطأ أثناء حذف رمز الوصول",
+    "extension_not_found": "لم يتم العثور على الإضافة",
+    "invalid_request": "بيانات الطلب غير صالحة"
   },
   "export": {
     "as_json": "تصدير كملف JSON",

@@ -1,11 +1,11 @@
 import fs from "fs";
 import { isSafeInteger } from "lodash-es";
-import Papa from "papaparse";
 import path from "path";
 
 import { handleError } from "../handlers/error";
 import { parseDelayOption } from "../options/test/delay";
 import { parseEnvsData } from "../options/test/env";
+import { parseIterationDataCsv } from "../options/test/iterationData";
 import { IterationDataItem } from "../types/collections";
 import { TestCmdEnvironmentOptions, TestCmdOptions } from "../types/commands";
 import { error } from "../types/errors";
@@ -45,7 +45,6 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
       ? await parseEnvsData(options as TestCmdEnvironmentOptions)
       : <HoppEnvs>{ global: [], selected: [] };
 
-    let parsedIterationData: unknown[] | null = null;
     let transformedIterationData: IterationDataItem[][] | undefined;
 
     const collections = await parseCollectionData(pathOrId, options);
@@ -65,31 +64,7 @@ export const test = (pathOrId: string, options: TestCmdOptions) => async () => {
       }
 
       const csvData = fs.readFileSync(iterationData, "utf8");
-      parsedIterationData = Papa.parse(csvData, { header: true }).data;
-
-      // Transform data into the desired format
-      transformedIterationData = parsedIterationData
-        .map((item) => {
-          const iterationDataItem = item as Record<string, unknown>;
-          const keys = Object.keys(iterationDataItem);
-
-          return (
-            keys
-              // Ignore keys with empty string values
-              .filter((key) => iterationDataItem[key] !== "")
-              .map(
-                (key) =>
-                  <IterationDataItem>{
-                    key: key,
-                    initialValue: iterationDataItem[key],
-                    currentValue: iterationDataItem[key],
-                    secret: false,
-                  }
-              )
-          );
-        })
-        // Ignore items that result in an empty array
-        .filter((item) => item.length > 0);
+      transformedIterationData = parseIterationDataCsv(csvData);
     }
 
     const resolvedLegacySandbox = Boolean(legacySandbox);

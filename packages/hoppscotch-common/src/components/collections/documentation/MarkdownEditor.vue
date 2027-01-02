@@ -41,7 +41,6 @@ import { ref, computed, watch, nextTick, onMounted } from "vue"
 import MarkdownIt from "markdown-it"
 import DOMPurify from "dompurify"
 import { useI18n } from "~/composables/i18n"
-
 const t = useI18n()
 
 const props = withDefaults(
@@ -94,25 +93,105 @@ watch(
   { immediate: true }
 )
 
-// Render markdown content with DOMPurify sanitization
 const renderedMarkdown = computed(() => {
   try {
+    // Template content is inert. Replace images with inert text before importing anything
+    // into the live document, including nodes produced from raw HTML.
+    const template = document.createElement("template")
     if (isEmpty.value) {
-      return DOMPurify.sanitize(
-        `<p class='text-secondaryLight italic'>${props.placeholder || t("documentation.add_description_placeholder")}</p>`
+      const placeholder = document.createElement("p")
+      placeholder.className = "text-secondaryLight italic"
+      placeholder.textContent =
+        props.placeholder || t("documentation.add_description_placeholder")
+      return placeholder.outerHTML
+    }
+    template.innerHTML = md.render(internalContent.value)
+
+    for (const node of Array.from(
+      template.content.querySelectorAll<HTMLElement>("[style]")
+    )) {
+      const alignment = node.style.textAlign
+      node.removeAttribute("style")
+      if (
+        node.matches("td, th") &&
+        ["left", "center", "right"].includes(alignment)
+      ) {
+        node.style.textAlign = alignment
+      }
+    }
+
+    for (const image of template.content.querySelectorAll("img")) {
+      image.replaceWith(
+        image.alt.trim() ? image.alt : t("documentation.image.unavailable")
       )
     }
 
-    // Render markdown first, then sanitize the HTML output with DOMPurify
-    const rawHtml = md.render(internalContent.value)
-    return DOMPurify.sanitize(rawHtml, {
-      USE_PROFILES: { html: true },
+    return DOMPurify.sanitize(template.innerHTML, {
+      ALLOWED_TAGS: [
+        "a",
+        "abbr",
+        "b",
+        "blockquote",
+        "br",
+        "caption",
+        "code",
+        "dd",
+        "del",
+        "details",
+        "div",
+        "dl",
+        "dt",
+        "em",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "hr",
+        "i",
+        "kbd",
+        "li",
+        "mark",
+        "ol",
+        "p",
+        "pre",
+        "s",
+        "span",
+        "strong",
+        "sub",
+        "summary",
+        "sup",
+        "table",
+        "tbody",
+        "td",
+        "tfoot",
+        "th",
+        "thead",
+        "tr",
+        "u",
+        "ul",
+      ],
+      ALLOWED_ATTR: [
+        "class",
+        "colspan",
+        "href",
+        "open",
+        "rel",
+        "rowspan",
+        "start",
+        "style",
+        "target",
+        "title",
+      ],
+      ALLOW_DATA_ATTR: false,
     })
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error)
-    return DOMPurify.sanitize(
-      `<div class="text-red-400">${t("documentation.error_rendering_markdown")} ${errorMessage}</div>`
-    )
+    const message = document.createElement("div")
+    message.className = "text-red-400"
+    message.textContent = `${t("documentation.error_rendering_markdown")} ${errorMessage}`
+    return message.outerHTML
   }
 })
 

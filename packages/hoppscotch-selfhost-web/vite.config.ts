@@ -229,6 +229,18 @@ export default defineConfig({
       workbox: {
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 15728640, // 15 MB
+        // Fetch the rich editor on first use, including in an installed PWA.
+        globIgnores: ["**/assets/RichEditor*.{js,css}"],
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\/RichEditor[^/]*\.(?:js|css)$/,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "request-documentation-editor",
+              expiration: { maxEntries: 12 },
+            },
+          },
+        ],
         navigateFallbackDenylist: [
           /robots.txt/,
           /sitemap.xml/,

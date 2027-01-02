@@ -2,6 +2,7 @@ query GetSingleRequest($requestID: ID!) {
   request(requestID: $requestID) {
     id
     collectionID
+    teamID
     title
     request
   }

@@ -485,6 +485,28 @@
       "title": "cURL"
     },
     "description": "Description",
+    "editor": {
+      "bold": "Bold",
+      "bold_short": "B",
+      "bullet_list": "Bullet list",
+      "code": "Code",
+      "code_block": "Code block",
+      "heading": "Heading",
+      "inline_code": "Inline code",
+      "insert_table": "Insert table",
+      "italic": "Italic",
+      "italic_short": "I",
+      "list": "List",
+      "markdown": "Markdown",
+      "keyboard_hint": "Use Tab to indent and Shift+Tab to outdent. Press Escape, then Tab or Shift+Tab to leave the editor.",
+      "markdown_field": "Documentation Markdown",
+      "numbered_list": "Numbered list",
+      "table": "Table",
+      "toolbar": "Documentation editor",
+      "visual": "Visual",
+      "visual_field": "Documentation visual editor",
+      "visual_unavailable": "This document contains formatting that Visual mode cannot preserve. Edit it in Markdown mode."
+    },
     "error_rendering_markdown": "Error rendering markdown:",
     "fetching_documentation": "Fetching Documentation...",
     "generate": "Generate documentation",
@@ -494,6 +516,9 @@
       "title": "Headers"
     },
     "hide_all_documentation": "Hide All Documentation",
+    "image": {
+      "unavailable": "Image hidden"
+    },
     "inherited_from": "Inherited from {name}",
     "inherited_with_type": "Inherited {type} from {name}",
     "key": "Key",

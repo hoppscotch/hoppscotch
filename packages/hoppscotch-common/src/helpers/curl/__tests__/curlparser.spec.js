@@ -4,6 +4,7 @@
 import { describe, expect, test } from "vitest"
 import { makeRESTRequest, rawKeyValueEntriesToString } from "@hoppscotch/data"
 import { parseCurlToHoppRESTReq } from ".."
+import { stripOutputOnlyFlags } from "../sub_helpers/preproc"
 
 const samples = [
   {
@@ -1057,6 +1058,95 @@ data2: {"type":"test2","typeId":"123"}`,
       description: null,
     }),
   },
+  {
+    command: `curl -sS https://example.com`,
+    response: makeRESTRequest({
+      method: "GET",
+      name: "Untitled",
+      endpoint: "https://example.com/",
+      auth: { authType: "inherit", authActive: true },
+      body: {
+        contentType: null,
+        body: null,
+      },
+      headers: [],
+      params: [],
+      preRequestScript: "",
+      testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
+    }),
+  },
+  {
+    command: `curl -s -S -v https://example.com`,
+    response: makeRESTRequest({
+      method: "GET",
+      name: "Untitled",
+      endpoint: "https://example.com/",
+      auth: { authType: "inherit", authActive: true },
+      body: {
+        contentType: null,
+        body: null,
+      },
+      headers: [],
+      params: [],
+      preRequestScript: "",
+      testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
+    }),
+  },
+  {
+    command: `curl https://example.com -H 'X-Debug: keep -s and --verbose' --silent`,
+    response: makeRESTRequest({
+      method: "GET",
+      name: "Untitled",
+      endpoint: "https://example.com/",
+      auth: { authType: "inherit", authActive: true },
+      body: {
+        contentType: null,
+        body: null,
+      },
+      headers: [
+        {
+          active: true,
+          key: "X-Debug",
+          value: "keep -s and --verbose",
+          description: "",
+        },
+      ],
+      params: [],
+      preRequestScript: "",
+      testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
+    }),
+  },
+  {
+    command: `curl https://example.com -d '{"mode":"-s --verbose"}' -sS`,
+    response: makeRESTRequest({
+      method: "POST",
+      name: "Untitled",
+      endpoint: "https://example.com/",
+      auth: { authType: "inherit", authActive: true },
+      body: {
+        contentType: "application/json",
+        body: `{
+  "mode": "-s --verbose"
+}`,
+      },
+      headers: [],
+      params: [],
+      preRequestScript: "",
+      testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
+    }),
+  },
 ]
 
 describe("Parse curl command to Hopp REST Request", () => {
@@ -1157,6 +1247,37 @@ describe("Parse curl command to Hopp REST Request", () => {
     const customHeader = actual.headers.find((h) => h.key === "X-Custom")
     expect(customHeader).toBeDefined()
     expect(customHeader.value).toBe(`-d {"fake":1}`)
+  })
+
+  test("treats backslashes literally inside single quotes when stripping output-only flags", () => {
+    const command = String.raw`curl https://example.com -H 'X-Path: C:\' -d 'a -s b' -sS`
+
+    expect(stripOutputOnlyFlags(command)).toBe(
+      String.raw`curl https://example.com -H 'X-Path: C:\' -d 'a -s b'`
+    )
+
+    const actual = parseCurlToHoppRESTReq(command)
+    expect(actual.endpoint).toBe("https://example.com/")
+    expect(actual.method).toBe("POST")
+    expect(actual.body.body).toBe("a -s b")
+  })
+
+  test("handles escaped backslashes and quotes inside double quotes when stripping output-only flags", () => {
+    const command = String.raw`curl https://example.com -H "X-Path: C:\\" -H "X-Quote: \"-s\"" -d "a -s b" -sS`
+
+    expect(stripOutputOnlyFlags(command)).toBe(
+      String.raw`curl https://example.com -H "X-Path: C:\\" -H "X-Quote: \"-s\"" -d "a -s b"`
+    )
+  })
+
+  test("preserves output-only flags inside JSON bodies containing unescaped apostrophes", () => {
+    const command = `curl https://example.com -d '{"text":"it's -s fine"}' -sS`
+
+    const actual = parseCurlToHoppRESTReq(command)
+    expect(actual.endpoint).toBe("https://example.com/")
+    expect(actual.method).toBe("POST")
+    expect(actual.body.contentType).toBe("application/json")
+    expect(JSON.parse(actual.body.body)).toEqual({ text: "it's -s fine" })
   })
 
   for (const [i, { command, response }] of samples.entries()) {
